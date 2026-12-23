@@ -18,9 +18,9 @@ namespace {
 
 constexpr wchar_t kClass[] = L"Sashbar.Settings";
 constexpr DWORD kStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-constexpr int kContentWidth = 440;
+constexpr int kContentWidth = 400;
 constexpr int kMargin = 16;
-constexpr int kLabelWidth = 170;
+constexpr int kLabelWidth = 160;
 constexpr int kRow = 34;
 constexpr int kFieldWidth = kContentWidth - kLabelWidth;
 constexpr int kColumnGap = 32;
@@ -346,8 +346,8 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
     MONITORINFO monitor{sizeof(monitor)};
     GetMonitorInfoW(MonitorFromWindow(settings.window, MONITOR_DEFAULTTOPRIMARY), &monitor);
     const RECT& work = monitor.rcWork;
-    SetWindowPos(settings.window, nullptr, work.left + (work.right - work.left - size.cx) / 2,
-                 work.top + (work.bottom - work.top - size.cy) / 2, size.cx, size.cy, SWP_NOZORDER);
+    SetWindowPos(settings.window, nullptr, std::max(work.left, work.left + (work.right - work.left - size.cx) / 2),
+                 std::max(work.top, work.top + (work.bottom - work.top - size.cy) / 2), size.cx, size.cy, SWP_NOZORDER);
     ShowWindow(settings.window, SW_SHOW);
     SetForegroundWindow(settings.window);
     SetFocus(GetNextDlgTabItem(settings.window, nullptr, FALSE));
