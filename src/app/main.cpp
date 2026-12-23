@@ -49,6 +49,32 @@ void diagnose() {
     }
 }
 
+std::filesystem::path executablePath() {
+    std::wstring path(32768, L'\0');
+    path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));
+    return path;
+}
+
+constexpr const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr const wchar_t* kRunValue = L"Sashbar";
+constexpr size_t kMaxRunCommand = 260;
+
+void startWithWindows(const std::filesystem::path& configFile) {
+    loadConfig(configFile);
+    const std::wstring command =
+        L"\"" + executablePath().wstring() + L"\" attach \"" + std::filesystem::absolute(configFile).wstring() + L"\"";
+    if (command.size() > kMaxRunCommand) throw std::runtime_error("the app or configuration path is too long to start with Windows");
+    winrt::check_win32(RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunValue, REG_SZ, command.c_str(),
+                                       static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))));
+    wprintf(L"Sashbar will start when you sign in.\n");
+}
+
+void stopStartingWithWindows() {
+    const LSTATUS result = RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunValue);
+    if (result != ERROR_FILE_NOT_FOUND) winrt::check_win32(result);
+    wprintf(L"Sashbar will not start when you sign in.\n");
+}
+
 class Attachment {
 public:
     explicit Attachment(Config config) : config_(std::move(config)) {
@@ -58,7 +84,7 @@ public:
         if (GetLastError() == ERROR_ALREADY_EXISTS) throw std::runtime_error("the app is already attached");
         state_ = static_cast<SharedState*>(MapViewOfFile(mapping_.get(), FILE_MAP_WRITE, 0, 0, sizeof(SharedState)));
         if (!state_) winrt::throw_last_error();
-        library_ = LoadLibraryW((executableFolder() / L"sashbar-hook.dll").c_str());
+        library_ = LoadLibraryW((executablePath().parent_path() / L"sashbar-hook.dll").c_str());
         if (library_) hookProc_ = reinterpret_cast<HOOKPROC>(GetProcAddress(library_, "HookProc"));
         if (!hookProc_) winrt::throw_last_error();
     }
@@ -99,11 +125,6 @@ public:
     }
 
 private:
-    static std::filesystem::path executableFolder() {
-        std::wstring path(32768, L'\0');
-        path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));
-        return std::filesystem::path(path).parent_path();
-    }
     static HWND mainBar() { return FindWindowW(L"Shell_TrayWnd", nullptr); }
     static std::optional<LRESULT> send(HWND window, UINT message, WPARAM wParam) {
         DWORD_PTR result = 0;
@@ -195,8 +216,12 @@ int wmain(int argc, wchar_t** argv) try {
         wprintf(L"Valid configuration for %zu monitor(s).\n", loadConfig(argv[2]).monitors.size());
     } else if (command == L"attach" && argc == 3) {
         attach(loadConfig(argv[2]));
+    } else if (command == L"startup" && argc == 4 && argv[2] == std::wstring_view(L"on")) {
+        startWithWindows(argv[3]);
+    } else if (command == L"startup" && argc == 3 && argv[2] == std::wstring_view(L"off")) {
+        stopStartingWithWindows();
     } else {
-        fwprintf(stderr, L"Usage: sashbar [diagnose | check <config.json> | attach <config.json>]\n");
+        fwprintf(stderr, L"Usage: sashbar [diagnose | check <config.json> | attach <config.json> | startup on <config.json> | startup off]\n");
         return 2;
     }
     return 0;
