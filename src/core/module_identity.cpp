@@ -9,7 +9,7 @@ namespace {
 constexpr ULONG_PTR kResourceHandleBits = 0xFFFF;
 constexpr DWORD kRsdsSignature = 0x53445352;
 
-constexpr std::array<std::string_view, 0> kTestedTaskbars{};
+constexpr std::array<std::string_view, 1> kTestedTaskbars{"786A3A161D8FA48D74B7D7EE48508A9D1"};
 }
 
 std::string moduleIdentity(HMODULE module) {

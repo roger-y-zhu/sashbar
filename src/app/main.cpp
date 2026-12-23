@@ -1,7 +1,6 @@
 #include <windows.h>
 #include <winrt/base.h>
 
-#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <stdexcept>
@@ -114,10 +113,12 @@ private:
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
         for (const auto& monitor : listMonitors()) {
             const auto* settings = config_.find(monitor.id);
-            if (!config_.enabled || !settings || !settings->sideBarWidth || next.barCount == kMaxBars) continue;
+            if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge) || next.barCount == kMaxBars) continue;
             BarState& bar = next.bars[next.barCount++];
             wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
-            bar.width = MulDiv(*settings->sideBarWidth, static_cast<int>(monitor.dpi), 96);
+            bar.edge = settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
+            bar.width = settings->sideBarWidth ? MulDiv(*settings->sideBarWidth, static_cast<int>(monitor.dpi), 96)
+                                               : kKeepWidth;
         }
         *state_ = next;
     }
@@ -135,8 +136,11 @@ private:
 DWORD mainThread = 0;
 
 void attach(Config config) {
-    if (std::any_of(config.monitors.begin(), config.monitors.end(), [](const auto& m) { return m.edge.has_value(); })) {
-        wprintf(L"Note: 'edge' is not implemented yet and is ignored.\n");
+    for (const auto& monitor : listMonitors()) {
+        const auto* settings = config.find(monitor.id);
+        if (monitor.primary && settings && settings->edge) {
+            wprintf(L"Note: the main taskbar follows the position in Windows Settings, so its 'edge' is ignored.\n");
+        }
     }
     static Attachment attachment(std::move(config));
     static const UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");

@@ -2,9 +2,11 @@
 #include <commctrl.h>
 
 #include <cwchar>
+#include <vector>
 
 #include "core/module_identity.h"
 #include "core/taskbar_rules.h"
+#include "hook/edges.h"
 #include "hook/protocol.h"
 
 namespace {
@@ -74,6 +76,7 @@ bool watchApp() {
 }
 
 void setBarWidth(HWND bar, int width) {
+    if (width == kKeepWidth) return;
     RECT rect;
     MONITORINFO monitor{sizeof(monitor)};
     if (!GetWindowRect(bar, &rect) ||
@@ -98,6 +101,17 @@ const BarState* stateFor(HWND bar, MONITORINFOEXW& monitor) {
     return nullptr;
 }
 
+void applyEdges() {
+    std::vector<BarEdge> edges;
+    HWND bar = nullptr;
+    while ((bar = FindWindowExW(nullptr, bar, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr) {
+        MONITORINFOEXW monitor{};
+        const BarState* settings = stateFor(bar, monitor);
+        if (settings && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
+    }
+    overrideEdges(edges);
+}
+
 void applyToAllBars() {
     EnumThreadWindows(
         GetCurrentThreadId(),
@@ -107,12 +121,13 @@ void applyToAllBars() {
             if (!GetWindowSubclass(window, barProc, kSubclassId, &originalWidth)) {
                 RECT rect{};
                 GetWindowRect(window, &rect);
-                originalWidth = static_cast<DWORD_PTR>(rect.right - rect.left);
+                const LONG width = rect.right - rect.left;
+                originalWidth = static_cast<DWORD_PTR>(width < rect.bottom - rect.top ? width : kKeepWidth);
                 if (!SetWindowSubclass(window, barProc, kSubclassId, originalWidth)) return TRUE;
             }
             MONITORINFOEXW monitor{};
             const BarState* bar = stateFor(window, monitor);
-            setBarWidth(window, bar ? bar->width : static_cast<int>(originalWidth));
+            setBarWidth(window, bar && bar->width != kKeepWidth ? bar->width : static_cast<int>(originalWidth));
             return TRUE;
         },
         0);
@@ -120,6 +135,8 @@ void applyToAllBars() {
 
 void detachAllBars() {
     stopWatchingApp();
+    state.barCount = 0;
+    overrideEdges({});
     EnumThreadWindows(
         GetCurrentThreadId(),
         [](HWND window, LPARAM) -> BOOL {
@@ -139,6 +156,7 @@ LRESULT CALLBACK barProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam
             detachAllBars();
             return 0;
         }
+        applyEdges();
         applyToAllBars();
         return kAttached;
     }
@@ -151,7 +169,7 @@ LRESULT CALLBACK barProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam
         MONITORINFOEXW monitor{};
         const BarState* bar = stateFor(window, monitor);
         RECT rect;
-        if (bar && !(position.flags & SWP_NOSIZE) && GetWindowRect(window, &rect)) {
+        if (bar && bar->width != kKeepWidth && !(position.flags & SWP_NOSIZE) && GetWindowRect(window, &rect)) {
             if (position.flags & SWP_NOMOVE) {
                 position.x = rect.left;
                 position.y = rect.top;
@@ -176,7 +194,9 @@ void attach(HWND window) {
     if (!isTaskbar(window) || GetWindowSubclass(window, barProc, kSubclassId, nullptr)) return;
     if (!pinSelfInExplorer()) return;
     mainBar = window;
-    if (readState() && watchApp()) applyToAllBars();
+    if (!readState() || !watchApp()) return;
+    applyToAllBars();
+    applyEdges();
 }
 
 }

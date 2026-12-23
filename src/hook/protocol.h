@@ -7,8 +7,12 @@ inline constexpr wchar_t kDetachMessage[] = L"Sashbar.Detach";
 inline constexpr LRESULT kAttached = 0x7461736B;
 inline constexpr DWORD kMaxBars = 16;
 
+inline constexpr int kKeepEdge = -1;
+inline constexpr int kKeepWidth = 0;
+
 struct BarState {
     wchar_t device[CCHDEVICENAME];
+    int edge;
     int width;
 };
 

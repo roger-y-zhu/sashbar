@@ -21,7 +21,7 @@ add_library(core STATIC
 target_include_directories(core PUBLIC src)
 target_link_libraries(core PUBLIC user32 windowsapp)
 
-add_library(hook SHARED src/hook/hook.cpp src/hook/hook.def)
+add_library(hook SHARED src/hook/hook.cpp src/hook/edges.cpp src/hook/hook.def)
 target_link_libraries(hook PRIVATE core comctl32)
 
 add_executable(app src/app/main.cpp src/app/app.manifest)
