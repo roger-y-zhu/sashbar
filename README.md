@@ -4,7 +4,7 @@ A lightweight, open-source utility for customising the Windows 11 taskbar, with 
 
 ![Two displays side by side. The first has a narrow taskbar on the left with the Sashbar settings window open, and the second has a taskbar along the bottom.](docs/images/taskbars.png)
 
-> **Status: early preview.** It has been tested in one virtual machine, on one Windows build, and not yet on everyday PCs. On other builds, some features stay off. See [compatibility](#compatibility).
+> **Status: early preview.** It has been tested in one virtual machine and briefly on one everyday PC, both on the same Windows build. On other builds, some features stay off. See [compatibility](#compatibility).
 
 ## What it does
 
