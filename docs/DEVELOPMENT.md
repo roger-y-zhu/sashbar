@@ -50,7 +50,9 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 
 The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`. If you edit it by hand, restart the app. The original Windows settings are saved in the registry under `HKCU\Software\Sashbar\Original`.
 
-The app leaves the taskbar alone on any `Taskbar.dll` build that is not listed in `src/core/module_identity.cpp`. Only builds tested against the [prototype gates](TRACKER.md) belong in it. To test a build, add the identity printed by `diagnose` on a branch, inside the virtual machine.
+The app leaves the taskbar alone on any `Taskbar.dll` build that has no tested entry in `src/core/taskbar_layout.cpp`. Each entry holds the private offsets of one build.
+
+To test a new build, add its entry with `tested` set to `false` and configure with `-DSASHBAR_CANDIDATE_BUILDS=ON`, which also runs on untested entries. Run that only inside the virtual machine, and do not release it. Set `tested` to `true` once the build passes the [prototype gates](TRACKER.md).
 
 ## Build the installer
 

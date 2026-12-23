@@ -1,6 +1,5 @@
 #include "core/module_identity.h"
 
-#include <array>
 #include <cstring>
 #include <format>
 
@@ -8,8 +7,6 @@ namespace {
 
 constexpr ULONG_PTR kResourceHandleBits = 0xFFFF;
 constexpr DWORD kRsdsSignature = 0x53445352;
-
-constexpr std::array<std::string_view, 1> kTestedTaskbars{"786A3A161D8FA48D74B7D7EE48508A9D1"};
 }
 
 std::string moduleIdentity(HMODULE module) {
@@ -40,12 +37,4 @@ std::string moduleIdentity(HMODULE module) {
         return identity + std::format("{:X}", codeView.age);
     }
     return {};
-}
-
-bool isSupportedTaskbar(std::string_view identity) {
-    if (identity.empty()) return false;
-    for (const auto supported : kTestedTaskbars) {
-        if (identity == supported) return true;
-    }
-    return false;
 }
