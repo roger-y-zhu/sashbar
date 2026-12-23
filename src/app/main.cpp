@@ -16,6 +16,7 @@
 #include "core/config.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
+#include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
 #include "hook/protocol.h"
@@ -39,7 +40,7 @@ std::string installedTaskbarIdentity() {
 void diagnose() {
     const std::string identity = installedTaskbarIdentity();
     wprintf(L"Taskbar.dll build: %hs (%s)\n\n", identity.empty() ? "unknown" : identity.c_str(),
-            isSupportedTaskbar(identity) ? L"supported" : L"not supported, so the DLL would do nothing");
+            findLayout(identity) ? L"supported" : L"not supported, so the DLL would do nothing");
 
     const auto bars = listTaskbars();
     for (const auto& monitor : listMonitors()) {
@@ -98,7 +99,7 @@ public:
         const UINT message = RegisterWindowMessageW(kApplyMessage);
         if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
 
-        if (!isSupportedTaskbar(installedTaskbarIdentity())) return kUnsupported;
+        if (!findLayout(installedTaskbarIdentity())) return kUnsupported;
         const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, hookProc_, library_, thread);
         if (!hook) return 0;
         guard_.attached(GetTickCount64());

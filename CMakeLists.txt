@@ -17,9 +17,14 @@ add_library(core STATIC
   src/core/config.cpp
   src/core/monitors.cpp
   src/core/module_identity.cpp
+  src/core/taskbar_layout.cpp
   src/core/taskbar_rules.cpp
   src/core/windows_settings.cpp)
 target_include_directories(core PUBLIC src)
+option(SASHBAR_CANDIDATE_BUILDS "Also run on taskbar builds that are not yet tested. For virtual machines only." OFF)
+if(SASHBAR_CANDIDATE_BUILDS)
+  target_compile_definitions(core PRIVATE SASHBAR_CANDIDATE_BUILDS)
+endif()
 target_link_libraries(core PUBLIC user32 advapi32 windowsapp)
 
 add_library(hook SHARED src/hook/hook.cpp src/hook/edges.cpp src/hook/explorer_objects.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)

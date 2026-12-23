@@ -11,11 +11,6 @@
 
 namespace {
 
-constexpr size_t kTaskListModel = 0x230;
-constexpr size_t kModelSettings = 0x48;
-constexpr size_t kSettingsLocationItem = 0x188 - 0x10;
-constexpr size_t kSettingsChangedEvents[] = {0x98 - 0x10, 0xB0 - 0x10};
-
 struct TrayEdge {
     ULONG_PTR tray;
     DWORD edge;
@@ -87,9 +82,9 @@ const void* locationItemVtable = nullptr;
 void* settingsOf(HWND taskList) {
     void* const window = objectOf(taskList);
     if (!window) return nullptr;
-    void* const model = field<void*>(window, kTaskListModel);
+    void* const model = field<void*>(window, layout->taskListModel);
     if (!model || !isInTaskbarModule(vtableOf(model))) return nullptr;
-    void* const settings = field<void*>(model, kModelSettings);
+    void* const settings = field<void*>(model, layout->modelSettings);
     return settings && isInTaskbarModule(vtableOf(settings)) ? settings : nullptr;
 }
 
@@ -100,7 +95,7 @@ void raiseChanged(void* settings) {
         IUnknown* items[1];
     };
     using Invoke = HRESULT(STDMETHODCALLTYPE*)(void*, void*, void*);
-    for (const size_t offset : kSettingsChangedEvents) {
+    for (const size_t offset : layout->settingsChangedEvents) {
         std::vector<winrt::com_ptr<IUnknown>> targets;
         if (const auto* delegates = field<Delegates*>(settings, offset)) {
             for (ULONG i = 0; i < delegates->count; ++i) targets.emplace_back().copy_from(delegates->items[i]);
@@ -112,7 +107,7 @@ void raiseChanged(void* settings) {
 }
 
 bool setDrawnEdge(void* settings, const BarEdge* wanted) {
-    auto& slot = field<SettingItemAbi*>(settings, kSettingsLocationItem);
+    auto& slot = field<SettingItemAbi*>(settings, layout->settingsLocationItem);
     if (!slot) return false;
     if (locationItemVtable && vtableOf(slot) == locationItemVtable) {
         auto* const item = static_cast<LocationItem*>(slot);

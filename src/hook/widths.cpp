@@ -20,10 +20,7 @@ using winrt::Windows::UI::Xaml::FrameworkElement;
 
 namespace {
 
-constexpr size_t kSiteVtables[] = {0x1D3C28, 0x1D7630};
 constexpr size_t kSiteSearchSize = 0x100;
-constexpr size_t kGetTaskbarHost = 0xE0 / sizeof(void*);
-constexpr size_t kHostFrame = 0x10;
 
 struct Frame {
     winrt::weak_ref<FrameworkElement> element;
@@ -40,7 +37,7 @@ std::vector<std::shared_ptr<Frame>>& frames() {
 void* siteOf(void* band) {
     auto* const module = reinterpret_cast<std::byte*>(GetModuleHandleW(L"taskbar.dll"));
     for (size_t offset = 0; offset < kSiteSearchSize; offset += sizeof(void*)) {
-        for (const size_t vtable : kSiteVtables) {
+        for (const size_t vtable : layout->siteVtables) {
             if (field<void*>(band, offset) == module + vtable) return &field<void*>(band, offset);
         }
     }
@@ -53,10 +50,10 @@ FrameworkElement frameOf(HWND bar) {
     if (!site) return nullptr;
     using GetTaskbarHost = void* (*)(void*, std::shared_ptr<void>*);
     std::shared_ptr<void> host;
-    (*static_cast<GetTaskbarHost* const*>(site))[kGetTaskbarHost](site, &host);
+    (*static_cast<GetTaskbarHost* const*>(site))[layout->getTaskbarHostSlot / sizeof(void*)](site, &host);
     if (!host) return nullptr;
     winrt::com_ptr<IUnknown> element;
-    element.copy_from(field<IUnknown*>(host.get(), kHostFrame));
+    element.copy_from(field<IUnknown*>(host.get(), layout->hostFrame));
     return element ? element.try_as<FrameworkElement>() : nullptr;
 }
 

@@ -5,7 +5,9 @@
 #include <vector>
 
 #include "core/module_identity.h"
+#include "core/taskbar_layout.h"
 #include "hook/edges.h"
+#include "hook/explorer_objects.h"
 #include "hook/protocol.h"
 #include "hook/thickness.h"
 #include "hook/widths.h"
@@ -140,7 +142,8 @@ bool pinSelfInExplorer() {
 }
 
 void attach(HWND window) {
-    if (!isSupportedTaskbar(moduleIdentity(GetModuleHandleW(L"taskbar.dll")))) return;
+    layout = findLayout(moduleIdentity(GetModuleHandleW(L"taskbar.dll")));
+    if (!layout) return;
     if (!isMainTaskbar(window) || GetWindowSubclass(window, barProc, kSubclassId, nullptr)) return;
     if (!pinSelfInExplorer()) return;
     mainBar = window;

@@ -2,12 +2,14 @@
 #include <winrt/base.h>
 
 #include <cstdio>
+#include <set>
 #include <stdexcept>
 #include <string>
 
 #include "core/config.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
+#include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
 
@@ -102,8 +104,25 @@ void testModuleIdentity() {
     CHECK(moduleIdentity(mapped) == identity);
     FreeLibrary(mapped);
     CHECK(moduleIdentity(nullptr).empty());
-    CHECK(!isSupportedTaskbar(""));
-    CHECK(!isSupportedTaskbar(identity));
+    CHECK(!findLayout(identity));
+}
+
+void testTaskbarLayouts() {
+    const TaskbarLayout layouts[] = {{.identity = "TESTED", .tested = true}, {.identity = "CANDIDATE", .tested = false}};
+    CHECK(findLayout(layouts, "TESTED", false) == &layouts[0]);
+    CHECK(!findLayout(layouts, "CANDIDATE", false));
+    CHECK(findLayout(layouts, "CANDIDATE", true) == &layouts[1]);
+    CHECK(!findLayout(layouts, "TESTE", true));
+    CHECK(!findLayout(layouts, "", true));
+
+    std::set<std::string_view> identities;
+    for (const auto& layout : knownLayouts()) {
+        CHECK(identities.insert(layout.identity).second);
+        CHECK(layout.getMinSizeSlot % sizeof(void*) == 0 && layout.updateSecondarySizeSlot % sizeof(void*) == 0);
+        CHECK(layout.getTaskbarHostSlot % sizeof(void*) == 0);
+        CHECK(layout.trayUiVtable && layout.getMinSize && layout.updateSecondarySize);
+        CHECK(layout.siteVtables[0] && layout.siteVtables[1]);
+    }
 }
 
 void testCrashGuard() {
@@ -170,6 +189,7 @@ int main() try {
     testConfigFile();
     testMonitors();
     testModuleIdentity();
+    testTaskbarLayouts();
     testCrashGuard();
     testWindowsSettings();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);

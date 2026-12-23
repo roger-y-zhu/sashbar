@@ -1,0 +1,29 @@
+#pragma once
+#include <cstddef>
+#include <span>
+#include <string_view>
+
+struct TaskbarLayout {
+    std::string_view identity;
+    bool tested;
+
+    size_t trayUiVtable;
+    size_t getMinSizeSlot;
+    size_t updateSecondarySizeSlot;
+    size_t getMinSize;
+    size_t updateSecondarySize;
+    size_t sharedThickness;
+
+    size_t siteVtables[2];
+    size_t getTaskbarHostSlot;
+    size_t hostFrame;
+
+    size_t taskListModel;
+    size_t modelSettings;
+    size_t settingsLocationItem;
+    size_t settingsChangedEvents[2];
+};
+
+std::span<const TaskbarLayout> knownLayouts();
+const TaskbarLayout* findLayout(std::span<const TaskbarLayout> layouts, std::string_view identity, bool allowUntested);
+const TaskbarLayout* findLayout(std::string_view identity);
