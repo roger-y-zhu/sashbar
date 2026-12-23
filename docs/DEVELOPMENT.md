@@ -22,15 +22,20 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 
 ## Run the prototype
 
+**Saving settings and `attach` both load the DLL into Explorer. Use them only in a disposable virtual machine.**
+
 | Command | Effect |
 | --- | --- |
+| `sashbar` | Starts the tray icon and opens the settings window. If the app is already running, it opens that copy's window. |
 | `sashbar diagnose` | Prints monitors, taskbars and the `Taskbar.dll` build. Read-only. |
 | `sashbar check config.json` | Validates a [configuration file](decisions/0004-configuration-format.md). Read-only. |
-| `sashbar attach config.json` | Loads the DLL into Explorer. **Use it only in a disposable virtual machine.** |
-| `sashbar startup on config.json` | Runs `attach` with this file at every sign-in, without a window. **Same warning as `attach`.** |
+| `sashbar attach config.json` | Starts the tray icon and applies this file, without opening the settings window. |
+| `sashbar startup on config.json` | Runs `attach` with this file at every sign-in. |
 | `sashbar startup off` | Stops that |
 
-`attach` refuses to run on any `Taskbar.dll` build that is not listed in `src/core/module_identity.cpp`. Only builds tested against the [prototype gates](TRACKER.md) belong in it. To test a build, add the identity printed by `diagnose` on a branch, inside the virtual machine.
+The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`.
+
+The app leaves the taskbar alone on any `Taskbar.dll` build that is not listed in `src/core/module_identity.cpp`. Only builds tested against the [prototype gates](TRACKER.md) belong in it. To test a build, add the identity printed by `diagnose` on a branch, inside the virtual machine.
 
 ## Safety rules
 
@@ -44,5 +49,5 @@ Code that touches the taskbar can leave a desktop hard to use, so:
 
 ## Manual recovery
 
-1. End the app with Ctrl+C or Task Manager. The DLL then undoes its changes by itself.
+1. Right-click the tray icon and choose "Exit and restore the normal taskbar", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
 2. If the taskbar is still wrong, restart "Windows Explorer" in Task Manager, or sign out and back in. The DLL does not reload without the app.

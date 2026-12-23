@@ -2,7 +2,7 @@
 
 A lightweight, open-source utility for customising the Windows 11 taskbar, with independent settings for each monitor.
 
-> **Status: early prototype.** It can set the side bar's width and give each extra monitor its own taskbar edge, but this has only been tested in a virtual machine. There is nothing to install. See the [project tracker](docs/TRACKER.md).
+> **Status: early prototype.** It can set the side bar's width and give each extra monitor its own taskbar edge from a small settings window, but this has only been tested in a virtual machine. There is nothing to install. See the [project tracker](docs/TRACKER.md).
 
 ## The problem
 
@@ -29,7 +29,7 @@ A small set of features that work reliably is preferred over a long list that br
 | --- | --- |
 | [src/core/](src/core) | Configuration, monitor detection and safety checks |
 | [src/hook/](src/hook) | The DLL that runs inside Explorer |
-| [src/app/](src/app) | Prototype command line |
+| [src/app/](src/app) | Tray icon, settings window and command line |
 | [tests/](tests) | Automated tests |
 | [docs/TRACKER.md](docs/TRACKER.md) | Phases, MVP scope, prototype gates and open questions |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development environment, build status and safety rules |

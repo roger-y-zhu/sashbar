@@ -1,0 +1,3 @@
+#include "resource.h"
+
+kAppIcon ICON "app.ico"
