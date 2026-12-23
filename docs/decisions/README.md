@@ -10,3 +10,5 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0004](0004-configuration-format.md) | Configuration format | Accepted |
 | [0005](0005-name-the-project-sashbar.md) | Name the project Sashbar | Accepted |
 | [0006](0006-start-with-a-sign-in-task.md) | Start with a sign-in task | Accepted |
+| [0007](0007-change-windows-own-settings.md) | Change Windows' own settings where they exist | Accepted |
+| [0008](0008-per-user-installer.md) | Use a per-user installer | Accepted |

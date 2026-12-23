@@ -29,7 +29,7 @@ C++, Rust, C# and a C++ and C# hybrid were compared for the technology. All face
 - **Build check:** the DLL is matched by the debug signature of `Taskbar.dll`. The version number is not enough, because the copy inspected on Windows build 26300 reports the unrelated version 10.0.10011.16384. The DLL does nothing on a build that is not in the list.
 - **Loading:** a standard Windows hook loads the DLL and is removed straight away. No service or administrator rights are needed.
 - **Width:** Windows draws a labelled side bar at a fixed 160. The DLL sets the public XAML `Width` of that bar's frame and sets it again whenever Windows changes it. Windows then resizes the window and work area itself. Finding the frame uses private offsets.
-- **Waiting for Explorer:** a bar is left alone until its frame has content. Changing the edge sooner crashed Explorer after every restart. The app retries for about 10 seconds.
+- **Waiting for Explorer:** a bar is left alone until its frame has content. Changing the edge sooner crashed Explorer after every restart. The app retries for at least two minutes.
 - **Pinning:** once active, the DLL stays loaded until Explorer restarts, because unloading code that Explorer may still call would crash it.
 - **Undo:** the DLL restores the original edge and width when the app asks, or when the app's process ends for any reason.
 - **Crash protection:** if Explorer stops twice in a row, each time within a minute of attaching, the app stays detached.
@@ -42,6 +42,10 @@ Windows keeps one position, `TaskbarLocation`, for all monitors. The main bar fo
 2. **The drawn layout.** The bar's settings object holds an item for the position. The DLL swaps it for one that returns the bar's own edge, then raises Windows' own change events.
 
 Both depend on private details of each tested build. Two simpler routes did not work alone: editing the stored positions under `MMStuckRects3`, and calling the secondary taskbar functions such as `CSecondaryTray::SetStuckPlace`.
+
+## Setting the width per monitor
+
+Explorer keeps one thickness for all bars other than the main one. The DLL replaces two entries in the taskbar's function table so that each monitor has its own, and removes them after it detaches.
 
 ## Consequences
 

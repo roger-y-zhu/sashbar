@@ -1,6 +1,6 @@
 # Contributing
 
-The project is an early prototype. The [tracker](docs/TRACKER.md) shows what is needed next, and the [decision records](docs/decisions/README.md) explain the design.
+The project is an early preview. The [tracker](docs/TRACKER.md) shows what is needed next, and the [decision records](docs/decisions/README.md) explain the design.
 
 ## Before you start
 

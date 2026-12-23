@@ -20,9 +20,9 @@ Use `release` in place of `debug` for an optimised build. Output goes to `build`
 
 If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --preset default -G "Ninja Multi-Config"`.
 
-## Run the prototype
+## Run a development build
 
-**Saving settings and `attach` both load the DLL into Explorer. Use them only in a disposable virtual machine.**
+**Saving settings and `attach` both load the DLL into Explorer. Test changes only in a disposable virtual machine.**
 
 | Command | Effect |
 | --- | --- |
@@ -32,10 +32,22 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 | `sashbar attach config.json` | Starts the tray icon and applies this file, without opening the settings window. |
 | `sashbar startup on config.json` | Runs `attach` with this file at every sign-in. |
 | `sashbar startup off` | Stops that |
+| `sashbar restore` | Puts back the original Windows taskbar settings and stops automatic start. It does not close a running app. |
 
-The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`.
+The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`. If you edit it by hand, restart the app. The original Windows settings are saved in the registry under `HKCU\Software\Sashbar\Original`.
 
 The app leaves the taskbar alone on any `Taskbar.dll` build that is not listed in `src/core/module_identity.cpp`. Only builds tested against the [prototype gates](TRACKER.md) belong in it. To test a build, add the identity printed by `diagnose` on a branch, inside the virtual machine.
+
+## Build the installer
+
+Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build `release`, then run `iscc installer/sashbar.iss`. The result is in `build/installer`. GitHub Actions does the same on every push to `main` and keeps the installer as the `sashbar-setup` artifact.
+
+## Release
+
+1. Set the version in `CMakeLists.txt`. If `src/hook/protocol.h` changed, also change `kStateName` in it.
+2. Merge to `main` and download the `sashbar-setup` artifact from that build.
+3. In a virtual machine, test installing, upgrading from the previous release, the layout, and uninstalling.
+4. Publish that same file with `gh release create`. Mark it as a pre-release until the project leaves preview.
 
 ## Safety rules
 
@@ -44,10 +56,11 @@ Code that touches the taskbar can leave a desktop hard to use, so:
 - Never change a contributor's or user's taskbar settings, registry or Explorer process without telling them first.
 - Run anything that loads into Explorer in a virtual machine before running it on a daily-use PC.
 - Every change to system state needs a tested way to undo it, including after a crash.
-- Document how to recover manually before asking anyone else to run a prototype.
+- Document how to recover manually before asking anyone else to run a change.
 - Do not publish experimental work as a stable release.
 
 ## Manual recovery
 
 1. Right-click the tray icon and choose "Exit and restore the normal taskbar", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
 2. If the taskbar is still wrong, restart "Windows Explorer" in Task Manager, or sign out and back in. The DLL does not reload without the app.
+3. To put back the original Windows taskbar settings, choose "Restore original taskbar" in the settings window or run `sashbar restore`. You can also change them in Settings > Personalisation > Taskbar.

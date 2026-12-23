@@ -4,7 +4,7 @@ This file is the source of truth for project status. Update it in the same chang
 
 Last updated: 2026-12-24
 
-**Current phase: 4, MVP**
+**Current phase: 5, public release**
 
 ## Phase 1: Discovery
 
@@ -47,18 +47,17 @@ Run these only in a disposable virtual machine. Results are from 2026-12-23, on 
 
 In a separate set of 10 restarts, one check found both bars still 48 pixels wide 22 seconds after the restart. Slowing the virtual machine to 12% processor speed produced the same reading and showed a defect: the app stopped trying after 10 seconds, or at the first unanswered message, while Explorer was still starting. It now keeps trying for at least two minutes. Four of four slowed restarts then ended correctly, the slowest after 60 seconds. The original event was not recorded in enough detail to prove that it had the same cause. The 50-restart gate was repeated after this fix and passed, 50 of 50 with no crash.
 
-Not tested: other display scales than 100% and 125%, and changing Windows' taskbar settings while the app is active.
-
 ## Phase 4: MVP
 
-- [ ] Implement the highest-value reliable features
+- [x] Implement the highest-value reliable features
 - [x] Build a settings window for each monitor's edge and side bar width
-- [ ] Add the related Windows settings to it
+- [x] Add the related Windows settings to it
 - [x] Add a tray icon
 - [x] Add automatic startup
 - [x] Shorten the time before the layout applies after signing in
-- [ ] Add configuration backup and rollback
-- [ ] Test on different display configurations
+- [x] Add configuration backup and rollback
+- [x] Test on different display configurations, in a virtual machine
+- [ ] Test on everyday PCs
 
 ### MVP test results
 
@@ -69,17 +68,22 @@ From 2026-12-24, in the same virtual machine as the prototype gates.
 | Automatic start | Passed, 3 of 3 restarts. The app started 2 to 8 seconds before Explorer ([decision 0006](decisions/0006-start-with-a-sign-in-task.md)) |
 | Settings window | Passed by keyboard: all four edges and a changed width on the second monitor, a rejected width, turning it off and on, and a damaged settings file |
 | Tray icon | Passed: opening settings, the menu, exit restoring the normal taskbar, and returning after an Explorer restart |
+| Windows settings | Passed: changing position, combining and "Show windows on", restoring originals including an absent one, and 8 changes of Windows' own position while active |
+| Displays | Passed with three monitors in mixed layouts, 100% to 200% scaling, mixed scaling, portrait, and changing the main display. This found and fixed two defects: bars sharing one width, and a bar losing its width after the main display changed |
+| Resources | 1.9 MB of private memory and no measurable processor time over 40 seconds, measured twice |
+| Installer | Passed, silently and by hand: install, upgrade while active, reinstall, and uninstall while active. Uninstalling restored the taskbar without restarting Explorer |
 
 The virtual machine sometimes hangs while restarting. It did so in 1 of 6 restarts with Sashbar and 1 of 6 without it, which is too few to compare the rates.
 
-Known limits of the settings window: it has no dark mode, and unnamed or identical monitors are told apart only by "(main display)".
+Not tested: a physical PC, signing out and back in without a restart, connecting a monitor while the settings window is open, and a hidden side bar reappearing when pointed at. Known limitations are in the [README](../README.md#known-limitations).
 
 ## Phase 5: Public release
 
-- [ ] Finish the README, with screenshots and demonstrations
-- [ ] Write install and uninstall instructions
-- [ ] Document known limitations and Windows compatibility
-- [ ] Set up GitHub Releases
+- [x] Finish the README, with screenshots
+- [x] Write install and uninstall instructions
+- [x] Document known limitations and Windows compatibility
+- [x] Build the installer automatically
+- [ ] Publish 0.1.0 as a pre-release
 - [ ] Make the repository public
 
 ## Features
@@ -101,6 +105,4 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 
 ## Open questions
 
-| Question | Recorded in |
-| --- | --- |
-| Can the main taskbar's edge be overridden too, or should the settings window change Windows' own setting? | [Decision 0003](decisions/0003-language-and-architecture.md) |
+None.
