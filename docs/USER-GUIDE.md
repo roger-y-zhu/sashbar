@@ -1,0 +1,44 @@
+# User guide
+
+## Install
+
+1. Download `sashbar-<version>-setup.exe` from the [releases page](https://github.com/roger-y-zhu/sashbar/releases).
+2. Run it. It installs for your account only and does not need administrator rights.
+3. Choose your settings and select **Save**.
+
+The installer is not signed, so Windows may show a "Windows protected your PC" warning. Only continue if you downloaded it from this repository.
+
+When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
+
+## Turn it off or uninstall
+
+| To | Do this |
+| --- | --- |
+| Undo all taskbar changes | Select **Restore original taskbar** in the settings window |
+| Turn off the positions and widths | Clear **Use these positions and widths**, then save |
+| Close Sashbar | Right-click its tray icon and choose **Exit and restore the normal taskbar**. Settings that belong to Windows, such as combining, stay as you chose them |
+| Uninstall | Use **Settings > Apps > Installed apps**. This also restores your original Windows taskbar settings |
+
+Uninstalling keeps your Sashbar settings in `%LOCALAPPDATA%\Sashbar`, in case you install it again. Delete that folder if you do not want them. It can also leave a small `.dll` file in your temporary folder, which is safe to delete after you next sign in.
+
+If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery).
+
+## Compatibility
+
+| | |
+| --- | --- |
+| Tested | Windows 11 version 26H2, build 26300.10251, x64 |
+| Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
+| Not supported | Windows 10 and ARM64 |
+
+Widths and separate positions for other displays need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate positions for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
+
+## Known limitations
+
+- Windows turns off auto-hide when the main taskbar is on a side, with or without Sashbar.
+- When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
+- Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps and the tray icons are slightly clipped.
+- Identical displays are hard to tell apart in the settings window, which marks only the main one.
+- Connecting or disconnecting a display while the settings window is open discards unsaved changes.
+- The settings window has no dark mode.
+- Icon size, margins and floating taskbars are not available.

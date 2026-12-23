@@ -2,6 +2,17 @@
 
 The project is an early preview. The [tracker](docs/TRACKER.md) shows what is needed next, and the [decision records](docs/decisions/README.md) explain the design.
 
+## Principles
+
+- **Lightweight:** minimal background resource use, with no unnecessary services or processes.
+- **Native-feeling:** fits in with Windows and does not replace the desktop environment.
+- **Reliable:** Windows updates and Explorer restarts should not routinely break it.
+- **Configurable:** independent settings per monitor, with sensible defaults.
+- **Reversible:** turning it off returns you to the normal Windows taskbar.
+- **Accessible:** a simple settings window, with no registry or config file editing required.
+
+A small set of features that work reliably is preferred over a long list that breaks.
+
 ## Before you start
 
 - Check the [tracker](docs/TRACKER.md) and existing issues.
