@@ -143,6 +143,8 @@ private:
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kRetryMs = 250;
 constexpr int kMaxRetries = 480;
+constexpr UINT kSettleMs = 1000;
+constexpr int kPassesAfterDisplayChange = 10;
 constexpr UINT kTrayMessage = WM_APP;
 constexpr wchar_t kAppClass[] = L"Sashbar.App";
 
@@ -196,6 +198,7 @@ public:
 private:
     LRESULT handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (message == taskbarCreated_) addTrayIcon();
+        if (message == WM_DISPLAYCHANGE) settlingPasses_ = kPassesAfterDisplayChange;
         if (message == taskbarCreated_ || message == WM_DISPLAYCHANGE) applySoon();
         if (message == WM_TIMER && wParam == kApplyTimer) {
             apply();
@@ -256,7 +259,12 @@ private:
             SetTimer(window_, kApplyTimer, kRetryMs, nullptr);
             return;
         }
-        KillTimer(window_, kApplyTimer);
+        if (settlingPasses_ > 0) {
+            --settlingPasses_;
+            SetTimer(window_, kApplyTimer, kSettleMs, nullptr);
+        } else {
+            KillTimer(window_, kApplyTimer);
+        }
         status_ = statusText(result, attachment_.config().enabled);
         showStatus(status_);
         wprintf(L"%s\n", status_);
@@ -268,6 +276,7 @@ private:
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     const wchar_t* status_ = L"Starting.";
     int retries_ = 0;
+    int settlingPasses_ = 0;
 };
 
 std::filesystem::path defaultConfigFile() {
