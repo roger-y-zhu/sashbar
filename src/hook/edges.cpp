@@ -177,27 +177,19 @@ void** findImport(HMODULE module, const char* name) {
     return nullptr;
 }
 
-bool writeImport(void* target) {
-    DWORD protection = 0;
-    if (!VirtualProtect(registryImport, sizeof(void*), PAGE_READWRITE, &protection)) return false;
-    InterlockedExchangePointer(registryImport, target);
-    VirtualProtect(registryImport, sizeof(void*), protection, &protection);
-    return true;
-}
-
 bool redirectRegistryReads() {
     if (registryImport) return true;
     registryImport = findImport(GetModuleHandleW(L"taskbar.dll"), "RegGetValueW");
     if (!registryImport) return false;
     realRegGetValue = reinterpret_cast<decltype(&RegGetValueW)>(*registryImport);
-    if (writeImport(reinterpret_cast<void*>(&regGetValue))) return true;
+    if (writePointer(registryImport, reinterpret_cast<void*>(&regGetValue))) return true;
     registryImport = nullptr;
     return false;
 }
 
 void restoreRegistryReads() {
     if (registryImport && *registryImport == reinterpret_cast<void*>(&regGetValue) &&
-        writeImport(reinterpret_cast<void*>(realRegGetValue))) {
+        writePointer(registryImport, reinterpret_cast<void*>(realRegGetValue))) {
         registryImport = nullptr;
     }
 }

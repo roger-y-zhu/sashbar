@@ -15,3 +15,4 @@ inline const void* vtableOf(const void* object) {
 bool isInTaskbarModule(const void* address);
 HWND taskListOf(HWND bar);
 void* objectOf(HWND window);
+bool writePointer(void** slot, void* value);

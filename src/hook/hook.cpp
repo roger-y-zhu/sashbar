@@ -7,6 +7,7 @@
 #include "core/module_identity.h"
 #include "hook/edges.h"
 #include "hook/protocol.h"
+#include "hook/thickness.h"
 #include "hook/widths.h"
 
 namespace {
@@ -101,6 +102,7 @@ bool applySettings() {
     while ((bar = FindWindowExW(nullptr, bar, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr) {
         if (GetWindowThreadProcessId(bar, nullptr) == GetCurrentThreadId()) add(bar);
     }
+    keepThicknessPerBar(!edges.empty() || !widths.empty());
     overrideEdges(edges);
     overrideWidths(widths);
     return readyBars == state.barCount;

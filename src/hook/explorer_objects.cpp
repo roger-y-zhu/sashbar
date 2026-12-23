@@ -28,3 +28,11 @@ void* objectOf(HWND window) {
     void* const object = window ? reinterpret_cast<void*>(GetWindowLongPtrW(window, 0)) : nullptr;
     return object && isInTaskbarModule(vtableOf(object)) ? object : nullptr;
 }
+
+bool writePointer(void** slot, void* value) {
+    DWORD protection = 0;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &protection)) return false;
+    InterlockedExchangePointer(slot, value);
+    VirtualProtect(slot, sizeof(void*), protection, &protection);
+    return true;
+}
