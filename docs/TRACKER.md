@@ -77,7 +77,7 @@ The virtual machine sometimes hangs while restarting. It did so in 1 of 6 restar
 
 On 2026-12-24 the released 0.1.0 installer was tried on one everyday PC with two monitors, one of them portrait, at 125% and 100% scaling. Installing, a narrow left taskbar with a separate bottom one, labels on both, exiting and reopening all worked without Explorer restarting. Sashbar used about 2.5 MB of private memory and no measurable processor time over 30 seconds. A first attempt, installed from inside another packaged app, kept its settings in that app's private registry copy, so Explorer ignored the combining setting. Installing normally fixed it.
 
-Not tested: long-term use and restarting on a physical PC, signing out and back in without a restart, connecting a monitor while the settings window is open, and a hidden side bar reappearing when pointed at. Known limitations are in the [README](../README.md#known-limitations).
+Not tested: long-term use and restarting on a physical PC, signing out and back in without a restart, connecting a monitor while the settings window is open, and a hidden side bar reappearing when pointed at. Known limitations are in the [user guide](USER-GUIDE.md#known-limitations).
 
 ## Phase 5: Public release
 

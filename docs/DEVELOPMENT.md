@@ -1,5 +1,19 @@
 # Development
 
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| [src/core/](../src/core) | Configuration, monitor detection and safety checks |
+| [src/hook/](../src/hook) | The DLL that runs inside Explorer |
+| [src/app/](../src/app) | Tray icon, settings window and command line |
+| [installer/](../installer) | Installer script |
+| [tests/](../tests) | Automated tests |
+| [TRACKER.md](TRACKER.md) | Phases, test results and open questions |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Building, testing, releasing and safety rules |
+| [decisions/](decisions/README.md) | Decision records |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | How to contribute |
+
 ## Environment
 
 - 64-bit Windows 11
