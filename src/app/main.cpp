@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -81,7 +82,7 @@ public:
 
         publish();
         const UINT message = RegisterWindowMessageW(kApplyMessage);
-        if (explorer_ == processId) return send(bar, message, 0);
+        if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
 
         if (!isSupportedTaskbar(installedTaskbarIdentity())) {
             wprintf(L"This Taskbar.dll build has not been tested. Leaving the normal taskbar alone.\n");
@@ -91,10 +92,10 @@ public:
         if (!hook) return 0;
         guard_.attached(GetTickCount64());
         explorer_ = processId;
-        send(bar, message, 0);
-        const LRESULT result = send(bar, message, 0);
+        const auto result = send(bar, message, 0) ? send(bar, message, 0) : std::nullopt;
         UnhookWindowsHookEx(hook);
-        return result;
+        attached_ = result.value_or(0) != 0;
+        return result.value_or(kWaitingForBars);
     }
 
 private:
@@ -104,9 +105,9 @@ private:
         return std::filesystem::path(path).parent_path();
     }
     static HWND mainBar() { return FindWindowW(L"Shell_TrayWnd", nullptr); }
-    static LRESULT send(HWND window, UINT message, WPARAM wParam) {
+    static std::optional<LRESULT> send(HWND window, UINT message, WPARAM wParam) {
         DWORD_PTR result = 0;
-        SendMessageTimeoutW(window, message, wParam, 0, SMTO_ABORTIFHUNG, 5000, &result);
+        if (!SendMessageTimeoutW(window, message, wParam, 0, SMTO_ABORTIFHUNG, 5000, &result)) return std::nullopt;
         return static_cast<LRESULT>(result);
     }
     void publish() {
@@ -129,12 +130,13 @@ private:
     HOOKPROC hookProc_{};
     CrashGuard guard_;
     DWORD explorer_ = 0;
+    bool attached_ = false;
     bool stopped_ = false;
 };
 
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kRetryMs = 250;
-constexpr int kMaxRetries = 40;
+constexpr int kMaxRetries = 480;
 
 DWORD mainThread = 0;
 
