@@ -1,0 +1,9 @@
+# Decision records
+
+Each record covers one choice that would be costly to reverse. Copy the headings from an existing record, use the next number, and add it to the table. Once a record is accepted, do not rewrite its reasoning. Replace it with a new record and mark the old one as superseded.
+
+| Number | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-start-private-under-a-provisional-name.md) | Start private, under a provisional name | Accepted |
+| [0002](0002-use-the-mit-licence.md) | Use the MIT licence | Accepted |
+| [0003](0003-language-and-architecture.md) | Language and architecture | Open |
