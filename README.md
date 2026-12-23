@@ -2,7 +2,7 @@
 
 A lightweight, open-source utility for customising the Windows 11 taskbar, with independent settings for each monitor.
 
-> **Status: early prototype.** It can read your monitor and taskbar layout, but cannot change the taskbar yet. There is nothing to install. See the [project tracker](docs/TRACKER.md).
+> **Status: early prototype.** It can set the side bar's width and give each extra monitor its own taskbar edge, but this has only been tested in a virtual machine. There is nothing to install. See the [project tracker](docs/TRACKER.md).
 
 ## The problem
 

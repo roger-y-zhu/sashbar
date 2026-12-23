@@ -5,6 +5,7 @@ inline constexpr wchar_t kStateName[] = L"Local\\Sashbar.State";
 inline constexpr wchar_t kApplyMessage[] = L"Sashbar.Apply";
 inline constexpr wchar_t kDetachMessage[] = L"Sashbar.Detach";
 inline constexpr LRESULT kAttached = 0x7461736B;
+inline constexpr LRESULT kWaitingForBars = 0x7461736B + 1;
 inline constexpr DWORD kMaxBars = 16;
 
 inline constexpr int kKeepEdge = -1;

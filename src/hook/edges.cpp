@@ -4,9 +4,10 @@
 #include <winrt/Windows.Foundation.h>
 
 #include <atomic>
-#include <cstddef>
 #include <cstring>
 #include <vector>
+
+#include "hook/explorer_objects.h"
 
 namespace {
 
@@ -24,11 +25,6 @@ std::vector<TrayEdge> trayEdges;
 DWORD taskbarThread = 0;
 void** registryImport = nullptr;
 decltype(&RegGetValueW) realRegGetValue = nullptr;
-
-template <class T>
-T& field(void* object, size_t offset) {
-    return *reinterpret_cast<T*>(static_cast<std::byte*>(object) + offset);
-}
 
 struct SettingItemAbi : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE unused6() = 0;
@@ -86,40 +82,11 @@ private:
     std::atomic<ULONG> references_ = 1;
 };
 
-const void* vtableOf(const void* object) {
-    return *static_cast<const void* const*>(object);
-}
-
 const void* locationItemVtable = nullptr;
 
-bool isInTaskbarModule(const void* address) {
-    HMODULE module = nullptr;
-    return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                              static_cast<LPCWSTR>(address), &module) &&
-           module == GetModuleHandleW(L"taskbar.dll");
-}
-
-HWND descendantOfClass(HWND parent, const wchar_t* className) {
-    struct Search {
-        const wchar_t* className;
-        HWND found;
-    } search{className, nullptr};
-    EnumChildWindows(
-        parent,
-        [](HWND child, LPARAM param) -> BOOL {
-            auto& current = *reinterpret_cast<Search*>(param);
-            wchar_t name[64]{};
-            GetClassNameW(child, name, ARRAYSIZE(name));
-            if (wcscmp(name, current.className) == 0) current.found = child;
-            return !current.found;
-        },
-        reinterpret_cast<LPARAM>(&search));
-    return search.found;
-}
-
 void* settingsOf(HWND taskList) {
-    void* const window = taskList ? reinterpret_cast<void*>(GetWindowLongPtrW(taskList, 0)) : nullptr;
-    if (!window || !isInTaskbarModule(vtableOf(window))) return nullptr;
+    void* const window = objectOf(taskList);
+    if (!window) return nullptr;
     void* const model = field<void*>(window, kTaskListModel);
     if (!model || !isInTaskbarModule(vtableOf(model))) return nullptr;
     void* const settings = field<void*>(model, kModelSettings);
@@ -254,7 +221,7 @@ void overrideEdges(std::span<const BarEdge> edges) {
         for (const auto& candidate : edges) {
             if (candidate.bar == bar) wanted = &candidate;
         }
-        const HWND taskList = descendantOfClass(bar, L"MSTaskListWClass");
+        const HWND taskList = taskListOf(bar);
         void* const settings = settingsOf(taskList);
         if (!settings) continue;
         if (setDrawnEdge(settings, wanted)) changed.push_back({GetParent(taskList), settings});

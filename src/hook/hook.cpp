@@ -5,9 +5,9 @@
 #include <vector>
 
 #include "core/module_identity.h"
-#include "core/taskbar_rules.h"
 #include "hook/edges.h"
 #include "hook/protocol.h"
+#include "hook/widths.h"
 
 namespace {
 
@@ -30,10 +30,10 @@ UINT detachMessage() {
 
 LRESULT CALLBACK barProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
 
-bool isTaskbar(HWND window) {
+bool isMainTaskbar(HWND window) {
     wchar_t name[64]{};
     GetClassNameW(window, name, ARRAYSIZE(name));
-    return wcscmp(name, L"Shell_TrayWnd") == 0 || wcscmp(name, L"Shell_SecondaryTrayWnd") == 0;
+    return wcscmp(name, L"Shell_TrayWnd") == 0;
 }
 
 bool readState() {
@@ -75,24 +75,8 @@ bool watchApp() {
     return false;
 }
 
-void setBarWidth(HWND bar, int width) {
-    if (width == kKeepWidth) return;
-    RECT rect;
-    MONITORINFO monitor{sizeof(monitor)};
-    if (!GetWindowRect(bar, &rect) ||
-        !GetMonitorInfoW(MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST), &monitor)) {
-        return;
-    }
-    WINDOWPOS position{};
-    position.x = rect.left;
-    position.y = rect.top;
-    position.cx = rect.right - rect.left;
-    position.cy = rect.bottom - rect.top;
-    applySideBarWidth(position, monitor.rcMonitor, width);
-    SetWindowPos(bar, nullptr, position.x, position.y, position.cx, position.cy, SWP_NOZORDER | SWP_NOACTIVATE);
-}
-
-const BarState* stateFor(HWND bar, MONITORINFOEXW& monitor) {
+const BarState* stateFor(HWND bar) {
+    MONITORINFOEXW monitor{};
     monitor.cbSize = sizeof(monitor);
     if (!GetMonitorInfoW(MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST), &monitor)) return nullptr;
     for (DWORD i = 0; i < state.barCount; ++i) {
@@ -101,83 +85,47 @@ const BarState* stateFor(HWND bar, MONITORINFOEXW& monitor) {
     return nullptr;
 }
 
-void applyEdges() {
+bool applySettings() {
     std::vector<BarEdge> edges;
+    std::vector<BarWidth> widths;
+    DWORD readyBars = 0;
+    const auto add = [&](HWND bar) {
+        const BarState* settings = stateFor(bar);
+        if (!settings || !isBarReady(bar)) return;
+        ++readyBars;
+        if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
+        if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
+    };
+    add(mainBar);
     HWND bar = nullptr;
     while ((bar = FindWindowExW(nullptr, bar, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr) {
-        MONITORINFOEXW monitor{};
-        const BarState* settings = stateFor(bar, monitor);
-        if (settings && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
+        if (GetWindowThreadProcessId(bar, nullptr) == GetCurrentThreadId()) add(bar);
     }
     overrideEdges(edges);
+    overrideWidths(widths);
+    return readyBars == state.barCount;
 }
 
-void applyToAllBars() {
-    EnumThreadWindows(
-        GetCurrentThreadId(),
-        [](HWND window, LPARAM) -> BOOL {
-            if (!isTaskbar(window)) return TRUE;
-            DWORD_PTR originalWidth = 0;
-            if (!GetWindowSubclass(window, barProc, kSubclassId, &originalWidth)) {
-                RECT rect{};
-                GetWindowRect(window, &rect);
-                const LONG width = rect.right - rect.left;
-                originalWidth = static_cast<DWORD_PTR>(width < rect.bottom - rect.top ? width : kKeepWidth);
-                if (!SetWindowSubclass(window, barProc, kSubclassId, originalWidth)) return TRUE;
-            }
-            MONITORINFOEXW monitor{};
-            const BarState* bar = stateFor(window, monitor);
-            setBarWidth(window, bar && bar->width != kKeepWidth ? bar->width : static_cast<int>(originalWidth));
-            return TRUE;
-        },
-        0);
-}
-
-void detachAllBars() {
+void detach() {
     stopWatchingApp();
     state.barCount = 0;
-    overrideEdges({});
-    EnumThreadWindows(
-        GetCurrentThreadId(),
-        [](HWND window, LPARAM) -> BOOL {
-            DWORD_PTR originalWidth = 0;
-            if (isTaskbar(window) && GetWindowSubclass(window, barProc, kSubclassId, &originalWidth)) {
-                RemoveWindowSubclass(window, barProc, kSubclassId);
-                setBarWidth(window, static_cast<int>(originalWidth));
-            }
-            return TRUE;
-        },
-        0);
+    applySettings();
+    RemoveWindowSubclass(mainBar, barProc, kSubclassId);
 }
 
 LRESULT CALLBACK barProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
     if (message == applyMessage()) {
         if (!readState() || !watchApp()) {
-            detachAllBars();
+            detach();
             return 0;
         }
-        applyEdges();
-        applyToAllBars();
-        return kAttached;
+        return applySettings() ? kAttached : kWaitingForBars;
     }
     if (message == detachMessage()) {
-        if (wParam == state.appProcessId) detachAllBars();
+        if (wParam == state.appProcessId) detach();
         return 0;
     }
-    if (message == WM_WINDOWPOSCHANGING) {
-        auto& position = *reinterpret_cast<WINDOWPOS*>(lParam);
-        MONITORINFOEXW monitor{};
-        const BarState* bar = stateFor(window, monitor);
-        RECT rect;
-        if (bar && bar->width != kKeepWidth && !(position.flags & SWP_NOSIZE) && GetWindowRect(window, &rect)) {
-            if (position.flags & SWP_NOMOVE) {
-                position.x = rect.left;
-                position.y = rect.top;
-                position.flags &= ~SWP_NOMOVE;
-            }
-            applySideBarWidth(position, monitor.rcMonitor, bar->width);
-        }
-    } else if (message == WM_NCDESTROY) {
+    if (message == WM_NCDESTROY) {
         RemoveWindowSubclass(window, barProc, kSubclassId);
     }
     return DefSubclassProc(window, message, wParam, lParam);
@@ -191,12 +139,12 @@ bool pinSelfInExplorer() {
 
 void attach(HWND window) {
     if (!isSupportedTaskbar(moduleIdentity(GetModuleHandleW(L"taskbar.dll")))) return;
-    if (!isTaskbar(window) || GetWindowSubclass(window, barProc, kSubclassId, nullptr)) return;
+    if (!isMainTaskbar(window) || GetWindowSubclass(window, barProc, kSubclassId, nullptr)) return;
     if (!pinSelfInExplorer()) return;
     mainBar = window;
     if (!readState() || !watchApp()) return;
-    applyToAllBars();
-    applyEdges();
+    if (!SetWindowSubclass(window, barProc, kSubclassId, 0)) return;
+    applySettings();
 }
 
 }

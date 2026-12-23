@@ -27,23 +27,27 @@ Last updated: 2026-12-23
 - [x] Set up the build and automated tests
 - [x] Detect monitors and taskbars, checked on a real two-monitor PC
 - [x] Load, validate and save per-monitor configuration
-- [x] Write the DLL with width control, not yet run inside Explorer
-- [ ] Set up a disposable Windows 11 virtual machine with two monitors
-- [ ] Implement the taskbar edge per monitor
-- [ ] Pass the prototype gates below
+- [x] Control the side bar's width
+- [x] Set up a disposable Windows 11 virtual machine with two monitors
+- [x] Implement the taskbar edge per monitor, for monitors other than the main one
+- [ ] Pass the prototype gates below: sign-out is still untested
 
 ### Prototype gates
 
-Run these only in a disposable virtual machine. All are untested.
+Run these only in a disposable virtual machine. Results are from 2026-12-23, on one virtual machine with two 1280x800 monitors and one `Taskbar.dll` build.
 
-| Gate | Pass mark |
-| --- | --- |
-| Position | Left on one monitor and bottom on the other, after sign-out and monitor reconnect |
-| Width | Stable from 80 to 160 with labels, including when the bar is full |
-| Recovery | 50 forced Explorer restarts with no crash loop |
-| Restore | Turning it off, or killing the app, returns the original layout |
-| Unknown build | An unrecognised `Taskbar.dll` leaves the normal taskbar untouched |
-| Resources | App under 10 MB of private memory, with no measurable CPU use when idle |
+| Gate | Pass mark | Result |
+| --- | --- | --- |
+| Position | Left on one monitor and bottom on the other, after sign-out and monitor reconnect | Passed for reconnect. Sign-out untested |
+| Width | Stable from 80 to 160 with labels, including when the bar is full | Passed at 80, 100 and 120, and at 200. Full bar tested at 100. At 80, "Search" wraps and the tray icons are slightly clipped |
+| Recovery | 50 forced Explorer restarts with no crash loop | Passed, 50 of 50 with no crash |
+| Restore | Turning it off, or killing the app, returns the original layout | Passed |
+| Unknown build | An unrecognised `Taskbar.dll` leaves the normal taskbar untouched | Passed, simulated by removing the build from the tested list |
+| Resources | App under 10 MB of private memory, with no measurable CPU use when idle | Passed, 1.6 MB and no CPU time over 30 seconds |
+
+In a separate set of 10 restarts, one check found both bars still 48 pixels wide 22 seconds after the restart. Nothing crashed, and it did not recur in the 50 that followed. The cause is unknown.
+
+Not tested: top and right edges, a changed width on a secondary bar, other display scales than 100% and 125%, and changing Windows' taskbar settings while the app is active.
 
 ## Phase 4: MVP
 
@@ -82,5 +86,4 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 
 | Question | Recorded in |
 | --- | --- |
-| Can the taskbar edge be set per monitor without private functions? | [Decision 0003](decisions/0003-language-and-architecture.md) |
-| Do the taskbar contents follow a changed width? | [Decision 0003](decisions/0003-language-and-architecture.md) |
+| Can the main taskbar's edge be overridden too, or should the settings window change Windows' own setting? | [Decision 0003](decisions/0003-language-and-architecture.md) |

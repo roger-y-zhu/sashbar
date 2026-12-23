@@ -99,19 +99,6 @@ void testModuleIdentity() {
     CHECK(!isSupportedTaskbar(identity));
 }
 
-void testSideBarWidth() {
-    const RECT monitor{0, 0, 2560, 1440};
-    WINDOWPOS left{nullptr, nullptr, 0, 0, 160, 1440, 0};
-    applySideBarWidth(left, monitor, 96);
-    CHECK(left.x == 0 && left.cx == 96 && left.cy == 1440);
-    WINDOWPOS right{nullptr, nullptr, 2400, 0, 160, 1440, 0};
-    applySideBarWidth(right, monitor, 96);
-    CHECK(right.x == 2464 && right.cx == 96);
-    WINDOWPOS bottom{nullptr, nullptr, 0, 1392, 2560, 48, 0};
-    applySideBarWidth(bottom, monitor, 96);
-    CHECK(bottom.x == 0 && bottom.cx == 2560 && bottom.cy == 48);
-}
-
 void testCrashGuard() {
     CrashGuard guard;
     guard.attached(0);
@@ -136,7 +123,6 @@ int main() try {
     testConfigFile();
     testMonitors();
     testModuleIdentity();
-    testSideBarWidth();
     testCrashGuard();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);
     return failures != 0;

@@ -3,10 +3,6 @@
 
 #include <optional>
 
-#include "core/config.h"
-
-void applySideBarWidth(WINDOWPOS& position, const RECT& monitor, int width);
-
 class CrashGuard {
 public:
     static constexpr ULONGLONG kWindowMs = 60'000;

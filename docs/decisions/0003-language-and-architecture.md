@@ -26,19 +26,22 @@ C++, Rust, C# and a C++ and C# hybrid were compared for the technology. All face
 
 ## How the prototype applies this
 
-- **Build check:** the DLL is matched by the debug signature of `Taskbar.dll`. The version number is not enough, because the copy inspected on Windows build 26300 reports the unrelated version 10.0.10011.16384. The list of tested builds is empty, so the DLL currently does nothing anywhere.
+- **Build check:** the DLL is matched by the debug signature of `Taskbar.dll`. The version number is not enough, because the copy inspected on Windows build 26300 reports the unrelated version 10.0.10011.16384. The DLL does nothing on a build that is not in the list.
 - **Loading:** a standard Windows hook loads the DLL and is removed straight away. No service or administrator rights are needed.
-- **Width:** documented window subclassing changes the size that Explorer asks for. Whether the taskbar's contents follow is untested.
+- **Width:** Windows draws a labelled side bar at a fixed 160. The DLL sets the public XAML `Width` of that bar's frame and sets it again whenever Windows changes it. Windows then resizes the window and work area itself. Finding the frame uses private offsets.
+- **Waiting for Explorer:** a bar is left alone until its frame has content. Changing the edge sooner crashed Explorer after every restart. The app retries for about 10 seconds.
 - **Pinning:** once active, the DLL stays loaded until Explorer restarts, because unloading code that Explorer may still call would crash it.
-- **Undo:** the DLL restores the original width when the app asks, or when the app's process ends for any reason.
+- **Undo:** the DLL restores the original edge and width when the app asks, or when the app's process ends for any reason.
 - **Crash protection:** if Explorer stops twice in a row, each time within a minute of attaching, the app stays detached.
 
 ## Setting the edge per monitor
 
-This is not implemented. Two routes will be tried in a virtual machine, in this order:
+Windows keeps one position, `TaskbarLocation`, for all monitors. The main bar follows it. For each other bar with its own edge, the DLL overrides two things:
 
-1. **Windows' stored positions.** Explorer keeps a separate record per secondary monitor under `MMStuckRects3`, and each record includes an edge. If Explorer honours an edited record, no private function is needed.
-2. **Explorer's secondary taskbar functions.** Microsoft's public symbols for `Taskbar.dll` list separate position functions for secondary taskbars, such as `CSecondaryTray::SetStuckPlace`. This would be a private dependency tied to each tested build.
+1. **The window's edge.** `Taskbar.dll` reads the position from the registry through one imported function. The DLL replaces that import and answers with the bar's own edge when the read is for that bar.
+2. **The drawn layout.** The bar's settings object holds an item for the position. The DLL swaps it for one that returns the bar's own edge, then raises Windows' own change events.
+
+Both depend on private details of each tested build. Two simpler routes did not work alone: editing the stored positions under `MMStuckRects3`, and calling the secondary taskbar functions such as `CSecondaryTray::SetStuckPlace`.
 
 ## Consequences
 

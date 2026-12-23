@@ -67,34 +67,34 @@ public:
     Attachment(const Attachment&) = delete;
     Attachment& operator=(const Attachment&) = delete;
 
-    bool apply() {
+    LRESULT apply() {
         const HWND bar = mainBar();
         DWORD processId = 0;
         const DWORD thread = bar ? GetWindowThreadProcessId(bar, &processId) : 0;
-        if (!thread) return false;
+        if (!thread) return 0;
 
         if (explorer_ && explorer_ != processId && !guard_.explorerExited(GetTickCount64())) {
             stopped_ = true;
             wprintf(L"Explorer stopped twice soon after attaching. Staying detached.\n");
         }
-        if (stopped_) return false;
+        if (stopped_) return 0;
 
         publish();
         const UINT message = RegisterWindowMessageW(kApplyMessage);
-        if (explorer_ == processId) return send(bar, message, 0) == kAttached;
+        if (explorer_ == processId) return send(bar, message, 0);
 
         if (!isSupportedTaskbar(installedTaskbarIdentity())) {
             wprintf(L"This Taskbar.dll build has not been tested. Leaving the normal taskbar alone.\n");
-            return false;
+            return 0;
         }
         const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, hookProc_, library_, thread);
-        if (!hook) return false;
+        if (!hook) return 0;
         guard_.attached(GetTickCount64());
         explorer_ = processId;
         send(bar, message, 0);
-        const bool active = send(bar, message, 0) == kAttached;
+        const LRESULT result = send(bar, message, 0);
         UnhookWindowsHookEx(hook);
-        return active;
+        return result;
     }
 
 private:
@@ -117,8 +117,7 @@ private:
             BarState& bar = next.bars[next.barCount++];
             wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
             bar.edge = settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
-            bar.width = settings->sideBarWidth ? MulDiv(*settings->sideBarWidth, static_cast<int>(monitor.dpi), 96)
-                                               : kKeepWidth;
+            bar.width = settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
         }
         *state_ = next;
     }
@@ -133,9 +132,14 @@ private:
     bool stopped_ = false;
 };
 
+constexpr UINT_PTR kApplyTimer = 1;
+constexpr UINT kRetryMs = 250;
+constexpr int kMaxRetries = 40;
+
 DWORD mainThread = 0;
 
 void attach(Config config) {
+    setvbuf(stdout, nullptr, _IONBF, 0);
     for (const auto& monitor : listMonitors()) {
         const auto* settings = config.find(monitor.id);
         if (monitor.primary && settings && settings->edge) {
@@ -149,8 +153,22 @@ void attach(Config config) {
     windowClass.hInstance = GetModuleHandleW(nullptr);
     windowClass.lpszClassName = L"Sashbar.App";
     windowClass.lpfnWndProc = [](HWND window, UINT message, WPARAM wParam, LPARAM lParam) -> LRESULT {
-        if (message == taskbarCreated || message == WM_DISPLAYCHANGE) PostMessageW(window, WM_APP, 0, 0);
-        if (message == WM_APP) wprintf(L"%s\n", attachment.apply() ? L"Active." : L"Not active.");
+        static int retries = 0;
+        if (message == taskbarCreated || message == WM_DISPLAYCHANGE || message == WM_CREATE) {
+            retries = kMaxRetries;
+            SetTimer(window, kApplyTimer, 0, nullptr);
+        }
+        if (message == WM_TIMER && wParam == kApplyTimer) {
+            const LRESULT result = attachment.apply();
+            if (result == kWaitingForBars && retries-- > 0) {
+                SetTimer(window, kApplyTimer, kRetryMs, nullptr);
+            } else {
+                KillTimer(window, kApplyTimer);
+                wprintf(L"%s\n", result == kAttached         ? L"Active."
+                                 : result == kWaitingForBars ? L"Active, but not every taskbar was found."
+                                                             : L"Not active.");
+            }
+        }
         return DefWindowProcW(window, message, wParam, lParam);
     };
     if (!RegisterClassW(&windowClass) || !CreateWindowExW(0, windowClass.lpszClassName, L"", WS_OVERLAPPED, 0, 0, 0, 0,
@@ -160,7 +178,7 @@ void attach(Config config) {
     mainThread = GetCurrentThreadId();
     SetConsoleCtrlHandler([](DWORD) -> BOOL { return PostThreadMessageW(mainThread, WM_QUIT, 0, 0); }, TRUE);
 
-    wprintf(L"%s Press Ctrl+C to detach.\n", attachment.apply() ? L"Active." : L"Not active.");
+    wprintf(L"Press Ctrl+C to detach.\n");
     for (MSG message; GetMessageW(&message, nullptr, 0, 0) > 0;) DispatchMessageW(&message);
 }
 
