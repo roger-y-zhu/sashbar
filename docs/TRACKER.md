@@ -2,7 +2,7 @@
 
 This file is the source of truth for project status. Update it in the same change as the work it describes.
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 **Current phase: 4, MVP**
 
@@ -45,20 +45,34 @@ Run these only in a disposable virtual machine. Results are from 2026-12-23, on 
 | Unknown build | An unrecognised `Taskbar.dll` leaves the normal taskbar untouched | Passed, simulated by removing the build from the tested list |
 | Resources | App under 10 MB of private memory, with no measurable CPU use when idle | Passed, 1.6 MB and no CPU time over 30 seconds |
 
-In a separate set of 10 restarts, one check found both bars still 48 pixels wide 22 seconds after the restart. Slowing the virtual machine to 12% processor speed produced the same reading and showed a defect: the app stopped trying after 10 seconds, or at the first unanswered message, while Explorer was still starting. It now keeps trying for at least two minutes. Four of four slowed restarts then ended correctly, the slowest after 60 seconds. The original event was not recorded in enough detail to prove that it had the same cause. The 50-restart gate was run before this fix and has not been repeated.
+In a separate set of 10 restarts, one check found both bars still 48 pixels wide 22 seconds after the restart. Slowing the virtual machine to 12% processor speed produced the same reading and showed a defect: the app stopped trying after 10 seconds, or at the first unanswered message, while Explorer was still starting. It now keeps trying for at least two minutes. Four of four slowed restarts then ended correctly, the slowest after 60 seconds. The original event was not recorded in enough detail to prove that it had the same cause. The 50-restart gate was repeated after this fix and passed, 50 of 50 with no crash.
 
-Windows delays startup apps. In the three rounds, the app started 46 to 100 seconds after Explorer, and the normal Windows layout was visible until then.
-
-Not tested: top and right edges, a changed width on a secondary bar, other display scales than 100% and 125%, and changing Windows' taskbar settings while the app is active.
+Not tested: other display scales than 100% and 125%, and changing Windows' taskbar settings while the app is active.
 
 ## Phase 4: MVP
 
 - [ ] Implement the highest-value reliable features
-- [ ] Build a simple settings interface
-- [x] Add automatic startup, as a command until the settings window exists
-- [ ] Shorten the time before the layout applies after signing in
+- [x] Build a settings window for each monitor's edge and side bar width
+- [ ] Add the related Windows settings to it
+- [x] Add a tray icon
+- [x] Add automatic startup
+- [x] Shorten the time before the layout applies after signing in
 - [ ] Add configuration backup and rollback
 - [ ] Test on different display configurations
+
+### MVP test results
+
+From 2026-12-24, in the same virtual machine as the prototype gates.
+
+| Area | Result |
+| --- | --- |
+| Automatic start | Passed, 3 of 3 restarts. The app started 2 to 8 seconds before Explorer ([decision 0006](decisions/0006-start-with-a-sign-in-task.md)) |
+| Settings window | Passed by keyboard: all four edges and a changed width on the second monitor, a rejected width, turning it off and on, and a damaged settings file |
+| Tray icon | Passed: opening settings, the menu, exit restoring the normal taskbar, and returning after an Explorer restart |
+
+The virtual machine sometimes hangs while restarting. It did so in 1 of 6 restarts with Sashbar and 1 of 6 without it, which is too few to compare the rates.
+
+Known limits of the settings window: it has no dark mode, and unnamed or identical monitors are told apart only by "(main display)".
 
 ## Phase 5: Public release
 

@@ -12,6 +12,6 @@ Register a Task Scheduler task for the current user that runs at sign-in with no
 
 ## Consequences
 
-- In the test virtual machine, the app starts 6 to 8 seconds before Explorer, so it must wait for the taskbar to be ready.
+- In the test virtual machine, the app starts 2 to 8 seconds before Explorer, so it must wait for the taskbar to be ready.
 - The task holds the full path of the app and the settings file. Moving the app means turning automatic start off and on again.
 - Uninstalling must remove the task.
