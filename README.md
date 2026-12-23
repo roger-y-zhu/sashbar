@@ -1,4 +1,4 @@
-# Taskbar Utility (provisional name)
+# Sashbar
 
 A lightweight, open-source utility for customising the Windows 11 taskbar, with independent settings for each monitor.
 

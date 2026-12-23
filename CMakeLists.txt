@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(taskbar_utility LANGUAGES CXX)
+project(sashbar LANGUAGES CXX)
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Build with 64-bit MSVC on Windows. See docs/DEVELOPMENT.md.")
@@ -27,6 +27,8 @@ target_link_libraries(hook PRIVATE core comctl32)
 add_executable(app src/app/main.cpp src/app/app.manifest)
 target_link_libraries(app PRIVATE core)
 add_dependencies(app hook)
+set_target_properties(app PROPERTIES OUTPUT_NAME sashbar)
+set_target_properties(hook PROPERTIES OUTPUT_NAME sashbar-hook)
 
 enable_testing()
 add_executable(core_tests tests/core_tests.cpp)

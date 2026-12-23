@@ -1,9 +1,9 @@
 #pragma once
 #include <windows.h>
 
-inline constexpr wchar_t kStateName[] = L"Local\\TaskbarHook.State";
-inline constexpr wchar_t kApplyMessage[] = L"TaskbarHook.Apply";
-inline constexpr wchar_t kDetachMessage[] = L"TaskbarHook.Detach";
+inline constexpr wchar_t kStateName[] = L"Local\\Sashbar.State";
+inline constexpr wchar_t kApplyMessage[] = L"Sashbar.Apply";
+inline constexpr wchar_t kDetachMessage[] = L"Sashbar.Detach";
 inline constexpr LRESULT kAttached = 0x7461736B;
 inline constexpr DWORD kMaxBars = 16;
 

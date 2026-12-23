@@ -58,7 +58,7 @@ public:
         if (GetLastError() == ERROR_ALREADY_EXISTS) throw std::runtime_error("the app is already attached");
         state_ = static_cast<SharedState*>(MapViewOfFile(mapping_.get(), FILE_MAP_WRITE, 0, 0, sizeof(SharedState)));
         if (!state_) winrt::throw_last_error();
-        library_ = LoadLibraryW((executableFolder() / L"hook.dll").c_str());
+        library_ = LoadLibraryW((executableFolder() / L"sashbar-hook.dll").c_str());
         if (library_) hookProc_ = reinterpret_cast<HOOKPROC>(GetProcAddress(library_, "HookProc"));
         if (!hookProc_) winrt::throw_last_error();
     }
@@ -143,7 +143,7 @@ void attach(Config config) {
 
     WNDCLASSW windowClass{};
     windowClass.hInstance = GetModuleHandleW(nullptr);
-    windowClass.lpszClassName = L"TaskbarHook.App";
+    windowClass.lpszClassName = L"Sashbar.App";
     windowClass.lpfnWndProc = [](HWND window, UINT message, WPARAM wParam, LPARAM lParam) -> LRESULT {
         if (message == taskbarCreated || message == WM_DISPLAYCHANGE) PostMessageW(window, WM_APP, 0, 0);
         if (message == WM_APP) wprintf(L"%s\n", attachment.apply() ? L"Active." : L"Not active.");
@@ -172,7 +172,7 @@ int wmain(int argc, wchar_t** argv) try {
     } else if (command == L"attach" && argc == 3) {
         attach(loadConfig(argv[2]));
     } else {
-        fwprintf(stderr, L"Usage: app [diagnose | check <config.json> | attach <config.json>]\n");
+        fwprintf(stderr, L"Usage: sashbar [diagnose | check <config.json> | attach <config.json>]\n");
         return 2;
     }
     return 0;

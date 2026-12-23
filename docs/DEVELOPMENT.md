@@ -24,9 +24,9 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 
 | Command | Effect |
 | --- | --- |
-| `app diagnose` | Prints monitors, taskbars and the `Taskbar.dll` build. Read-only. |
-| `app check config.json` | Validates a [configuration file](decisions/0004-configuration-format.md). Read-only. |
-| `app attach config.json` | Loads the DLL into Explorer. **Use it only in a disposable virtual machine.** |
+| `sashbar diagnose` | Prints monitors, taskbars and the `Taskbar.dll` build. Read-only. |
+| `sashbar check config.json` | Validates a [configuration file](decisions/0004-configuration-format.md). Read-only. |
+| `sashbar attach config.json` | Loads the DLL into Explorer. **Use it only in a disposable virtual machine.** |
 
 `attach` refuses to run on any `Taskbar.dll` build that is not listed in `src/core/module_identity.cpp`. The list is empty until a build passes the [prototype gates](TRACKER.md). To test a build, add the identity printed by `diagnose` on a branch, inside the virtual machine.
 

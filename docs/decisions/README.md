@@ -4,7 +4,8 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 
 | Number | Decision | Status |
 | --- | --- | --- |
-| [0001](0001-start-private-under-a-provisional-name.md) | Start private, under a provisional name | Accepted |
+| [0001](0001-start-private-under-a-provisional-name.md) | Start private, under a provisional name | Name superseded by 0005 |
 | [0002](0002-use-the-mit-licence.md) | Use the MIT licence | Accepted |
 | [0003](0003-language-and-architecture.md) | Language and architecture | Accepted |
 | [0004](0004-configuration-format.md) | Configuration format | Accepted |
+| [0005](0005-name-the-project-sashbar.md) | Name the project Sashbar | Accepted |

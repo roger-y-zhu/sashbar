@@ -16,7 +16,7 @@ Last updated: 2026-12-23
 ## Phase 2: Product definition
 
 - [x] Create the repository, licence and contributor documentation
-- [ ] Choose the project name
+- [x] Choose the project name
 - [x] Accept the language and architecture decision
 - [x] Define the MVP
 - [x] Design the configuration model
@@ -84,4 +84,3 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 | --- | --- |
 | Can the taskbar edge be set per monitor without private functions? | [Decision 0003](decisions/0003-language-and-architecture.md) |
 | Do the taskbar contents follow a changed width? | [Decision 0003](decisions/0003-language-and-architecture.md) |
-| What is the final name? | A new decision record, once chosen |
