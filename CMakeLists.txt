@@ -25,7 +25,7 @@ add_library(hook SHARED src/hook/hook.cpp src/hook/edges.cpp src/hook/explorer_o
 target_link_libraries(hook PRIVATE core comctl32)
 
 add_executable(app src/app/main.cpp src/app/app.manifest)
-target_link_libraries(app PRIVATE core)
+target_link_libraries(app PRIVATE core secur32)
 add_dependencies(app hook)
 set_target_properties(app PROPERTIES OUTPUT_NAME sashbar)
 set_target_properties(hook PROPERTIES OUTPUT_NAME sashbar-hook)
