@@ -1,0 +1,32 @@
+#pragma once
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+enum class Edge { left = 0, top = 1, right = 2, bottom = 3 };
+
+inline constexpr int kMinSideBarWidth = 48;
+inline constexpr int kMaxSideBarWidth = 400;
+
+struct MonitorConfig {
+    std::wstring id;
+    std::optional<Edge> edge;
+    std::optional<int> sideBarWidth;
+    bool operator==(const MonitorConfig&) const = default;
+};
+
+struct Config {
+    bool enabled = true;
+    std::vector<MonitorConfig> monitors;
+    bool operator==(const Config&) const = default;
+    const MonitorConfig* find(std::wstring_view monitorId) const;
+};
+
+Config parseConfig(std::string_view utf8);
+std::string serialiseConfig(const Config& config);
+Config loadConfig(const std::filesystem::path& path);
+void saveConfig(const std::filesystem::path& path, const Config& config);
+
+const wchar_t* edgeName(Edge edge);

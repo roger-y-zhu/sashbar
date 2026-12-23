@@ -1,0 +1,16 @@
+name: Build
+on:
+  push:
+    branches: [main, prototype]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake --preset default
+      - run: cmake --build --preset release --parallel
+      - run: ctest --preset release

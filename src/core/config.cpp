@@ -1,0 +1,113 @@
+#include "core/config.h"
+
+#include <windows.h>
+#include <winrt/Windows.Data.Json.h>
+#include <winrt/Windows.Foundation.Collections.h>
+
+#include <cmath>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+
+using namespace winrt::Windows::Data::Json;
+
+namespace {
+
+constexpr int kVersion = 1;
+constexpr const wchar_t* kEdgeNames[] = {L"left", L"top", L"right", L"bottom"};
+
+Edge parseEdge(std::wstring_view name) {
+    for (int i = 0; i < 4; ++i) {
+        if (name == kEdgeNames[i]) return static_cast<Edge>(i);
+    }
+    throw std::runtime_error("'edge' must be left, top, right or bottom");
+}
+
+int parseWidth(double value) {
+    if (value != std::floor(value) || value < kMinSideBarWidth || value > kMaxSideBarWidth) {
+        throw std::runtime_error("'sideBarWidth' must be a whole number from " + std::to_string(kMinSideBarWidth) +
+                                 " to " + std::to_string(kMaxSideBarWidth));
+    }
+    return static_cast<int>(value);
+}
+
+[[noreturn]] void throwFileError(const char* action, DWORD error = GetLastError()) {
+    throw std::runtime_error(std::string(action) + " (Windows error " + std::to_string(error) + ")");
+}
+
+}
+
+const wchar_t* edgeName(Edge edge) { return kEdgeNames[static_cast<int>(edge)]; }
+
+const MonitorConfig* Config::find(std::wstring_view monitorId) const {
+    for (const auto& monitor : monitors) {
+        if (monitor.id == monitorId) return &monitor;
+    }
+    return nullptr;
+}
+
+Config parseConfig(std::string_view utf8) try {
+    const auto root = JsonObject::Parse(winrt::to_hstring(utf8));
+    if (root.GetNamedNumber(L"version") != kVersion) throw std::runtime_error("unsupported configuration version");
+
+    Config config;
+    config.enabled = root.GetNamedBoolean(L"enabled");
+    for (const auto& value : root.GetNamedArray(L"monitors")) {
+        const auto object = value.GetObject();
+        MonitorConfig monitor;
+        monitor.id = object.GetNamedString(L"id");
+        if (monitor.id.empty()) throw std::runtime_error("a monitor has an empty 'id'");
+        if (config.find(monitor.id)) throw std::runtime_error("a monitor is listed twice");
+        if (object.HasKey(L"edge")) monitor.edge = parseEdge(object.GetNamedString(L"edge"));
+        if (object.HasKey(L"sideBarWidth")) monitor.sideBarWidth = parseWidth(object.GetNamedNumber(L"sideBarWidth"));
+        config.monitors.push_back(std::move(monitor));
+    }
+    return config;
+} catch (const winrt::hresult_error& error) {
+    throw std::runtime_error("invalid configuration: " + winrt::to_string(error.message()));
+}
+
+std::string serialiseConfig(const Config& config) {
+    JsonArray monitors;
+    for (const auto& monitor : config.monitors) {
+        JsonObject object;
+        object.Insert(L"id", JsonValue::CreateStringValue(monitor.id));
+        if (monitor.edge) object.Insert(L"edge", JsonValue::CreateStringValue(edgeName(*monitor.edge)));
+        if (monitor.sideBarWidth) object.Insert(L"sideBarWidth", JsonValue::CreateNumberValue(*monitor.sideBarWidth));
+        monitors.Append(object);
+    }
+    JsonObject root;
+    root.Insert(L"version", JsonValue::CreateNumberValue(kVersion));
+    root.Insert(L"enabled", JsonValue::CreateBooleanValue(config.enabled));
+    root.Insert(L"monitors", monitors);
+    return winrt::to_string(root.Stringify());
+}
+
+Config loadConfig(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) throw std::runtime_error("cannot open the configuration file");
+    return parseConfig(std::string(std::istreambuf_iterator<char>(file), {}));
+}
+
+void saveConfig(const std::filesystem::path& path, const Config& config) {
+    const std::string text = serialiseConfig(config);
+    parseConfig(text);
+
+    const std::filesystem::path temporary = path.wstring() + L".tmp";
+    const std::filesystem::path backup = path.wstring() + L".bak";
+    winrt::file_handle file{CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr)};
+    if (!file) throwFileError("cannot create the temporary configuration file");
+    DWORD written = 0;
+    if (!WriteFile(file.get(), text.data(), static_cast<DWORD>(text.size()), &written, nullptr) ||
+        written != text.size() || !FlushFileBuffers(file.get())) {
+        throwFileError("cannot write the configuration file");
+    }
+    file.close();
+
+    if (ReplaceFileW(path.c_str(), temporary.c_str(), backup.c_str(), 0, nullptr, nullptr)) return;
+    const DWORD error = GetLastError();
+    if (error != ERROR_FILE_NOT_FOUND) throwFileError("cannot replace the configuration file", error);
+    if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH)) {
+        throwFileError("cannot save the configuration file");
+    }
+}

@@ -1,0 +1,185 @@
+#include <windows.h>
+#include <winrt/base.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <stdexcept>
+#include <string>
+
+#include "core/config.h"
+#include "core/module_identity.h"
+#include "core/monitors.h"
+#include "core/taskbar_rules.h"
+#include "hook/protocol.h"
+
+namespace {
+
+std::filesystem::path pathOf(const wchar_t* fileInSystem32) {
+    wchar_t folder[MAX_PATH]{};
+    GetSystemDirectoryW(folder, ARRAYSIZE(folder));
+    return std::filesystem::path(folder) / fileInSystem32;
+}
+
+std::string installedTaskbarIdentity() {
+    const HMODULE module = LoadLibraryExW(pathOf(L"taskbar.dll").c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!module) return {};
+    const std::string identity = moduleIdentity(module);
+    FreeLibrary(module);
+    return identity;
+}
+
+void diagnose() {
+    const std::string identity = installedTaskbarIdentity();
+    wprintf(L"Taskbar.dll build: %hs (%s)\n\n", identity.empty() ? "unknown" : identity.c_str(),
+            isSupportedTaskbar(identity) ? L"supported" : L"not supported, so the DLL would do nothing");
+
+    const auto bars = listTaskbars();
+    for (const auto& monitor : listMonitors()) {
+        const RECT& b = monitor.bounds;
+        wprintf(L"%s%s\n  id:      %s\n  screen:  %ldx%ld at %ld,%ld, %u%% scale\n",
+                monitor.name.empty() ? L"(unnamed monitor)" : monitor.name.c_str(),
+                monitor.primary ? L" (primary)" : L"", monitor.id.c_str(), b.right - b.left, b.bottom - b.top, b.left,
+                b.top, monitor.dpi * 100 / 96);
+        for (const auto& bar : bars) {
+            if (bar.monitor != monitor.handle) continue;
+            wprintf(L"  taskbar: %s, %ldx%ld px, thread %lu\n", edgeName(bar.edge), bar.bounds.right - bar.bounds.left,
+                    bar.bounds.bottom - bar.bounds.top, GetWindowThreadProcessId(bar.window, nullptr));
+        }
+    }
+}
+
+class Attachment {
+public:
+    explicit Attachment(Config config) : config_(std::move(config)) {
+        mapping_.attach(
+            CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(SharedState), kStateName));
+        if (!mapping_) winrt::throw_last_error();
+        if (GetLastError() == ERROR_ALREADY_EXISTS) throw std::runtime_error("the app is already attached");
+        state_ = static_cast<SharedState*>(MapViewOfFile(mapping_.get(), FILE_MAP_WRITE, 0, 0, sizeof(SharedState)));
+        if (!state_) winrt::throw_last_error();
+        library_ = LoadLibraryW((executableFolder() / L"hook.dll").c_str());
+        if (library_) hookProc_ = reinterpret_cast<HOOKPROC>(GetProcAddress(library_, "HookProc"));
+        if (!hookProc_) winrt::throw_last_error();
+    }
+    ~Attachment() {
+        if (const HWND bar = mainBar()) send(bar, RegisterWindowMessageW(kDetachMessage), GetCurrentProcessId());
+    }
+    Attachment(const Attachment&) = delete;
+    Attachment& operator=(const Attachment&) = delete;
+
+    bool apply() {
+        const HWND bar = mainBar();
+        DWORD processId = 0;
+        const DWORD thread = bar ? GetWindowThreadProcessId(bar, &processId) : 0;
+        if (!thread) return false;
+
+        if (explorer_ && explorer_ != processId && !guard_.explorerExited(GetTickCount64())) {
+            stopped_ = true;
+            wprintf(L"Explorer stopped twice soon after attaching. Staying detached.\n");
+        }
+        if (stopped_) return false;
+
+        publish();
+        const UINT message = RegisterWindowMessageW(kApplyMessage);
+        if (explorer_ == processId) return send(bar, message, 0) == kAttached;
+
+        if (!isSupportedTaskbar(installedTaskbarIdentity())) {
+            wprintf(L"This Taskbar.dll build has not been tested. Leaving the normal taskbar alone.\n");
+            return false;
+        }
+        const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, hookProc_, library_, thread);
+        if (!hook) return false;
+        guard_.attached(GetTickCount64());
+        explorer_ = processId;
+        send(bar, message, 0);
+        const bool active = send(bar, message, 0) == kAttached;
+        UnhookWindowsHookEx(hook);
+        return active;
+    }
+
+private:
+    static std::filesystem::path executableFolder() {
+        std::wstring path(32768, L'\0');
+        path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));
+        return std::filesystem::path(path).parent_path();
+    }
+    static HWND mainBar() { return FindWindowW(L"Shell_TrayWnd", nullptr); }
+    static LRESULT send(HWND window, UINT message, WPARAM wParam) {
+        DWORD_PTR result = 0;
+        SendMessageTimeoutW(window, message, wParam, 0, SMTO_ABORTIFHUNG, 5000, &result);
+        return static_cast<LRESULT>(result);
+    }
+    void publish() {
+        SharedState next{sizeof(SharedState), GetCurrentProcessId()};
+        for (const auto& monitor : listMonitors()) {
+            const auto* settings = config_.find(monitor.id);
+            if (!config_.enabled || !settings || !settings->sideBarWidth || next.barCount == kMaxBars) continue;
+            BarState& bar = next.bars[next.barCount++];
+            wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
+            bar.width = MulDiv(*settings->sideBarWidth, static_cast<int>(monitor.dpi), 96);
+        }
+        *state_ = next;
+    }
+
+    Config config_;
+    winrt::handle mapping_;
+    SharedState* state_{};
+    HMODULE library_{};
+    HOOKPROC hookProc_{};
+    CrashGuard guard_;
+    DWORD explorer_ = 0;
+    bool stopped_ = false;
+};
+
+DWORD mainThread = 0;
+
+void attach(Config config) {
+    if (std::any_of(config.monitors.begin(), config.monitors.end(), [](const auto& m) { return m.edge.has_value(); })) {
+        wprintf(L"Note: 'edge' is not implemented yet and is ignored.\n");
+    }
+    static Attachment attachment(std::move(config));
+    static const UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+
+    WNDCLASSW windowClass{};
+    windowClass.hInstance = GetModuleHandleW(nullptr);
+    windowClass.lpszClassName = L"TaskbarHook.App";
+    windowClass.lpfnWndProc = [](HWND window, UINT message, WPARAM wParam, LPARAM lParam) -> LRESULT {
+        if (message == taskbarCreated || message == WM_DISPLAYCHANGE) PostMessageW(window, WM_APP, 0, 0);
+        if (message == WM_APP) wprintf(L"%s\n", attachment.apply() ? L"Active." : L"Not active.");
+        return DefWindowProcW(window, message, wParam, lParam);
+    };
+    if (!RegisterClassW(&windowClass) || !CreateWindowExW(0, windowClass.lpszClassName, L"", WS_OVERLAPPED, 0, 0, 0, 0,
+                                                          nullptr, nullptr, windowClass.hInstance, nullptr)) {
+        winrt::throw_last_error();
+    }
+    mainThread = GetCurrentThreadId();
+    SetConsoleCtrlHandler([](DWORD) -> BOOL { return PostThreadMessageW(mainThread, WM_QUIT, 0, 0); }, TRUE);
+
+    wprintf(L"%s Press Ctrl+C to detach.\n", attachment.apply() ? L"Active." : L"Not active.");
+    for (MSG message; GetMessageW(&message, nullptr, 0, 0) > 0;) DispatchMessageW(&message);
+}
+
+}
+
+int wmain(int argc, wchar_t** argv) try {
+    winrt::init_apartment(winrt::apartment_type::single_threaded);
+    const std::wstring command = argc > 1 ? argv[1] : L"diagnose";
+    if (command == L"diagnose" && argc <= 2) {
+        diagnose();
+    } else if (command == L"check" && argc == 3) {
+        wprintf(L"Valid configuration for %zu monitor(s).\n", loadConfig(argv[2]).monitors.size());
+    } else if (command == L"attach" && argc == 3) {
+        attach(loadConfig(argv[2]));
+    } else {
+        fwprintf(stderr, L"Usage: app [diagnose | check <config.json> | attach <config.json>]\n");
+        return 2;
+    }
+    return 0;
+} catch (const winrt::hresult_error& error) {
+    fwprintf(stderr, L"Error: %s\n", error.message().c_str());
+    return 1;
+} catch (const std::exception& error) {
+    fwprintf(stderr, L"Error: %hs\n", error.what());
+    return 1;
+}

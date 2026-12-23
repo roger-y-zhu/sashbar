@@ -1,18 +1,12 @@
-# Build rules for the chosen language are added once decision 0003 is accepted.
-
-# Secrets and local configuration
+/build/
 .env
 .env.*
 *.pfx
 *.pem
 *.key
 *.local.*
-
-# Logs and crash dumps can contain private data
 *.log
 *.dmp
-
-# Editors and Windows
 .vs/
 .vscode/
 .idea/

@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.25)
+project(taskbar_utility LANGUAGES CXX)
+
+if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "Build with 64-bit MSVC on Windows. See docs/DEVELOPMENT.md.")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_compile_options(/W4 /WX /permissive- /utf-8 /guard:cf)
+add_link_options(/guard:cf)
+add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+
+add_library(core STATIC
+  src/core/config.cpp
+  src/core/monitors.cpp
+  src/core/module_identity.cpp
+  src/core/taskbar_rules.cpp)
+target_include_directories(core PUBLIC src)
+target_link_libraries(core PUBLIC user32 windowsapp)
+
+add_library(hook SHARED src/hook/hook.cpp src/hook/hook.def)
+target_link_libraries(hook PRIVATE core comctl32)
+
+add_executable(app src/app/main.cpp src/app/app.manifest)
+target_link_libraries(app PRIVATE core)
+add_dependencies(app hook)
+
+enable_testing()
+add_executable(core_tests tests/core_tests.cpp)
+target_link_libraries(core_tests PRIVATE core)
+add_test(NAME core COMMAND core_tests)
