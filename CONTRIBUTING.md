@@ -1,6 +1,6 @@
 # Contributing
 
-The project is in its discovery phase, so the most useful contributions are bug reports about taskbar behaviour, feature ideas, and evidence that helps with the [open decisions](docs/decisions/README.md).
+The project is an early prototype. The [tracker](docs/TRACKER.md) shows what is needed next, and the [decision records](docs/decisions/README.md) explain the design.
 
 ## Before you start
 
@@ -17,6 +17,12 @@ The project is in its discovery phase, so the most useful contributions are bug 
 5. Open a pull request that describes the change and how you tested it.
 
 Record any choice that is costly to reverse as a [decision record](docs/decisions/README.md).
+
+## Code style
+
+- Write code that explains itself through names and structure. Add a comment only when it is truly essential, because comments go stale. Put design reasons in the decision records.
+- Match the existing formatting. The build treats warnings as errors.
+- Keep the DLL in `src/hook` small, and put anything that can be tested outside Explorer in `src/core`.
 
 ## Licensing
 

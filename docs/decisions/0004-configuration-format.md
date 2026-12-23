@@ -1,0 +1,35 @@
+# 0004: Configuration format
+
+Status: Accepted, 2026-12-23
+
+## Context
+
+Settings must be independent per monitor, survive a monitor being unplugged, and be easy to back up and restore. Users should not need to edit them by hand.
+
+## Decision
+
+Store one JSON file and read it with the JSON support built into Windows:
+
+```json
+{
+  "version": 1,
+  "enabled": true,
+  "monitors": [
+    { "id": "ABC1234#5&1&0&UID1", "edge": "left", "sideBarWidth": 96 },
+    { "id": "XYZ5678#5&1&0&UID2", "edge": "bottom" }
+  ]
+}
+```
+
+- `id` is the monitor part of its Windows device path, the same form Explorer uses. It tells identical monitors apart, but changes if a monitor moves to another port.
+- `edge` is `left`, `top`, `right` or `bottom`. `sideBarWidth` is a whole number from 48 to 400, before display scaling.
+- Leaving out `edge` or `sideBarWidth` leaves that part to Windows.
+- An invalid file or unknown `version` is rejected as a whole, with a message. Nothing is guessed.
+- Saving replaces the file atomically and keeps the previous version as `.bak`.
+- Settings that Windows already stores, such as combining and labels, are not copied here.
+
+## Consequences
+
+- Entries for disconnected monitors are kept and apply again when they return.
+- Changing the format in an incompatible way needs a new `version` and a migration.
+- The file's final location waits for the project name.
