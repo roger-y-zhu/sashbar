@@ -83,7 +83,7 @@ Not tested: a physical PC, signing out and back in without a restart, connecting
 - [x] Write install and uninstall instructions
 - [x] Document known limitations and Windows compatibility
 - [x] Build the installer automatically
-- [ ] Publish 0.1.0 as a pre-release
+- [x] Publish 0.1.0 as a pre-release
 - [ ] Make the repository public
 
 ## Features
