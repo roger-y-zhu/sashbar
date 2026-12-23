@@ -1,9 +1,10 @@
 #include "app/settings_window.h"
 
 #include <commctrl.h>
-#include <shellapi.h>
 #include <winrt/base.h>
 
+#include <algorithm>
+#include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "app/resource.h"
 #include "app/startup.h"
 #include "core/monitors.h"
+#include "core/windows_settings.h"
 
 namespace {
 
@@ -20,13 +22,22 @@ constexpr int kContentWidth = 440;
 constexpr int kMargin = 16;
 constexpr int kLabelWidth = 170;
 constexpr int kRow = 34;
-constexpr int kWindowsSettings = 10;
+constexpr int kFieldWidth = kContentWidth - kLabelWidth;
+constexpr int kColumnGap = 32;
+constexpr int kMaxSectionsInOneColumn = 3;
+constexpr int kRestore = 10;
 
 struct MonitorControls {
     std::wstring id;
     std::wstring name;
     HWND edge{};
     HWND width{};
+};
+
+struct WindowsChoice {
+    WindowsSetting setting;
+    HWND list{};
+    LRESULT shown{};
 };
 
 struct Settings {
@@ -37,10 +48,12 @@ struct Settings {
     HWND startup{};
     HWND status{};
     std::vector<MonitorControls> monitors;
+    std::vector<WindowsChoice> windowsChoices;
     Config config;
     std::filesystem::path configFile;
     std::function<void(const Config&)> saved;
     std::wstring statusText;
+    int width = 0;
     int height = 0;
 };
 
@@ -67,45 +80,95 @@ void createFonts() {
     settings.heading = CreateFontIndirectW(&metrics.lfMessageFont);
 }
 
-void fillEdges(HWND list, std::optional<Edge> selected) {
-    for (const wchar_t* name : {L"Same as Windows", L"Left", L"Top", L"Right", L"Bottom"}) {
-        SendMessageW(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
-    }
-    SendMessageW(list, CB_SETCURSEL, selected ? static_cast<WPARAM>(*selected) + 1 : 0, 0);
+HWND addHeading(const std::wstring& text, int x, int y) {
+    const HWND heading = add(WC_STATICW, text.c_str(), SS_NOPREFIX | SS_ENDELLIPSIS, x, y, kContentWidth, 20);
+    SendMessageW(heading, WM_SETFONT, reinterpret_cast<WPARAM>(settings.heading), FALSE);
+    return heading;
 }
 
-int addMonitor(const MonitorInfo& monitor, int y) {
+HWND addList(const wchar_t* label, std::initializer_list<const wchar_t*> names, int x, int y) {
+    add(WC_STATICW, label, 0, x, y + 4, kLabelWidth, 20);
+    const HWND list = add(WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, x + kLabelWidth, y, kFieldWidth, 200);
+    for (const wchar_t* name : names) SendMessageW(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
+    return list;
+}
+
+void showWindowsChoices() {
+    for (auto& choice : settings.windowsChoices) {
+        SendMessageW(choice.list, CB_SETCURSEL, readSetting(choice.setting), 0);
+        choice.shown = SendMessageW(choice.list, CB_GETCURSEL, 0, 0);
+    }
+}
+
+void addCombining(const WindowsSetting& setting, int x, int y) {
+    settings.windowsChoices.push_back(
+        {setting, addList(L"Combine buttons, hide labels", {L"Always", L"When the taskbar is full", L"Never"}, x, y)});
+}
+
+int addMonitor(const MonitorInfo& monitor, int x, int y) {
     const auto* const current = settings.config.find(monitor.id);
     const RECT& bounds = monitor.bounds;
     MonitorControls controls{monitor.id, monitor.name.empty() ? L"Display" : monitor.name};
-    const std::wstring title = controls.name + (monitor.primary ? L" (main display), " : L", ") +
-                               std::to_wstring(bounds.right - bounds.left) + L" x " +
-                               std::to_wstring(bounds.bottom - bounds.top);
-    constexpr int fieldX = kMargin + kLabelWidth;
-    constexpr int fieldWidth = kContentWidth - kLabelWidth;
-    const HWND heading = add(WC_STATICW, title.c_str(), SS_NOPREFIX | SS_ENDELLIPSIS, kMargin, y, kContentWidth, 20);
-    SendMessageW(heading, WM_SETFONT, reinterpret_cast<WPARAM>(settings.heading), FALSE);
+    addHeading(controls.name + (monitor.primary ? L" (main display), " : L", ") +
+                   std::to_wstring(bounds.right - bounds.left) + L" x " + std::to_wstring(bounds.bottom - bounds.top),
+               x, y);
     y += 26;
 
-    add(WC_STATICW, L"Taskbar position", 0, kMargin, y + 4, kLabelWidth, 20);
     if (monitor.primary) {
-        add(WC_BUTTONW, L"Change in &Windows Settings", WS_TABSTOP, fieldX, y, fieldWidth, 26, kWindowsSettings);
+        settings.windowsChoices.push_back(
+            {kMainPosition, addList(L"Taskbar position", {L"Left", L"Top", L"Right", L"Bottom"}, x, y)});
     } else {
-        controls.edge = add(WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, fieldX, y, fieldWidth, 200);
-        fillEdges(controls.edge, current ? current->edge : std::nullopt);
+        controls.edge = addList(L"Taskbar position", {L"Same as main display", L"Left", L"Top", L"Right", L"Bottom"}, x, y);
+        const WPARAM selected = current && current->edge ? static_cast<WPARAM>(*current->edge) + 1 : 0;
+        SendMessageW(controls.edge, CB_SETCURSEL, selected, 0);
     }
     y += kRow;
 
-    add(WC_STATICW, L"Width when on a side", 0, kMargin, y + 4, kLabelWidth, 20);
+    add(WC_STATICW, L"Width when on a side", 0, x, y + 4, kLabelWidth, 20);
     const std::wstring width = current && current->sideBarWidth ? std::to_wstring(*current->sideBarWidth) : L"";
-    controls.width = add(WC_EDITW, width.c_str(), WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL, fieldX, y, fieldWidth, 24, 0,
-                         WS_EX_CLIENTEDGE);
+    controls.width = add(WC_EDITW, width.c_str(), WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL, x + kLabelWidth, y, kFieldWidth,
+                         24, 0, WS_EX_CLIENTEDGE);
     SendMessageW(controls.width, EM_SETLIMITTEXT, 3, 0);
     const std::wstring hint = L"Windows default (or " + std::to_wstring(kMinSideBarWidth) + L" to " +
                               std::to_wstring(kMaxSideBarWidth) + L")";
     SendMessageW(controls.width, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(hint.c_str()));
     settings.monitors.push_back(std::move(controls));
+    y += kRow;
+
+    if (monitor.primary) {
+        addCombining(kMainCombining, x, y);
+        y += kRow;
+    }
+    return y + 12;
+}
+
+int addOtherDisplays(int x, int y) {
+    addHeading(L"All other displays", x, y);
+    y += 26;
+    addCombining(kOtherCombining, x, y);
+    y += kRow;
+    settings.windowsChoices.push_back(
+        {kWindowsShownOn, addList(L"Show windows on",
+                                  {L"All taskbars", L"Main taskbar and where open", L"Taskbar where open"}, x, y)});
     return y + kRow + 12;
+}
+
+int addSections() {
+    const auto monitors = listMonitors();
+    const bool others = monitors.size() > 1;
+    const size_t sections = monitors.size() + (others ? 1 : 0);
+    const size_t columns = sections > kMaxSectionsInOneColumn ? 2 : 1;
+    settings.width = static_cast<int>(columns) * (kContentWidth + kColumnGap) - kColumnGap;
+    int top = kMargin;
+    int bottom = top;
+    for (size_t i = 0; i < sections; ++i) {
+        const size_t column = i % columns;
+        if (column == 0) top = bottom;
+        const int x = kMargin + static_cast<int>(column) * (kContentWidth + kColumnGap);
+        bottom = std::max(bottom, i < monitors.size() ? addMonitor(monitors[i], x, top) : addOtherDisplays(x, top));
+    }
+    showWindowsChoices();
+    return bottom;
 }
 
 void check(HWND box, bool on) { SendMessageW(box, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); }
@@ -114,25 +177,27 @@ bool isChecked(HWND box) { return SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CH
 void build() {
     while (const HWND child = GetWindow(settings.window, GW_CHILD)) DestroyWindow(child);
     settings.monitors.clear();
+    settings.windowsChoices.clear();
     createFonts();
-    int y = kMargin;
-    for (const auto& monitor : listMonitors()) y = addMonitor(monitor, y);
+    int y = addSections();
+    const int right = kMargin + settings.width;
 
-    settings.enabled = add(WC_BUTTONW, L"&Use these settings", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
+    settings.enabled = add(WC_BUTTONW, L"&Use these positions and widths", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
     check(settings.enabled, settings.config.enabled);
     y += 28;
     settings.startup = add(WC_BUTTONW, L"Start when I sign &in", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
     check(settings.startup, startsWithWindows());
     y += 36;
-    settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, y, kContentWidth, 36);
+    settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, y, settings.width, 36);
     y += 44;
-    add(WC_BUTTONW, L"&Save", WS_TABSTOP | BS_DEFPUSHBUTTON, kMargin + kContentWidth - 184, y, 88, 28, IDOK);
-    add(WC_BUTTONW, L"Close", WS_TABSTOP, kMargin + kContentWidth - 88, y, 88, 28, IDCANCEL);
+    add(WC_BUTTONW, L"&Restore original taskbar", WS_TABSTOP, kMargin, y, 180, 28, kRestore);
+    add(WC_BUTTONW, L"&Save", WS_TABSTOP | BS_DEFPUSHBUTTON, right - 184, y, 88, 28, IDOK);
+    add(WC_BUTTONW, L"Close", WS_TABSTOP, right - 88, y, 88, 28, IDCANCEL);
     settings.height = y + 28 + kMargin;
 }
 
 SIZE windowSize() {
-    RECT frame{0, 0, scaled(kContentWidth + 2 * kMargin), scaled(settings.height)};
+    RECT frame{0, 0, scaled(settings.width + 2 * kMargin), scaled(settings.height)};
     AdjustWindowRectExForDpi(&frame, kStyle, FALSE, 0, GetDpiForWindow(settings.window));
     return {frame.right - frame.left, frame.bottom - frame.top};
 }
@@ -178,16 +243,44 @@ bool readControls(Config& config) {
     return true;
 }
 
-void save() try {
-    Config config = settings.config;
-    if (!readControls(config)) return;
+void apply(const Config& config) {
     std::filesystem::create_directories(settings.configFile.parent_path());
     saveConfig(settings.configFile, config);
     settings.config = config;
     showStatus(L"Applying.");
     settings.saved(config);
+}
+
+void changeWindowsSettings() {
+    bool changed = false;
+    for (const auto& choice : settings.windowsChoices) {
+        const LRESULT selected = SendMessageW(choice.list, CB_GETCURSEL, 0, 0);
+        if (selected != choice.shown) changed |= changeSetting(choice.setting, static_cast<DWORD>(selected));
+    }
+    if (changed) announceSettings();
+    showWindowsChoices();
+}
+
+void save() {
+    Config config = settings.config;
+    if (!readControls(config)) return;
+    apply(config);
+    changeWindowsSettings();
     if (isChecked(settings.startup)) startWithWindows(settings.configFile);
     else stopStartingWithWindows();
+}
+
+void restore() {
+    Config config = settings.config;
+    config.enabled = false;
+    apply(config);
+    check(settings.enabled, false);
+    if (restoreSettings()) announceSettings();
+    showWindowsChoices();
+}
+
+void reportErrors(void (*action)()) try {
+    action();
 } catch (const winrt::hresult_error& error) {
     MessageBoxW(settings.window, error.message().c_str(), L"Sashbar", MB_ICONERROR);
 } catch (const std::exception& error) {
@@ -197,11 +290,9 @@ void save() try {
 LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
         case WM_COMMAND:
-            if (LOWORD(wParam) == IDOK) save();
+            if (LOWORD(wParam) == IDOK) reportErrors(save);
             if (LOWORD(wParam) == IDCANCEL) DestroyWindow(window);
-            if (LOWORD(wParam) == kWindowsSettings) {
-                ShellExecuteW(window, L"open", L"ms-settings:taskbar", nullptr, nullptr, SW_SHOWNORMAL);
-            }
+            if (LOWORD(wParam) == kRestore) reportErrors(restore);
             return 0;
         case WM_CTLCOLORSTATIC:
             SetBkMode(reinterpret_cast<HDC>(wParam), TRANSPARENT);

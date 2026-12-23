@@ -1,0 +1,17 @@
+#pragma once
+#include <windows.h>
+
+struct WindowsSetting {
+    const wchar_t* name;
+    DWORD fallback;
+};
+
+inline constexpr WindowsSetting kMainPosition{L"TaskbarLocation", 3};
+inline constexpr WindowsSetting kMainCombining{L"TaskbarGlomLevel", 0};
+inline constexpr WindowsSetting kOtherCombining{L"MMTaskbarGlomLevel", 0};
+inline constexpr WindowsSetting kWindowsShownOn{L"MMTaskbarMode", 0};
+
+DWORD readSetting(const WindowsSetting& setting, HKEY user = HKEY_CURRENT_USER);
+bool changeSetting(const WindowsSetting& setting, DWORD value, HKEY user = HKEY_CURRENT_USER);
+bool restoreSettings(HKEY user = HKEY_CURRENT_USER);
+void announceSettings();

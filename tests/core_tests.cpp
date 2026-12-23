@@ -9,6 +9,7 @@
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/taskbar_rules.h"
+#include "core/windows_settings.h"
 
 namespace {
 
@@ -115,6 +116,46 @@ void testCrashGuard() {
     CHECK(recovered.explorerExited(202'000));
 }
 
+void testWindowsSettings() {
+    const std::wstring path = L"Software\\SashbarTests" + std::to_wstring(GetCurrentProcessId());
+    HKEY user = nullptr;
+    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &user,
+                          nullptr) == ERROR_SUCCESS);
+    if (!user) return;
+    HKEY explorer = nullptr;
+    RegCreateKeyExW(user, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", 0, nullptr,
+                    REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &explorer, nullptr);
+    RegCloseKey(explorer);
+    HKEY originals = nullptr;
+    RegCreateKeyExW(user, L"Software\\Sashbar\\Original", 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr,
+                    &originals, nullptr);
+    RegCloseKey(originals);
+
+    CHECK(!restoreSettings(user));
+    CHECK(readSetting(kMainPosition, user) == kMainPosition.fallback);
+    CHECK(!changeSetting(kMainPosition, kMainPosition.fallback, user));
+    CHECK(changeSetting(kMainPosition, 0, user));
+    CHECK(changeSetting(kMainPosition, 1, user));
+    CHECK(readSetting(kMainPosition, user) == 1);
+    CHECK(restoreSettings(user));
+    CHECK(readSetting(kMainPosition, user) == kMainPosition.fallback);
+
+    CHECK(changeSetting(kMainCombining, 1, user));
+    CHECK(restoreSettings(user));
+    CHECK(readSetting(kMainCombining, user) == 0);
+    CHECK(!restoreSettings(user));
+
+    const DWORD original = 1;
+    RegSetKeyValueW(user, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", kOtherCombining.name,
+                    REG_DWORD, &original, sizeof(original));
+    CHECK(changeSetting(kOtherCombining, 2, user));
+    CHECK(restoreSettings(user));
+    CHECK(readSetting(kOtherCombining, user) == original);
+
+    RegCloseKey(user);
+    RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
+}
+
 }
 
 int main() try {
@@ -124,6 +165,7 @@ int main() try {
     testMonitors();
     testModuleIdentity();
     testCrashGuard();
+    testWindowsSettings();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);
     return failures != 0;
 } catch (const std::exception& error) {

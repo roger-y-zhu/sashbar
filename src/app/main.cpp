@@ -17,6 +17,7 @@
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/taskbar_rules.h"
+#include "core/windows_settings.h"
 #include "hook/protocol.h"
 
 namespace {
@@ -338,8 +339,12 @@ int wmain(int argc, wchar_t** argv) try {
     } else if (command == L"startup" && argc == 3 && argv[2] == std::wstring_view(L"off")) {
         stopStartingWithWindows();
         wprintf(L"Sashbar will not start when you sign in.\n");
+    } else if (command == L"restore" && argc == 2) {
+        stopStartingWithWindows();
+        if (restoreSettings()) announceSettings();
+        wprintf(L"The original Windows taskbar settings are back, and Sashbar will not start when you sign in.\n");
     } else {
-        fwprintf(stderr, L"Usage: sashbar [diagnose | check <config.json> | attach <config.json> | startup on <config.json> | startup off]\n");
+        fwprintf(stderr, L"Usage: sashbar [diagnose | check <config.json> | attach <config.json> | startup on <config.json> | startup off | restore]\n");
         return 2;
     }
     return 0;

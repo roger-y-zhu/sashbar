@@ -17,9 +17,10 @@ add_library(core STATIC
   src/core/config.cpp
   src/core/monitors.cpp
   src/core/module_identity.cpp
-  src/core/taskbar_rules.cpp)
+  src/core/taskbar_rules.cpp
+  src/core/windows_settings.cpp)
 target_include_directories(core PUBLIC src)
-target_link_libraries(core PUBLIC user32 windowsapp)
+target_link_libraries(core PUBLIC user32 advapi32 windowsapp)
 
 add_library(hook SHARED src/hook/hook.cpp src/hook/edges.cpp src/hook/explorer_objects.cpp src/hook/widths.cpp src/hook/hook.def)
 target_link_libraries(hook PRIVATE core comctl32)
