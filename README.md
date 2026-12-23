@@ -1,6 +1,6 @@
 # Sashbar
 
-A lightweight, open-source utility for customising the Windows 11 taskbar, with independent settings for each monitor.
+Sashbar is a free, open-source Windows 11 taskbar mod for multiple monitors. Put a vertical taskbar on one screen and a horizontal one on another, and give each side taskbar its own width.
 
 ![Two displays side by side. The first has a narrow taskbar on the left with the Sashbar settings window open, and the second has a taskbar along the bottom.](docs/images/taskbars.png)
 
@@ -18,6 +18,37 @@ A lightweight, open-source utility for customising the Windows 11 taskbar, with 
 It keeps the normal Windows taskbar and adjusts it. When idle in testing, it used no measurable processor time and about 2 MB of private memory.
 
 ![The Sashbar settings window](docs/images/settings.png)
+
+## How it compares
+
+As of December 2026, to the best of our knowledge. Please open an issue if something here is wrong or out of date.
+
+| Tool | Taskbar position on each monitor | Side taskbar width |
+| --- | --- | --- |
+| Sashbar | Left, top, right or bottom, chosen for each monitor | Custom, chosen for each monitor |
+| Windows 11 settings | One position for all monitors | Fixed |
+| [Windhawk Vertical Taskbar](https://windhawk.net/mods/taskbar-vertical) mod | Left or right. Top or bottom on other monitors relies on Windows' own taskbar positions | Custom, one setting |
+| [DisplayFusion](https://www.displayfusion.com/Features/Taskbar/) (commercial) | Any edge, for the extra taskbars it adds to Windows | Custom, for the taskbars it adds |
+
+Sashbar's custom widths depend on your Windows build. See [compatibility](#compatibility).
+
+## Common questions
+
+### Can the Windows 11 taskbar be vertical on one monitor and horizontal on another?
+
+Yes, with Sashbar on a [supported build](#compatibility). Each monitor has its own setting for left, top, right or bottom.
+
+### Can I make the Windows 11 vertical taskbar narrower?
+
+Yes, on a [supported build](#compatibility). Sashbar accepts widths from 48 to 400, set separately for each monitor.
+
+### Does Sashbar replace the Windows taskbar?
+
+No. It adjusts the taskbar that Windows already has, and you can restore your original settings with one button.
+
+### Can I change the height of a horizontal taskbar?
+
+Not yet. Custom sizes apply to side taskbars only.
 
 ## Install
 
