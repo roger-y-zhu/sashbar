@@ -21,6 +21,7 @@ add_library(core STATIC
   src/core/monitors.cpp
   src/core/mouse_shortcuts.cpp
   src/core/module_identity.cpp
+  src/core/scroll_math.cpp
   src/core/taskbar_layout.cpp
   src/core/taskbar_rules.cpp
   src/core/windows_settings.cpp)
@@ -36,7 +37,7 @@ target_link_libraries(hook PRIVATE core comctl32)
 
 add_executable(app src/app/main.cpp src/app/extras_dialog.cpp src/app/layout_cards.cpp src/app/look_watch.cpp
   src/app/mouse_input.cpp
-  src/app/restart_explorer.cpp src/app/see_through_dialog.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/app.manifest src/app/app.rc)
+  src/app/restart_explorer.cpp src/app/scroll_view.cpp src/app/see_through_dialog.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/app.manifest src/app/app.rc)
 target_link_libraries(app PRIVATE core secur32 comctl32 dwmapi oleacc oleaut32 rstrtmgr)
 target_compile_definitions(app PRIVATE VERSION_MAJOR=${PROJECT_VERSION_MAJOR} VERSION_MINOR=${PROJECT_VERSION_MINOR} VERSION_PATCH=${PROJECT_VERSION_PATCH})
 add_dependencies(app hook)

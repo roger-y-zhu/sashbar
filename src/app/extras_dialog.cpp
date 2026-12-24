@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "app/resource.h"
+#include "app/scroll_view.h"
 
 namespace {
 
@@ -12,6 +13,7 @@ struct Dialog {
     ExtrasChoices choices;
     ExtrasChanged changed;
     bool showing = false;
+    ScrollView view{.followsDpi = true};
 };
 
 constexpr std::pair<int, bool Extras::*> kExtraSwitches[] = {
@@ -67,6 +69,9 @@ INT_PTR CALLBACK dialogProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         const HWND list = GetDlgItem(window, kMouseDoubleClick);
         for (const wchar_t* name : {L"Do nothing", L"Show the desktop", L"Open Task Manager"}) ComboBox_AddString(list, name);
         show(window, *reinterpret_cast<Dialog*>(lParam));
+        RECT client{};
+        GetClientRect(window, &client);
+        fitScrolling(window, reinterpret_cast<Dialog*>(lParam)->view, {client.right, client.bottom});
         return TRUE;
     }
     auto* const dialog = reinterpret_cast<Dialog*>(GetWindowLongPtrW(window, DWLP_USER));

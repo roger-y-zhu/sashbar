@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "app/resource.h"
+#include "app/scroll_view.h"
 
 namespace {
 
@@ -13,6 +14,7 @@ struct Dialog {
     std::vector<DisplayLook> displays;
     LookChanged changed;
     size_t selected = 0;
+    ScrollView view{.followsDpi = true};
 };
 
 int strengthOf(HWND window) {
@@ -46,13 +48,16 @@ void apply(HWND window, Dialog& dialog) {
 INT_PTR CALLBACK dialogProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     if (message == WM_INITDIALOG) {
         SetWindowLongPtrW(window, DWLP_USER, lParam);
-        const auto& dialog = *reinterpret_cast<Dialog*>(lParam);
+        auto& dialog = *reinterpret_cast<Dialog*>(lParam);
         const HWND list = GetDlgItem(window, kSeeThroughDisplay);
         for (const auto& display : dialog.displays) ComboBox_AddString(list, display.name.c_str());
         ComboBox_SetCurSel(list, 0);
         SendDlgItemMessageW(window, kSeeThroughSlider, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
         SendDlgItemMessageW(window, kSeeThroughSlider, TBM_SETPAGESIZE, 0, 10);
         show(window, dialog);
+        RECT client{};
+        GetClientRect(window, &client);
+        fitScrolling(window, dialog.view, {client.right, client.bottom});
         return TRUE;
     }
     auto* const dialog = reinterpret_cast<Dialog*>(GetWindowLongPtrW(window, DWLP_USER));

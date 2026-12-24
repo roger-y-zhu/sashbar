@@ -13,6 +13,7 @@ ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 DefaultDirName={autopf}\Sashbar
 DisableDirPage=auto
+DirExistsWarning=no
 DisableProgramGroupPage=yes
 WizardStyle=modern
 SetupIconFile=..\src\app\app.ico
@@ -58,6 +59,11 @@ begin
       Result := 'Sashbar cannot be installed on a network or removable drive. Choose a folder on this PC.';
       exit;
     end;
+  end;
+  if FileExists(AddBackslash(Dir) + 'LICENSE.txt') and not FileExists(AddBackslash(Dir) + 'sashbar.exe')
+    and not FileExists(AddBackslash(Dir) + 'unins000.exe') then begin
+    Result := 'That folder holds another program''s LICENSE.txt, which installing would replace. Choose a different folder.';
+    exit;
   end;
   Base := Dir;
   Tries := 0;

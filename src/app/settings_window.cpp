@@ -17,6 +17,7 @@
 #include "app/extras_dialog.h"
 #include "app/layout_cards.h"
 #include "app/resource.h"
+#include "app/scroll_view.h"
 #include "app/see_through_dialog.h"
 #include "app/startup.h"
 #include "core/layouts.h"
@@ -119,6 +120,7 @@ struct Settings {
     bool offerRestart = false;
     int width = 0;
     int height = 0;
+    ScrollView view;
 };
 
 Settings settings;
@@ -317,12 +319,6 @@ int addSections(const std::vector<MonitorInfo>& monitors, size_t columns, int la
     return bottom;
 }
 
-SIZE windowSize() {
-    RECT frame{0, 0, scaled(settings.width + 2 * kMargin), scaled(settings.height)};
-    AdjustWindowRectExForDpi(&frame, kStyle, FALSE, 0, GetDpiForWindow(settings.window));
-    return {frame.right - frame.left, frame.bottom - frame.top};
-}
-
 std::wstring textOf(HWND control) {
     std::wstring text(static_cast<size_t>(GetWindowTextLengthW(control)) + 1, L'\0');
     text.resize(static_cast<size_t>(GetWindowTextW(control, text.data(), static_cast<int>(text.size()))));
@@ -475,30 +471,25 @@ void build() {
     settings.beforeRestore.reset();
     settings.problem.clear();
     createFonts();
+    const POINT scrolled = settings.view.offset;
+    settings.view.offset = {};
     settings.displays = listMonitors();
     const size_t count = settings.displays.size();
     const auto ids = displayIds(settings.displays);
     if (settings.config.layoutPerSetup && ids != settings.ids) settings.undo.clear();
     settings.ids = ids;
     const RECT work = workArea();
-    layOut(count >= kMaxSectionsInOneColumn ? 2 : 1);
-    if (windowSize().cy > work.bottom - work.top) layOut(2);
+    const bool roomForTwo = scaled(2 * kContentWidth + kColumnGap + 2 * kMargin) < work.right - work.left;
+    layOut(roomForTwo && count >= kMaxSectionsInOneColumn ? 2 : 1);
+    if (roomForTwo && scaled(settings.height) > work.bottom - work.top) layOut(2);
     updateFields();
     updateStatus();
+    fitScrolling(settings.window, settings.view, {scaled(settings.width + 2 * kMargin), scaled(settings.height)});
+    scrollTo(settings.window, settings.view, scrolled);
     watchMove();
     settings.focus = GetNextDlgTabItem(settings.window, nullptr, FALSE);
     if (GetFocus() == settings.window) SetFocus(settings.focus);
     settings.busy = false;
-}
-
-void resize() {
-    const SIZE size = windowSize();
-    const RECT work = workArea();
-    RECT now{};
-    GetWindowRect(settings.window, &now);
-    const UINT keep = IsIconic(settings.window) ? SWP_NOMOVE : 0;
-    SetWindowPos(settings.window, nullptr, std::max(work.left, std::min(now.left, work.right - size.cx)),
-                 std::max(work.top, std::min(now.top, work.bottom - size.cy)), size.cx, size.cy, keep | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 bool readControls(Config& config, std::vector<MonitorConfig>& layout) {
@@ -834,7 +825,6 @@ void applySoon() { SetTimer(settings.window, kApplyTimer, kApplyDelayMs, nullptr
 void rebuild() {
     run(applyChanges);
     build();
-    resize();
 }
 
 void close() {
@@ -990,16 +980,19 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
     settings.statusText = status;
     settings.targetIndex = 0;
     settings.undo.clear();
+    settings.view = {};
     settings.accessibility = winrt::try_create_instance<IAccPropServices>(CLSID_AccPropServices);
     settings.busy = true;
     settings.window = CreateWindowExW(0, kClass, L"Sashbar settings", kStyle, CW_USEDEFAULT, CW_USEDEFAULT, 0, 0, nullptr,
                                       nullptr, instance, nullptr);
     if (!settings.window) winrt::throw_last_error();
     build();
-    const SIZE size = windowSize();
+    RECT placed{};
+    GetWindowRect(settings.window, &placed);
     const RECT work = workArea();
-    SetWindowPos(settings.window, nullptr, std::max(work.left, work.left + (work.right - work.left - size.cx) / 2),
-                 std::max(work.top, work.top + (work.bottom - work.top - size.cy) / 2), size.cx, size.cy, SWP_NOZORDER);
+    SetWindowPos(settings.window, nullptr, std::max(work.left, work.left + (work.right - work.left - (placed.right - placed.left)) / 2),
+                 std::max(work.top, work.top + (work.bottom - work.top - (placed.bottom - placed.top)) / 2), 0, 0,
+                 SWP_NOSIZE | SWP_NOZORDER);
     ShowWindow(settings.window, SW_SHOW);
     SetForegroundWindow(settings.window);
     SetFocus(GetNextDlgTabItem(settings.window, nullptr, FALSE));
