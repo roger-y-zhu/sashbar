@@ -16,7 +16,7 @@ When you install a new version while Sashbar is active, the installer may ask to
 
 Select **Extras...** in the settings window and use the Mouse group. Every shortcut is off until you turn it on, and each change applies straight away. **Restore original taskbar** turns them all off.
 
-Middle-click to close opens the button's menu and chooses "Close window", so Windows picks the window. You may see the menu flash. If Sashbar cannot find that choice, nothing closes.
+Middle-click to close opens the button's menu and chooses "Close window", so Windows picks the window. You may see the menu flash. If Sashbar cannot find that choice, or the button under the pointer has changed, nothing closes. After a close it ignores middle-clicks for a second.
 
 Middle-click to close and cycling through a combined button only work when Windows is set to English, because Sashbar reads the number of windows from the button's description.
 
@@ -76,7 +76,7 @@ Widths, and separate positions and combining for other displays, need a small DL
 
 ## Extras
 
-Select **Extras...** in the settings window. Everything there is off until you turn it on.
+Select **Extras...** in the settings window. Everything there is off until you turn it on. **Restore original taskbar** turns it all off again.
 
 - **Compact clock:** smaller text and a shorter date on side taskbars
 - **Seconds and weekday:** show them in the taskbar clock

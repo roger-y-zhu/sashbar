@@ -68,6 +68,7 @@ struct Choices {
     std::vector<LRESULT> windows;
     DWORD seconds = 0;
     MouseShortcuts mouse;
+    Extras extras;
     bool operator==(const Choices&) const = default;
 };
 
@@ -549,6 +550,7 @@ Choices currentChoices() {
     Choices choices{isChecked(settings.enabled), readSetting(kAlignment)};
     choices.seconds = readSetting(kClockSeconds);
     choices.mouse = settings.config.mouse;
+    choices.extras = settings.config.extras;
     for (const auto& choice : settings.windowsChoices) choices.windows.push_back(choice.shown);
     return choices;
 }
@@ -561,8 +563,8 @@ void restoreOrUndo() {
             SendMessageW(settings.windowsChoices[i].list, CB_SETCURSEL, static_cast<WPARAM>(before->windows[i]), 0);
         }
         applyChanges();
-        applyMouse(before->mouse);
-        if (changeSetting(kClockSeconds, before->seconds)) announceSettings();
+        settings.requested = {before->extras, before->seconds != 0, before->mouse};
+        applyExtras();
         rememberForUndo({});
         updateFields();
         return;
@@ -572,7 +574,8 @@ void restoreOrUndo() {
     const Choices before = currentChoices();
     check(settings.enabled, false);
     applyChanges();
-    applyMouse({});
+    settings.requested = {{}, readSetting(kClockSeconds) != 0, {}};
+    applyExtras();
     if (restoreSettings()) announceSettings();
     showWindowsChoices();
     updateFields();

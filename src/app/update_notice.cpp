@@ -159,10 +159,10 @@ void UpdateNotice::describe() {
         status_ = L"Unavailable. Sashbar " + fix_->version +
                   L" supports your taskbar. To get it, right-click the Sashbar icon near the clock.";
     } else if (updated) {
-        status_ = L"Unavailable. A Windows update switched off custom widths, separate positions and some extras. The "
-                  L"other settings still work. Sashbar will tell you when a new version fixes this.";
+        status_ = L"Unavailable. A Windows update switched off custom widths, separate positions, separate combining, "
+                  L"mouse shortcuts and some extras. The other settings still work. Sashbar will tell you when a new version fixes this.";
     } else {
         status_ = L"Unavailable. Sashbar does not support this version of Windows yet, so custom widths, separate "
-                  L"positions and some extras are off. The other settings still work.";
+                  L"positions, separate combining, mouse shortcuts and some extras are off. The other settings still work.";
     }
 }
