@@ -127,7 +127,7 @@ Upgrading from 0.1.0 keeps the settings. This was tested by replacing the progra
 
 ## Microsoft Defender on test builds
 
-Microsoft Defender flags some builds of the installer and not others. All results below are from one test virtual machine on 24 December 2026, with engine 1.1.26110.10, definitions 1.467.151.0, cloud protection on and no exclusions.
+Microsoft Defender flags some builds of the installer and not others. All results below are from one test virtual machine on 24 and 25 December 2026, with engine 1.1.26110.10, definitions 1.467.151.0 unless a row says otherwise, cloud protection on and no exclusions.
 
 | Source | CI run | Installer SHA-256 | Result |
 | --- | --- | --- | --- |
@@ -140,6 +140,7 @@ Microsoft Defender flags some builds of the installer and not others. All result
 | 0.1.0 release | | `e15308ff8c77bfd846db311bde82c4fcbd0d2c5eb05d68c35fbcacaee10e7081` | Clean |
 | `1a476b5` | 51599974724 | `21da53426c0476edf5d51b9e0d9f961dced27992be83ba8ae7ef46686136551e` | `Trojan:Win32/Bearfoos.A!ml` at launch; the on-demand scan found nothing |
 | `2b250cb` | 51600610130 | `7361b1563e7f5b6522f9895b4b599014a69772af788aa24e438d3854c03555f4` | Clean on scan and launch |
+| `4d9569b` (0.2.0, not on main) | 51618120440 | `fe4f453b02e43225eea6cb1bbaeffea8640cd1efdc31f16584a280fa0e2b8bcc` | `Trojan:Win32/Bearfoos.A!ml` when the file was first read, 25 December, definitions 1.467.152.0; the on-demand scan just before found nothing |
 
 The same source gave one flagged and two clean installers, so the detection does not follow a code change. A clean on-demand scan is not enough, so a release candidate is both scanned and launched. The flagged file was not blocked when it was only copied. A browser download with SmartScreen has not been tested. Nothing has been submitted to Microsoft. The lasting fix is code signing.
 
