@@ -32,7 +32,7 @@ Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has 
 
 ## One-click layouts
 
-The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once. Other displays stay where they are. A layout that needs custom widths or positions also turns **Use custom widths, separate positions and combining** back on, together with your saved settings for every display. **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
+The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once. Other displays stay where they are. A layout that needs custom widths or positions also turns **Use custom widths, separate positions, combining and extras** back on, together with your saved settings for every display. **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
 
 | Layout | Position | Width | Buttons |
 | --- | --- | --- | --- |
@@ -84,7 +84,7 @@ Select **Extras...** in the settings window. Everything there is off until you t
 - **Tighter tray icons:** less space around notification area icons
 - **Hide the Start button:** the Windows key still opens Start
 
-Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, separate positions and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
+Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, separate positions, combining and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
 
 ## Known limitations
 
