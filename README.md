@@ -4,7 +4,7 @@ Sashbar is a free, open-source Windows 11 taskbar mod for multiple monitors. Put
 
 ![Two displays side by side. The first has a narrow taskbar on the left with the Sashbar settings window open, and the second has a taskbar along the bottom.](docs/images/taskbars.png)
 
-![Two side taskbars with labels on the same desktop. Windows draws its own 160 wide, and Sashbar draws one 100 wide.](docs/images/narrower.png)
+![Before and after. Before: the Windows side taskbar with labels, 160 px wide. After: the Sashbar taskbar with labels, 100 px wide, leaving more room for the desktop.](docs/images/narrower.png)
 
 With labels on, the Windows side taskbar is always 160 wide. At 100 it takes 37.5% less room and still shows the start of each name.
 
