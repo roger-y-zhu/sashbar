@@ -233,3 +233,15 @@ void saveConfig(const std::filesystem::path& path, const Config& config) {
         throwFileError("cannot save the configuration file");
     }
 }
+
+bool holdRestore(Config& config) {
+    if (!config.layoutPerSetup || !config.enabled) return false;
+    config.enabled = false;
+    return true;
+}
+
+void holdRestore(const std::filesystem::path& path) {
+    if (!std::filesystem::exists(path)) return;
+    Config config = loadConfig(path);
+    if (holdRestore(config)) saveConfig(path, config);
+}

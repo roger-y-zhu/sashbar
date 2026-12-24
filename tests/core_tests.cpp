@@ -141,6 +141,17 @@ void testConfigFile() {
     CHECK(throws([&] { saveConfig(path, Config{true, {{L"A", {}, 9999}}}); }));
     CHECK(loadConfig(path) == second);
     CHECK(!std::filesystem::exists(folder / "config.json.tmp"));
+    const Config following{true, {{L"A", {}, 96}}, true, {{{L"A"}, Edge::left, {{L"A", {}, 96}}}}};
+    saveConfig(path, following);
+    holdRestore(path);
+    const Config held = loadConfig(path);
+    CHECK(!held.enabled && held.setups == following.setups && held.monitors == following.monitors);
+
+    saveConfig(path, first);
+    holdRestore(path);
+    CHECK(loadConfig(path) == first);
+    CHECK(!throws([&] { holdRestore(folder / "missing.json"); }));
+    CHECK(!std::filesystem::exists(folder / "missing.json"));
     std::filesystem::remove_all(folder);
 }
 

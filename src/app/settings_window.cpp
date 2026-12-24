@@ -773,6 +773,10 @@ void refreshSettings() {
     if (settings.window) rebuild();
 }
 
+void discardSettings() {
+    if (settings.window) DestroyWindow(settings.window);
+}
+
 bool settingsOpen() { return settings.window; }
 
 bool isSettingsMessage(MSG& message) { return settings.window && IsDialogMessageW(settings.window, &message); }

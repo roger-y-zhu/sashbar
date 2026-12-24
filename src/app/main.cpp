@@ -232,6 +232,7 @@ private:
         if (message == WM_COMMAND) {
             if (LOWORD(wParam) == kCommandSettings) openSettings();
             if (LOWORD(wParam) == kCommandExit) PostQuitMessage(0);
+            if (LOWORD(wParam) == kCommandRestore) stopFollowingSetups();
             return 0;
         }
         if (message == kTrayMessage) {
@@ -285,6 +286,17 @@ private:
         SetForegroundWindow(window_);
         TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, x, y, window_, nullptr);
         DestroyMenu(menu);
+    }
+
+    void stopFollowingSetups() try {
+        Config config = attachment_.config();
+        if (!holdRestore(config)) return;
+        discardSettings();
+        attachment_.setConfig(config);
+        applySoon();
+        saveConfig(configFile_, config);
+    } catch (const std::exception& error) {
+        fprintf(stderr, "Error: %s\n", error.what());
     }
 
     void switchSoon(UINT delay) {
@@ -421,6 +433,14 @@ int wmain(int argc, wchar_t** argv) try {
         wprintf(L"Sashbar will not start when you sign in.\n");
     } else if (command == L"restore" && argc == 2) {
         stopStartingWithWindows();
+        if (const HWND running = FindWindowW(kAppClass, nullptr)) {
+            SendMessageTimeoutW(running, WM_COMMAND, kCommandRestore, 0, SMTO_ABORTIFHUNG, 5000, nullptr);
+        }
+        try {
+            holdRestore(defaultConfigFile());
+        } catch (const std::exception& error) {
+            fwprintf(stderr, L"The settings file was not changed: %hs\n", error.what());
+        }
         if (restoreSettings()) announceSettings();
         wprintf(L"The original Windows taskbar settings are back, and Sashbar will not start when you sign in.\n");
     } else {

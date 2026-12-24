@@ -27,6 +27,7 @@ Add an option, off by default, to remember a layout for each set of connected di
 - A set of displays that has not been recorded uses the top-level `monitors`, as before, and keeps the current main taskbar position.
 - Sashbar switches two seconds after the last display change, and when it starts. It changes the main position only when a recorded setup applies and the positions are turned on.
 - With the option off, behaviour and the saved file are the same as before. Turning it off keeps the saved setups.
+- `sashbar restore` turns the positions off while this option is on, in a running app and in the default settings file, as **Restore original taskbar** does.
 
 ## Consequences
 
