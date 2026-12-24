@@ -1,4 +1,4 @@
-# 0009: Check GitHub for a fix only when features are switched off
+# 0011: Check GitHub for a fix only when features are switched off
 
 Status: Accepted, 2026-12-24
 
