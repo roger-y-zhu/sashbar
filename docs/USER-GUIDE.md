@@ -16,6 +16,8 @@ When you install a new version while Sashbar is active, the installer may ask to
 
 Select **Extras...** in the settings window and use the Mouse group. Every shortcut is off until you turn it on, and each change applies straight away. **Restore original taskbar** turns them all off.
 
+Middle-click to close and cycling through a combined button only work when Windows is set to English, because Sashbar reads the number of windows from the button's description.
+
 | Shortcut | What it does |
 | --- | --- |
 | Scroll on the taskbar | Changes the volume |
@@ -53,7 +55,7 @@ Widths and separate positions for other displays need a small DLL that runs insi
 
 Select **Extras...** in the settings window. Everything there is off until you turn it on.
 
-- **Compact clock:** smaller text and a shorter date, for narrow taskbars
+- **Compact clock:** smaller text and a shorter date on side taskbars
 - **Seconds and weekday:** show them in the taskbar clock
 - **Custom date format:** uses the Windows date codes, such as `ddd d MMM` or `yyyy-MM-dd`
 - **Tighter tray icons:** less space around notification area icons

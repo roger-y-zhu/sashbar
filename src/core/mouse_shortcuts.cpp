@@ -12,13 +12,13 @@ WheelAction wheelAction(const MouseShortcuts& shortcuts, TaskbarTarget target) {
 }
 
 int runningWindows(std::wstring_view buttonName) {
-    const size_t separator = buttonName.rfind(L" - ");
-    if (separator == std::wstring_view::npos) return 0;
+    const size_t end = buttonName.rfind(L" running window");
+    if (end == std::wstring_view::npos) return 0;
+    size_t start = end;
+    while (start > 0 && std::iswdigit(buttonName[start - 1])) --start;
+    if (start == end || !buttonName.substr(0, start).ends_with(L" - ")) return 0;
     int count = 0;
-    for (const wchar_t c : buttonName.substr(separator + 3)) {
-        if (std::iswdigit(c)) count = std::min(count * 10 + (c - L'0'), 1000);
-        else if (count) break;
-    }
+    for (const wchar_t c : buttonName.substr(start, end - start)) count = std::min(count * 10 + (c - L'0'), 1000);
     return count;
 }
 

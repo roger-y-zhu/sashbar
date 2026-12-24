@@ -8,6 +8,7 @@
 #include <windowsx.h>
 #include <winrt/base.h>
 
+#include <algorithm>
 #include <clocale>
 #include <condition_variable>
 #include <cstdio>
@@ -26,7 +27,9 @@ namespace {
 
 constexpr ULONG_PTR kOwnInput = 0x53617368;
 constexpr ULONGLONG kHitLifetimeMs = 300;
-constexpr ULONGLONG kClickResultMs = 1000;
+constexpr ULONGLONG kClickResultMs = 500;
+constexpr ULONG_PTR kTouchSignature = 0xFF515700;
+constexpr ULONG_PTR kTouchSignatureMask = 0xFFFFFF00;
 constexpr DWORD kShownWhereOpen = 2;
 constexpr DWORD kShownOnMainAndWhereOpen = 1;
 
@@ -54,11 +57,14 @@ std::wstring classOf(HWND window) {
     return name;
 }
 
+bool barWindow(HWND window) {
+    const std::wstring name = classOf(window);
+    return name == L"Shell_TrayWnd" || name == L"Shell_SecondaryTrayWnd";
+}
+
 HWND barAt(POINT point) {
     const HWND root = GetAncestor(WindowFromPoint(point), GA_ROOT);
-    if (!root) return nullptr;
-    const std::wstring name = classOf(root);
-    return name == L"Shell_TrayWnd" || name == L"Shell_SecondaryTrayWnd" ? root : nullptr;
+    return root && barWindow(root) ? root : nullptr;
 }
 
 INPUT mouseInput(DWORD flags) {
@@ -79,6 +85,15 @@ INPUT keyInput(WORD key, bool down) {
 void send(std::initializer_list<INPUT> inputs) {
     std::vector<INPUT> copy(inputs);
     SendInput(static_cast<UINT>(copy.size()), copy.data(), sizeof(INPUT));
+}
+
+INPUT moveTo(POINT point) {
+    const int left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    const int top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    INPUT input = mouseInput(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK);
+    input.mi.dx = MulDiv(point.x - left, 65535, GetSystemMetrics(SM_CXVIRTUALSCREEN) - 1);
+    input.mi.dy = MulDiv(point.y - top, 65535, GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1);
+    return input;
 }
 
 bool buttonsSwapped() { return GetSystemMetrics(SM_SWAPBUTTON) != 0; }
@@ -248,26 +263,18 @@ public:
         for (const auto& window : appWindows()) windows.emplace_back(window.window, IsIconic(window.window) != FALSE);
         send({mouseInput(primaryDown()), mouseInput(primaryUp())});
         if (hit.windows > 1) return;
-        const ULONGLONG deadline = GetTickCount64() + kClickResultMs;
-        while (GetTickCount64() < deadline) {
-            Sleep(25);
-            const HWND foreground = GetForegroundWindow();
-            for (const auto& [window, wasMinimised] : windows) {
-                const bool minimised = !wasMinimised && IsIconic(window);
-                const bool activated = window == foreground && window != before && !IsIconic(window);
-                if (!minimised && !activated) continue;
-                PostMessageW(window, WM_SYSCOMMAND, SC_CLOSE, 0);
-                return;
-            }
-        }
+        if (const HWND window = clickedWindow(windows, before, event.bar)) PostMessageW(window, WM_SYSCOMMAND, SC_CLOSE, 0);
     }
 
-    void groupClick(const Hit& hit) const {
+    void groupClick(const Event& event, const Hit& hit) const {
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        std::vector<INPUT> inputs{moveTo(event.point), mouseInput(primaryDown()), mouseInput(primaryUp()), moveTo(cursor)};
         if (hit.target == TaskbarTarget::appButton && hit.windows > 1) {
-            send({keyInput(VK_CONTROL, true), mouseInput(primaryDown()), mouseInput(primaryUp()), keyInput(VK_CONTROL, false)});
-        } else {
-            send({mouseInput(primaryDown()), mouseInput(primaryUp())});
+            inputs.insert(inputs.begin(), keyInput(VK_CONTROL, true));
+            inputs.push_back(keyInput(VK_CONTROL, false));
         }
+        SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
     }
 
     void emptyDoubleClick() const {
@@ -279,6 +286,28 @@ public:
     }
 
 private:
+    static HWND clickedWindow(const std::vector<std::pair<HWND, bool>>& windows, HWND before, HWND bar) {
+        const ULONGLONG deadline = GetTickCount64() + kClickResultMs;
+        while (GetTickCount64() < deadline) {
+            Sleep(25);
+            for (const int key : {VK_MENU, VK_LWIN, VK_RWIN, VK_LBUTTON, VK_RBUTTON}) {
+                if (GetAsyncKeyState(key) < 0) return nullptr;
+            }
+            HWND minimised = nullptr;
+            for (const auto& [window, wasMinimised] : windows) {
+                if (wasMinimised || !IsIconic(window)) continue;
+                if (minimised) return nullptr;
+                minimised = window;
+            }
+            if (minimised) return minimised == before && isShownOn(minimised, bar) ? minimised : nullptr;
+            const HWND foreground = GetForegroundWindow();
+            if (!foreground || foreground == before || barWindow(foreground)) continue;
+            const bool known = std::ranges::any_of(windows, [&](const auto& window) { return window.first == foreground; });
+            return known && isShownOn(foreground, bar) ? foreground : nullptr;
+        }
+        return nullptr;
+    }
+
     void switchWindow(HWND bar, int step) {
         std::vector<AppWindow> shown;
         for (const auto& window : order_.update(appWindows())) {
@@ -316,7 +345,7 @@ public:
             const HHOOK hook = SetWindowsHookExW(WH_MOUSE_LL, &Session::hookProc, GetModuleHandleW(nullptr), 0);
             SetEvent(event);
             while (GetMessageW(&message, nullptr, 0, 0) > 0) {
-                if (!message.hwnd && message.message == kReplayDown) send({mouseInput(primaryDown())});
+                if (!message.hwnd && message.message == kReplayDown) replayPress();
                 else DispatchMessageW(&message);
             }
             if (hook) UnhookWindowsHookEx(hook);
@@ -345,6 +374,7 @@ private:
     static LRESULT CALLBACK hookProc(int code, WPARAM wParam, LPARAM lParam) {
         const auto& info = *reinterpret_cast<const MSLLHOOKSTRUCT*>(lParam);
         if (code == HC_ACTION && current && info.dwExtraInfo != kOwnInput &&
+            (info.dwExtraInfo & kTouchSignatureMask) != kTouchSignature &&
             current->handle(static_cast<UINT>(wParam), info)) {
             return 1;
         }
@@ -377,15 +407,30 @@ private:
         return hit;
     }
 
+    void replayPress() {
+        if (!std::exchange(replaying_, false)) return;
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        std::vector<INPUT> inputs{moveTo(leftAt_), mouseInput(primaryDown()), moveTo(cursor)};
+        if (std::exchange(releasedEarly_, false)) inputs.push_back(mouseInput(primaryUp()));
+        SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
+    }
+
     bool handle(UINT message, const MSLLHOOKSTRUCT& info) {
         const bool swapped = buttonsSwapped();
         const UINT down = swapped ? WM_RBUTTONDOWN : WM_LBUTTONDOWN;
         const UINT up = swapped ? WM_RBUTTONUP : WM_LBUTTONUP;
         Event event{Kind::hover, info.pt, nullptr, 0, info.time};
 
+        if (message == up && replaying_) {
+            releasedEarly_ = true;
+            return true;
+        }
         if (message == up && leftHeld_) {
             leftHeld_ = false;
             event.kind = Kind::groupClick;
+            event.point = leftAt_;
+            event.bar = leftBar_;
             post(event);
             return true;
         }
@@ -400,6 +445,7 @@ private:
             if (std::abs(info.pt.x - leftAt_.x) >= GetSystemMetrics(SM_CXDRAG) ||
                 std::abs(info.pt.y - leftAt_.y) >= GetSystemMetrics(SM_CYDRAG)) {
                 leftHeld_ = false;
+                replaying_ = true;
                 PostThreadMessageW(hookThreadId_, kReplayDown, 0, 0);
             }
             return false;
@@ -430,6 +476,7 @@ private:
             if (shortcuts_.cycleGroup && !modified && hit.target == TaskbarTarget::appButton && hit.windows > 1) {
                 leftHeld_ = true;
                 leftAt_ = info.pt;
+                leftBar_ = event.bar;
                 return true;
             }
             if (shortcuts_.doubleClick != DoubleClickAction::none) {
@@ -478,13 +525,16 @@ private:
         }
         if (event.kind == Kind::wheel) actions.wheel(event, hit.target);
         if (event.kind == Kind::middleClick) actions.close(event, hit);
-        if (event.kind == Kind::groupClick) actions.groupClick(hit);
+        if (event.kind == Kind::groupClick) actions.groupClick(event, hit);
         if (event.kind == Kind::emptyClick && hit.target == TaskbarTarget::empty) actions.emptyDoubleClick();
     }
 
     const MouseShortcuts shortcuts_;
     bool leftHeld_ = false;
     POINT leftAt_{};
+    HWND leftBar_{};
+    bool replaying_ = false;
+    bool releasedEarly_ = false;
     HWND middleBar_{};
     POINT middleAt_{};
 

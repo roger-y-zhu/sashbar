@@ -51,12 +51,18 @@ struct Held {
     Value value;
     IInspectable fromWindows;
     int64_t token = 0;
+    bool writing = false;
+};
+
+struct Bar {
+    HWND window;
+    FrameworkElement root;
 };
 
 struct State {
     ExtraState extras{};
     std::vector<std::shared_ptr<Held>> held;
-    std::vector<FrameworkElement> roots;
+    std::vector<Bar> bars;
     std::vector<FrameworkElement::LayoutUpdated_revoker> watches;
     DispatcherTimer timer{nullptr};
 };
@@ -89,6 +95,12 @@ bool write(const DependencyObject& element, const DependencyProperty& property, 
     return next != nullptr;
 }
 
+void update(Held& held, const DependencyObject& element) {
+    held.writing = true;
+    write(element, held.property, held.value);
+    held.writing = false;
+}
+
 void hold(const Change& change) {
     const auto held = std::make_shared<Held>(
         Held{change.element, change.property, change.value, change.element.ReadLocalValue(change.property)});
@@ -96,9 +108,11 @@ void hold(const Change& change) {
     held->token = change.element.RegisterPropertyChangedCallback(
         change.property, [held](const DependencyObject& element, const DependencyProperty& property) {
             try {
-                const IInspectable theirs = element.ReadLocalValue(property);
-                if (write(element, property, held->value)) held->fromWindows = theirs;
+                if (held->writing) return;
+                held->fromWindows = element.ReadLocalValue(property);
+                update(*held, element);
             } catch (...) {
+                held->writing = false;
             }
         });
     state().held.push_back(held);
@@ -118,17 +132,19 @@ void release(const Held& held) try {
 } catch (...) {
 }
 
-void findChanges(const DependencyObject& node, std::vector<Change>& changes) {
+void findChanges(const DependencyObject& node, bool side, std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
+    const bool compact = side && (extras.flags & kCompactClock);
+    const wchar_t* const format = side ? extras.sideDateFormat : extras.dateFormat;
     if (const auto element = node.try_as<FrameworkElement>()) {
         const winrt::hstring name = element.Name();
         if (const auto text = node.try_as<TextBlock>()) {
             const bool date = name == L"DateInnerTextBlock";
-            if ((date || name == L"TimeInnerTextBlock") && (extras.flags & kCompactClock)) {
+            if ((date || name == L"TimeInnerTextBlock") && compact) {
                 changes.push_back({node, TextBlock::FontSizeProperty(), kCompactFontSize});
             }
-            if (date && extras.dateFormat[0]) {
-                changes.push_back({node, TextBlock::TextProperty(), DateText{extras.dateFormat}});
+            if (date && format[0]) {
+                changes.push_back({node, TextBlock::TextProperty(), DateText{format}});
             }
         }
         if ((extras.flags & kHideStart) && AutomationProperties::GetAutomationId(element) == L"StartButton") {
@@ -144,12 +160,16 @@ void findChanges(const DependencyObject& node, std::vector<Change>& changes) {
         }
     }
     const int count = VisualTreeHelper::GetChildrenCount(node);
-    for (int i = 0; i < count; ++i) findChanges(VisualTreeHelper::GetChild(node, i), changes);
+    for (int i = 0; i < count; ++i) findChanges(VisualTreeHelper::GetChild(node, i), side, changes);
 }
 
 void refresh() {
     std::vector<Change> changes;
-    for (const auto& root : state().roots) findChanges(root, changes);
+    for (const auto& [window, root] : state().bars) {
+        RECT bounds{};
+        GetWindowRect(window, &bounds);
+        findChanges(root, bounds.bottom - bounds.top > bounds.right - bounds.left, changes);
+    }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
         const auto element = held->element.get();
@@ -167,7 +187,7 @@ void refresh() {
             hold(change);
         } else {
             (*held)->value = change.value;
-            write(change.element, change.property, change.value);
+            update(**held, change.element);
         }
     }
 }
@@ -197,14 +217,15 @@ void refreshSoon() {
 void overrideExtras(std::span<const HWND> bars, const ExtraState& extras) try {
     state().extras = extras;
     state().extras.dateFormat[ARRAYSIZE(extras.dateFormat) - 1] = L'\0';
+    state().extras.sideDateFormat[ARRAYSIZE(extras.sideDateFormat) - 1] = L'\0';
     state().watches.clear();
-    state().roots.clear();
-    if (extras.flags || extras.dateFormat[0]) {
+    state().bars.clear();
+    if (extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0]) {
         for (const HWND bar : bars) {
             const auto frame = frameOf(bar);
             if (!frame) continue;
             const auto root = rootOf(frame);
-            state().roots.push_back(root);
+            state().bars.push_back({bar, root});
             state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
                 try {
                     refreshSoon();

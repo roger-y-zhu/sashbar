@@ -128,7 +128,10 @@ private:
         if (config_.enabled) {
             next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
                                 (extras.hideStart ? kHideStart : 0);
-            wcsncpy_s(next.extras.dateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
+            Extras wide = extras;
+            wide.compactClock = false;
+            wcsncpy_s(next.extras.dateFormat, clockDateFormat(wide, shortDate).c_str(), _TRUNCATE);
+            wcsncpy_s(next.extras.sideDateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
         }
         for (const auto& monitor : listMonitors()) {
             const auto* settings = config_.find(monitor.id);

@@ -24,6 +24,7 @@ inline constexpr DWORD kHideStart = 4;
 struct ExtraState {
     DWORD flags;
     wchar_t dateFormat[64];
+    wchar_t sideDateFormat[64];
 };
 
 struct SharedState {
