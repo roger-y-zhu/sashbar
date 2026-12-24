@@ -52,7 +52,8 @@ bool readState() {
         UnmapViewOfFile(view);
         valid = copy.size == sizeof(copy) && copy.barCount <= kMaxBars;
         for (DWORD i = 0; valid && i < copy.barCount; ++i) {
-            valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2;
+            valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
+                    copy.bars[i].seeThrough <= 100;
         }
         if (valid) state = copy;
     }
@@ -98,14 +99,14 @@ bool applySettings() {
     if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
     std::vector<BarWidth> widths;
-    std::vector<HWND> bars;
+    std::vector<BarLook> looks;
     std::vector<BarCombining> combining;
     DWORD readyBars = 0;
     const auto add = [&](HWND bar) {
         const BarState* settings = stateFor(bar);
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
-        bars.push_back(bar);
+        looks.push_back({bar, settings->seeThrough});
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
         if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
@@ -118,7 +119,7 @@ bool applySettings() {
     keepThicknessPerBar(!edges.empty() || !widths.empty());
     overrideEdges(edges);
     overrideWidths(widths);
-    overrideExtras(bars, state.extras);
+    overrideExtras(looks, state.extras);
     overrideCombining(combining);
     const bool mainReady = !state.autoHide || isBarReady(mainBar);
     if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
