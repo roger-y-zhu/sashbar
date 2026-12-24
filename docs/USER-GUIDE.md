@@ -33,6 +33,8 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 
 Widths and separate positions for other displays need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate positions for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
 
+Sashbar shows a notification when this happens. While those features are off, and only then, it asks GitHub once a day whether a newer release supports your taskbar. If one does, it tells you, and **Get Sashbar** in the tray menu opens the download page. Nothing is downloaded or installed for you. GitHub sees your IP address, as it does when you visit the releases page.
+
 ## Known limitations
 
 - Windows turns off auto-hide when the main taskbar is on a side, with or without Sashbar.

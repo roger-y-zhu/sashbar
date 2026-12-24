@@ -19,6 +19,7 @@ add_library(core STATIC
   src/core/module_identity.cpp
   src/core/taskbar_layout.cpp
   src/core/taskbar_rules.cpp
+  src/core/update_notice.cpp
   src/core/windows_settings.cpp)
 target_include_directories(core PUBLIC src)
 option(SASHBAR_CANDIDATE_BUILDS "Also run on taskbar builds that are not yet tested. For virtual machines only." OFF)
@@ -30,8 +31,10 @@ target_link_libraries(core PUBLIC user32 advapi32 windowsapp)
 add_library(hook SHARED src/hook/hook.cpp src/hook/edges.cpp src/hook/explorer_objects.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
 target_link_libraries(hook PRIVATE core comctl32)
 
-add_executable(app src/app/main.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/app.manifest src/app/app.rc)
-target_link_libraries(app PRIVATE core secur32 comctl32)
+add_executable(app src/app/main.cpp src/app/releases.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/update_notice.cpp
+  src/app/app.manifest src/app/app.rc)
+target_link_libraries(app PRIVATE core secur32 comctl32 winhttp delayimp)
+target_link_options(app PRIVATE /DELAYLOAD:winhttp.dll)
 target_compile_definitions(app PRIVATE VERSION_MAJOR=${PROJECT_VERSION_MAJOR} VERSION_MINOR=${PROJECT_VERSION_MINOR} VERSION_PATCH=${PROJECT_VERSION_PATCH})
 add_dependencies(app hook)
 set_target_properties(app PROPERTIES OUTPUT_NAME sashbar)

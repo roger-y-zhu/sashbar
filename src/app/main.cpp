@@ -10,14 +10,17 @@
 #include <stdexcept>
 #include <string>
 
+#include "app/releases.h"
 #include "app/resource.h"
 #include "app/settings_window.h"
 #include "app/startup.h"
+#include "app/update_notice.h"
 #include "core/config.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
+#include "core/update_notice.h"
 #include "core/windows_settings.h"
 #include "hook/protocol.h"
 
@@ -57,6 +60,23 @@ void diagnose() {
     }
 }
 
+void printSupportedBuilds() {
+    for (const auto& layout : knownLayouts()) {
+        if (layout.tested) wprintf(L"%hs\n", supportedBuildLine(layout.identity).c_str());
+    }
+}
+
+void checkForUpdate() {
+    const auto releases = downloadReleases();
+    if (!releases) throw std::runtime_error("cannot read the Sashbar releases from GitHub");
+    const std::string identity = installedTaskbarIdentity();
+    if (const auto fix = findFix(*releases, kAppVersion, identity)) {
+        wprintf(L"Sashbar %s supports this taskbar: %s\n", fix->version.c_str(), fix->page.c_str());
+    } else {
+        wprintf(L"No newer release lists support for this taskbar.\n");
+    }
+}
+
 constexpr LRESULT kStopped = -1;
 constexpr LRESULT kUnsupported = -2;
 constexpr LRESULT kNothingToDo = -3;
@@ -83,6 +103,8 @@ public:
     const Config& config() const { return config_; }
     void setConfig(Config config) { config_ = std::move(config); }
 
+    const std::string& build() const { return build_; }
+
     LRESULT apply() {
         const HWND bar = mainBar();
         DWORD processId = 0;
@@ -99,7 +121,8 @@ public:
         const UINT message = RegisterWindowMessageW(kApplyMessage);
         if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
 
-        if (!findLayout(installedTaskbarIdentity())) return kUnsupported;
+        build_ = installedTaskbarIdentity();
+        if (!findLayout(build_)) return kUnsupported;
         const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, hookProc_, library_, thread);
         if (!hook) return 0;
         guard_.attached(GetTickCount64());
@@ -136,6 +159,7 @@ private:
     HMODULE library_{};
     HOOKPROC hookProc_{};
     CrashGuard guard_;
+    std::string build_;
     DWORD explorer_ = 0;
     bool attached_ = false;
     bool stopped_ = false;
@@ -157,7 +181,6 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
         case kNothingToDo: return enabled ? L"No changes chosen yet." : L"Turned off.";
         case kWaitingForBars: return L"Active, but not every taskbar was found.";
         case kStopped: return L"Stopped, because Explorer closed twice soon after Sashbar started. Exit and reopen Sashbar to try again.";
-        case kUnsupported: return L"Not active. This version of the Windows taskbar has not been tested with Sashbar.";
         default: return L"Not active.";
     }
 }
@@ -177,6 +200,7 @@ public:
                                   windowClass.hInstance, nullptr);
         if (!window_) winrt::throw_last_error();
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+        notice_.setWindow(window_);
         addTrayIcon();
         applySoon();
     }
@@ -190,7 +214,7 @@ public:
     App& operator=(const App&) = delete;
 
     void openSettings() {
-        showSettings(attachment_.config(), configFile_, status_, [this](const Config& config) {
+        showSettings(attachment_.config(), configFile_, status_.c_str(), [this](const Config& config) {
             attachment_.setConfig(config);
             applySoon();
         });
@@ -205,14 +229,23 @@ private:
             apply();
             return 0;
         }
+        if (notice_.handle(message, wParam)) {
+            setStatus(notice_.status());
+            return 0;
+        }
         if (message == WM_COMMAND) {
             if (LOWORD(wParam) == kCommandSettings) openSettings();
             if (LOWORD(wParam) == kCommandExit) PostQuitMessage(0);
+            if (LOWORD(wParam) == kCommandGetUpdate) notice_.openFix();
             return 0;
         }
         if (message == kTrayMessage) {
             const UINT event = LOWORD(lParam);
             if (event == NIN_SELECT || event == NIN_KEYSELECT) openSettings();
+            if (event == NIN_BALLOONUSERCLICK) {
+                if (notice_.fix()) notice_.openFix();
+                else openSettings();
+            }
             if (event == WM_CONTEXTMENU) showMenu(GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam));
             return 0;
         }
@@ -222,7 +255,7 @@ private:
     NOTIFYICONDATAW trayIcon() const {
         NOTIFYICONDATAW icon{sizeof(icon)};
         icon.hWnd = window_;
-        icon.uID = 1;
+        icon.uID = kTrayIconId;
         return icon;
     }
 
@@ -242,6 +275,9 @@ private:
     void showMenu(int x, int y) {
         const HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, kCommandSettings, L"&Settings");
+        if (const auto& fix = notice_.fix()) {
+            AppendMenuW(menu, MF_STRING, kCommandGetUpdate, (L"&Get Sashbar " + fix->version).c_str());
+        }
         AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and restore the normal taskbar");
         SetMenuDefaultItem(menu, kCommandSettings, FALSE);
         SetForegroundWindow(window_);
@@ -266,16 +302,24 @@ private:
         } else {
             KillTimer(window_, kApplyTimer);
         }
-        status_ = statusText(result, attachment_.config().enabled);
-        showStatus(status_);
-        wprintf(L"%s\n", status_);
+        if (result == kAttached) notice_.supported(attachment_.build());
+        if (result == kNothingToDo) notice_.notNeeded();
+        if (result == kUnsupported) notice_.blocked(attachment_.build());
+        setStatus(result == kUnsupported ? notice_.status() : statusText(result, attachment_.config().enabled));
+    }
+
+    void setStatus(const wchar_t* status) {
+        status_ = status;
+        showStatus(status);
+        wprintf(L"%s\n", status);
     }
 
     Attachment attachment_;
+    UpdateNotice notice_;
     std::filesystem::path configFile_;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
-    const wchar_t* status_ = L"Starting.";
+    std::wstring status_ = L"Starting.";
     int retries_ = 0;
     int settlingPasses_ = 0;
 };
@@ -339,6 +383,10 @@ int wmain(int argc, wchar_t** argv) try {
         open();
     } else if (command == L"diagnose" && argc == 2) {
         diagnose();
+    } else if (command == L"builds" && argc == 2) {
+        printSupportedBuilds();
+    } else if (command == L"update-check" && argc == 2) {
+        checkForUpdate();
     } else if (command == L"check" && argc == 3) {
         wprintf(L"Valid configuration for %zu monitor(s).\n", loadConfig(argv[2]).monitors.size());
     } else if (command == L"attach" && argc == 3) {
@@ -354,7 +402,7 @@ int wmain(int argc, wchar_t** argv) try {
         if (restoreSettings()) announceSettings();
         wprintf(L"The original Windows taskbar settings are back, and Sashbar will not start when you sign in.\n");
     } else {
-        fwprintf(stderr, L"Usage: sashbar [diagnose | check <config.json> | attach <config.json> | startup on <config.json> | startup off | restore]\n");
+        fwprintf(stderr, L"Usage: sashbar [diagnose | builds | update-check | check <config.json> | attach <config.json> | startup on <config.json> | startup off | restore]\n");
         return 2;
     }
     return 0;
