@@ -27,6 +27,9 @@ Source: "{#Output}sashbar.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Output}sashbar-hook.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
 
+[Registry]
+Root: HKCU; Subkey: "Software\Sashbar\Notices"; Flags: dontcreatekey uninsdeletekey
+
 [Icons]
 Name: "{autoprograms}\Sashbar"; Filename: "{app}\sashbar.exe"
 
