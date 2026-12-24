@@ -57,7 +57,7 @@ constexpr UINT kApplyDelayMs = 500;
 constexpr UINT_PTR kMoveTimer = 2;
 constexpr UINT kMoveDelayMs = 2500;
 constexpr wchar_t kCannotMove[] = L"Windows on this PC cannot move its taskbar yet, so position, side width and side layout "
-                                  L"choices are turned off. Microsoft is adding this through Windows updates.";
+                                  L"choices are turned off. Installing the latest updates in Windows Update can add it.";
 
 struct MonitorControls {
     std::wstring id;
