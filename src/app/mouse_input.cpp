@@ -40,7 +40,7 @@ constexpr DWORD kShownOnMainAndWhereOpen = 1;
 
 constexpr UINT kReplayDown = WM_APP;
 
-enum class Kind { hover, wheel, middleClick, groupClick, emptyClick };
+enum class Kind { hover, wheel, middlePress, middleClick, groupClick, emptyClick };
 
 struct Button {
     std::vector<int> id;
@@ -325,7 +325,7 @@ public:
 
     void close(const Event& event, const Hit& hit, const Inspector& inspector) {
         if (GetTickCount() - event.time > kStaleClickMs) return;
-        if (closedAt_ && static_cast<LONG>(event.time - *closedAt_) < static_cast<LONG>(kCloseCooldownMs)) return;
+        if (closedAt_ && GetTickCount64() - (GetTickCount() - event.time) < *closedAt_ + kCloseCooldownMs) return;
         POINT cursor{};
         GetCursorPos(&cursor);
         if (!PtInRect(&hit.area, cursor) || !hit.button.is(event.button) || barAt(event.point) != event.bar) return;
@@ -344,11 +344,11 @@ public:
             if (foreground == before || !foreground || !isJumpListHost(foreground)) continue;
             jumpList = foreground;
             if (inspector.closeFromJumpList(jumpList, event.button, event.point, event.bar)) {
-                closedAt_ = GetTickCount();
+                closedAt_ = GetTickCount64();
                 return;
             }
         }
-        closedAt_ = GetTickCount();
+        closedAt_ = GetTickCount64();
         if (jumpList && GetForegroundWindow() == jumpList) send({keyInput(VK_ESCAPE, true), keyInput(VK_ESCAPE, false)});
     }
 
@@ -393,7 +393,7 @@ private:
     WheelSteps volumeWheel_;
     WheelSteps switchWheel_;
     HWND switched_{};
-    std::optional<DWORD> closedAt_;
+    std::optional<ULONGLONG> closedAt_;
 };
 
 }
@@ -542,6 +542,9 @@ private:
             middleBar_ = event.bar;
             middleAt_ = info.pt;
             middleButton_ = hit.button;
+            event.kind = Kind::middlePress;
+            event.button = hit.button;
+            post(event);
             return true;
         }
         if (message == down) {
@@ -598,10 +601,13 @@ private:
             hitAt_ = GetTickCount64();
         }
         if (event.kind == Kind::wheel) actions.wheel(event, hit.target);
+        if (event.kind == Kind::middlePress) {
+            pressed_ = GetTickCount() - event.time <= kStaleClickMs ? hit.button : Button{};
+        }
         if (event.kind == Kind::middleClick) {
-            actions.close(event, hit, inspector);
+            if (std::exchange(pressed_, {}).is(event.button)) actions.close(event, hit, inspector);
             const std::lock_guard lock(mutex_);
-            hit_ = {};
+            hitAt_ = 0;
         }
         if (event.kind == Kind::groupClick) actions.groupClick(event, hit);
         if (event.kind == Kind::emptyClick && hit.target == TaskbarTarget::empty) actions.emptyDoubleClick();
@@ -617,6 +623,7 @@ private:
     HWND middleBar_{};
     POINT middleAt_{};
     Button middleButton_;
+    Button pressed_;
 
     std::mutex mutex_;
     std::condition_variable wake_;
