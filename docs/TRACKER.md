@@ -80,6 +80,8 @@ On 2026-12-24 the released 0.1.0 installer was tried on one everyday PC with two
 
 Not tested: long-term use and restarting on a physical PC, signing out and back in without a restart, connecting a monitor while the settings window is open, the redesigned window with a real screen reader or on an unsupported Windows build, and a hidden side bar reappearing when pointed at. Known limitations are in the [user guide](USER-GUIDE.md#known-limitations).
 
+On 2026-12-24 the build table change was checked on Windows 11 26300.10251 (`Taskbar.dll` 786A3A16) with three monitors at 125%: each main edge with the others at the bottom, an Explorer restart, exit, a forced stop and starting again all behaved as before, with no crash. The five added builds (10.0.26100.9444, 9549, 9711, 9974 and 10068) are untested and stay switched off.
+
 ## Phase 5: Public release
 
 - [x] Finish the README, with screenshots
