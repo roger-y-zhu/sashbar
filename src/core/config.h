@@ -33,10 +33,10 @@ struct Setup {
 struct Config {
     bool enabled = true;
     std::vector<MonitorConfig> monitors;
-    Extras extras;
-    MouseShortcuts mouse;
     bool layoutPerSetup = false;
     std::vector<Setup> setups;
+    Extras extras;
+    MouseShortcuts mouse;
     bool operator==(const Config&) const = default;
     const Setup* setupFor(const std::vector<std::wstring>& displays) const;
     const MonitorConfig* find(std::wstring_view monitorId, const std::vector<std::wstring>& displays = {}) const;
