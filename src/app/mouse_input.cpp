@@ -11,11 +11,9 @@
 #include <algorithm>
 #include <clocale>
 #include <condition_variable>
-#include <cstdio>
 #include <cstdlib>
 #include <cwchar>
 #include <deque>
-#include <functional>
 #include <initializer_list>
 #include <mutex>
 #include <optional>

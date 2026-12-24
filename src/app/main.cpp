@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "app/look_watch.h"
@@ -23,6 +24,7 @@
 #include "core/loaded_module.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
+#include "core/shared_state.h"
 #include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
@@ -50,7 +52,7 @@ std::filesystem::path hookFile() { return executablePath().parent_path() / kHook
 
 bool otherVersionLoaded(DWORD explorer) {
     const auto mine = fileStamp(hookFile());
-    return mine && hasOtherCopy(explorer, kHookName, *mine);
+    return mine && hasOtherCopy(explorer, hookFile(), *mine);
 }
 
 void diagnose() {
@@ -139,49 +141,21 @@ public:
     }
 
 private:
+    void publish(const LookConditions& looks) {
+        wchar_t shortDate[80]{};
+        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, shortDate, ARRAYSIZE(shortDate));
+        SharedState next = planState(config_, listMonitors(), listTaskbars(), looks.maximised,
+                                     looks.translucentTb || looks.highContrast, shortDate,
+                                     readSetting(kTaskbarOnAllDisplays) != 0);
+        next.appProcessId = GetCurrentProcessId();
+        *state_ = next;
+    }
     static HWND mainBar() { return FindWindowW(L"Shell_TrayWnd", nullptr); }
     static std::optional<LRESULT> send(HWND window, UINT message, WPARAM wParam) {
         DWORD_PTR result = 0;
         if (!SendMessageTimeoutW(window, message, wParam, 0, SMTO_ABORTIFHUNG, 5000, &result)) return std::nullopt;
         return static_cast<LRESULT>(result);
     }
-    void publish(const LookConditions& looks) {
-        SharedState next{sizeof(SharedState), GetCurrentProcessId()};
-        next.autoHide = config_.enabled && config_.autoHide;
-        const Extras& extras = config_.extras;
-        const auto bars = listTaskbars();
-        const auto monitors = listMonitors();
-        const auto displays = displayIds(monitors);
-        wchar_t shortDate[80]{};
-        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, shortDate, ARRAYSIZE(shortDate));
-        if (config_.enabled) {
-            next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
-                                (extras.hideStart ? kHideStart : 0);
-            Extras wide = extras;
-            wide.compactClock = false;
-            wcsncpy_s(next.extras.dateFormat, clockDateFormat(wide, shortDate).c_str(), _TRUNCATE);
-            wcsncpy_s(next.extras.sideDateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
-        }
-        for (const auto& monitor : monitors) {
-            const auto* settings = config_.find(monitor.id, displays);
-            const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
-            const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
-            const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
-            const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
-            const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine ||
-                                    ((extras.changesExplorer() || (settings && settings->seeThrough)) && hasBar);
-            if (!config_.enabled || !changesBar || next.barCount == kMaxBars) continue;
-            BarState& bar = next.bars[next.barCount++];
-            wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
-            bar.edge = edge;
-            bar.width = width;
-            bar.combine = combine;
-            bar.seeThrough = seeThroughFor(settings, std::ranges::find(looks.maximised, monitor.handle) != looks.maximised.end(),
-                                           looks.translucentTb || looks.highContrast);
-        }
-        *state_ = next;
-    }
-
     Config config_;
     winrt::handle mapping_;
     SharedState* state_{};
@@ -202,7 +176,6 @@ constexpr int kMaxRetries = 480;
 constexpr UINT kSettleMs = 1000;
 constexpr int kPassesAfterDisplayChange = 10;
 constexpr UINT kTrayMessage = WM_APP;
-constexpr wchar_t kAppClass[] = L"Sashbar.App";
 
 DWORD mainThread = 0;
 
@@ -266,6 +239,7 @@ private:
     LRESULT handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (message == taskbarCreated_) addTrayIcon();
         if (message == WM_DISPLAYCHANGE) settlingPasses_ = kPassesAfterDisplayChange;
+        if (message == WM_SETTINGCHANGE) followTaskbarDisplays();
         if (message == WM_DISPLAYCHANGE && attachment_.config().layoutPerSetup) switchSoon(kSwitchDelayMs);
         if (message == taskbarCreated_ || message == WM_DISPLAYCHANGE) applySoon();
         if (message == WM_TIMER && wParam == kSwitchTimer) {
@@ -286,7 +260,7 @@ private:
         if (message == WM_COMMAND) {
             if (LOWORD(wParam) == kCommandSettings) openSettings();
             if (LOWORD(wParam) == kCommandExit) PostQuitMessage(0);
-            if (LOWORD(wParam) == kCommandRestore) stopFollowingSetups();
+            if (LOWORD(wParam) == kCommandRestore) turnOffForRestore();
             if (LOWORD(wParam) == kCommandRestartExplorer) restartOldExplorer();
             if (LOWORD(wParam) == kCommandExplorerRestarted) {
                 restarting_ = false;
@@ -364,9 +338,14 @@ private:
         mouse_.set(supported_ && config.enabled ? config.mouse : MouseShortcuts{});
     }
 
-    void stopFollowingSetups() try {
+    void followTaskbarDisplays() {
+        const bool onAll = readSetting(kTaskbarOnAllDisplays) != 0;
+        if (std::exchange(onAllDisplays_, onAll) != onAll) applySoon();
+    }
+
+    void turnOffForRestore() try {
         Config config = attachment_.config();
-        if (!holdRestore(config)) return;
+        if (!turnOff(config)) return;
         discardSettings();
         attachment_.setConfig(config);
         setMouseShortcuts();
@@ -425,6 +404,7 @@ private:
     void apply() {
         const bool looks = watchLooks();
         const LRESULT result = attachment_.apply(looks_.conditions());
+        if (result == kAttached || result == kWaitingForBars) keepHiding();
         if (result == kWaitingForBars && retries_-- > 0) {
             SetTimer(window_, kApplyTimer, kRetryMs, nullptr);
             return;
@@ -437,7 +417,6 @@ private:
         }
         const Config& config = attachment_.config();
         const LRESULT shown = !supported_ && config.enabled && config.mouse.any() ? kUnsupported : result;
-        if (result == kAttached || result == kWaitingForBars) keepHiding();
         status_ = statusText(shown, config.enabled);
         if (looks && shown == kAttached && looks_.conditions().translucentTb) {
             status_ = L"On. TranslucentTB is running, so Sashbar leaves see-through to it.";
@@ -459,9 +438,9 @@ private:
             return;
         }
         if (hidingIn_ == attachment_.explorer()) return;
-        hidingIn_ = attachment_.explorer();
         try {
             changeAutoHide(true);
+            if (isAutoHideOn()) hidingIn_ = attachment_.explorer();
         } catch (const std::exception& error) {
             wprintf(L"%hs\n", error.what());
         }
@@ -475,6 +454,7 @@ private:
     std::vector<std::wstring> displays_;
     int switchRetries_ = 0;
     DWORD hidingIn_ = 0;
+    bool onAllDisplays_ = readSetting(kTaskbarOnAllDisplays) != 0;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     const wchar_t* status_ = L"Starting.";
@@ -496,6 +476,7 @@ std::filesystem::path defaultConfigFile() {
 
 void run(Config config, const std::filesystem::path& configFile, bool withSettings) {
     setvbuf(stdout, nullptr, _IONBF, 0);
+    CreateMutexW(nullptr, FALSE, L"Sashbar.Running");
     App app(std::move(config), std::filesystem::absolute(configFile));
     if (withSettings) app.openSettings();
     mainThread = GetCurrentThreadId();

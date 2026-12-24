@@ -26,3 +26,32 @@ jobs:
           name: ${{ inputs.candidates && 'sashbar-setup-untested' || 'sashbar-setup' }}
           path: build/installer/*.exe
           if-no-files-found: error
+  install:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.candidates && 'sashbar-setup-untested' || 'sashbar-setup' }}
+      - name: Install and uninstall, putting a Windows setting back
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $advanced = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+          $originals = 'HKCU:\Software\Sashbar\Original'
+          $app = "$env:LOCALAPPDATA\Programs\Sashbar"
+          New-Item -Force $originals | Out-Null
+          Set-ItemProperty $originals TaskbarGlomLevel 1 -Type DWord
+          Set-ItemProperty $advanced TaskbarGlomLevel 2 -Type DWord
+          $setup = (Get-Item *-setup.exe).FullName
+          $install = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "install exit code $($install.ExitCode)" }
+          foreach ($file in 'sashbar.exe', 'sashbar-hook.dll', 'LICENSE.txt') {
+            if (-not (Test-Path "$app\$file")) { throw "$file was not installed" }
+          }
+          Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path "$app\unins000.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$app\sashbar.exe") { throw 'sashbar.exe is still there' }
+          if ((Get-ItemProperty $advanced).TaskbarGlomLevel -ne 1) { throw 'the Windows setting was not put back' }
+          if ($null -ne (Get-ItemProperty $originals).TaskbarGlomLevel) { throw 'the saved original is still there' }
+        shell: pwsh

@@ -1,6 +1,6 @@
 # 0003: Language and architecture
 
-Status: Accepted, 2026-12-23. The prototype gates in the [tracker](../TRACKER.md) can still overturn it.
+Status: Accepted, 2026-12-23. It passed the prototype gates in the [tracker](../TRACKER.md).
 
 ## Context
 

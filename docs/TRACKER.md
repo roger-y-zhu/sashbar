@@ -127,7 +127,7 @@ Upgrading from 0.1.0 keeps the settings. This was tested by replacing the progra
 
 ## Microsoft Defender on test builds
 
-Microsoft Defender flags some builds of the installer and not others. All results below are from one test virtual machine on 24 December 2026, with engine 1.1.26110.10, definitions 1.467.151.0, cloud protection on and no exclusions.
+Microsoft Defender flags some builds of the installer and not others. All results below are from one test virtual machine on 24 and 25 December 2026, with engine 1.1.26110.10, definitions 1.467.151.0 unless a row says otherwise, cloud protection on and no exclusions.
 
 | Source | CI run | Installer SHA-256 | Result |
 | --- | --- | --- | --- |
@@ -140,6 +140,10 @@ Microsoft Defender flags some builds of the installer and not others. All result
 | 0.1.0 release | | `e15308ff8c77bfd846db311bde82c4fcbd0d2c5eb05d68c35fbcacaee10e7081` | Clean |
 | `1a476b5` | 51599974724 | `21da53426c0476edf5d51b9e0d9f961dced27992be83ba8ae7ef46686136551e` | `Trojan:Win32/Bearfoos.A!ml` at launch; the on-demand scan found nothing |
 | `2b250cb` | 51600610130 | `7361b1563e7f5b6522f9895b4b599014a69772af788aa24e438d3854c03555f4` | Clean on scan and launch |
+| `4d9569b` (0.2.0, not on main) | 51618120440 | `fe4f453b02e43225eea6cb1bbaeffea8640cd1efdc31f16584a280fa0e2b8bcc` | `Trojan:Win32/Bearfoos.A!ml` when the file was first read, 25 December, definitions 1.467.152.0; the on-demand scan just before found nothing |
+| `d6209e7` (0.2.0 on top of `ea803f7`, not on main) | 51647066804 | `73c2c1f3a4b7e19627514dc5c0e7e43b9963f91ce48ac91fa009a46bc8d9ba73` | `Trojan:Win32/Bearfoos.A!ml` on the on-demand scan, 25 December, definitions 1.467.152.0 |
+
+The `sashbar.exe` and `sashbar-hook.dll` inside the flagged `d6209e7` installer (same hashes as that CI run reported) were also tested on their own, marked as downloaded: both scanned clean and the program ran with no detection. Only the installer file was flagged. Their file properties show 0.2.0.
 
 The same source gave one flagged and two clean installers, so the detection does not follow a code change. A clean on-demand scan is not enough, so a release candidate is both scanned and launched. The flagged file was not blocked when it was only copied. A browser download with SmartScreen has not been tested. Nothing has been submitted to Microsoft. The lasting fix is code signing.
 
@@ -148,6 +152,18 @@ Release rule: scan and launch the exact file to be published, with Defender on, 
 ## Resource usage per setting
 
 `tools/measure_resources.ps1` measures memory, processor and graphics use for each setting and writes [resource usage](RESOURCE-USAGE.md). It is part of every release. It has not been run on Windows yet.
+
+## Stability run
+
+Main at fab57b7 on 2026-12-25, in a virtual machine on Windows build 26300.10251 with two displays at 125%. Side bar with custom width, see-through, auto-hide, clock and tray extras, and mouse shortcuts on. No crash or hang of Explorer or Sashbar was logged.
+
+| Run | Sashbar | Explorer private memory and handles |
+| --- | --- | --- |
+| 25 minutes, Sashbar closed | Not running | About 41 MB, 2,350 to 2,500 |
+| 65 minutes: windows, settings changes, Explorer restarts, Sashbar restarts, display removed and added five times | 3.0 to 3.3 MB, 228 to 261 handles, 25 to 31 GDI objects | 51 to 79 MB (one peak of 96), 2,360 to 2,770, restarted every 8 minutes |
+| 34 minutes without restarts | 3.3 MB, 259 handles, 30 GDI objects, flat | Settled after about 10 minutes at 62 to 73 MB and about 2,700 |
+
+The runs with and without Sashbar are not a like-for-like comparison, because only the Sashbar runs changed settings and used auto-hide. After exit the custom bars are gone, auto-hide stays as set, and the DLL stays loaded until Explorer restarts. `sashbar restore` put back auto-hide and the taskbar position. Not covered: lock and unlock, sleep, other Windows builds and scales, runs of more than about an hour.
 
 ## Optional extras
 

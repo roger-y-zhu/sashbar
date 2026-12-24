@@ -3,7 +3,6 @@
 #include <shellscalingapi.h>
 
 #include <algorithm>
-#include <cstdlib>
 #include <stdexcept>
 
 #pragma comment(lib, "shcore")
@@ -129,6 +128,10 @@ std::vector<TaskbarInfo> listTaskbars() {
         }
     }
     return bars;
+}
+
+bool showsHiding(bool chosen, bool windowsHides, const std::vector<TaskbarInfo>& bars) {
+    return chosen || (windowsHides && std::ranges::all_of(bars, [](const auto& bar) { return bar.edge == Edge::bottom; }));
 }
 
 const wchar_t* placeBeside(const RECT& monitor, const RECT& mainMonitor) {
