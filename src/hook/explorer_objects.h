@@ -3,6 +3,10 @@
 
 #include <cstddef>
 
+#include "core/taskbar_layout.h"
+
+inline const TaskbarLayout* layout = nullptr;
+
 template <class T>
 T& field(void* object, size_t offset) {
     return *reinterpret_cast<T*>(static_cast<std::byte*>(object) + offset);

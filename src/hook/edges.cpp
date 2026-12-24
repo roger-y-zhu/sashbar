@@ -4,27 +4,15 @@
 #include <winrt/Windows.Foundation.h>
 
 #include <atomic>
-#include <cstring>
+#include <utility>
 #include <vector>
 
 #include "hook/explorer_objects.h"
+#include "hook/registry.h"
 
 namespace {
 
-constexpr size_t kTaskListModel = 0x230;
-constexpr size_t kModelSettings = 0x48;
-constexpr size_t kSettingsLocationItem = 0x188 - 0x10;
-constexpr size_t kSettingsChangedEvents[] = {0x98 - 0x10, 0xB0 - 0x10};
-
-struct TrayEdge {
-    ULONG_PTR tray;
-    DWORD edge;
-};
-
-std::vector<TrayEdge> trayEdges;
-DWORD taskbarThread = 0;
-void** registryImport = nullptr;
-decltype(&RegGetValueW) realRegGetValue = nullptr;
+constexpr int kTrayLoadDepth = 1;
 
 struct SettingItemAbi : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE unused6() = 0;
@@ -87,9 +75,9 @@ const void* locationItemVtable = nullptr;
 void* settingsOf(HWND taskList) {
     void* const window = objectOf(taskList);
     if (!window) return nullptr;
-    void* const model = field<void*>(window, kTaskListModel);
+    void* const model = field<void*>(window, layout->taskListModel);
     if (!model || !isInTaskbarModule(vtableOf(model))) return nullptr;
-    void* const settings = field<void*>(model, kModelSettings);
+    void* const settings = field<void*>(model, layout->modelSettings);
     return settings && isInTaskbarModule(vtableOf(settings)) ? settings : nullptr;
 }
 
@@ -100,7 +88,7 @@ void raiseChanged(void* settings) {
         IUnknown* items[1];
     };
     using Invoke = HRESULT(STDMETHODCALLTYPE*)(void*, void*, void*);
-    for (const size_t offset : kSettingsChangedEvents) {
+    for (const size_t offset : layout->settingsChangedEvents) {
         std::vector<winrt::com_ptr<IUnknown>> targets;
         if (const auto* delegates = field<Delegates*>(settings, offset)) {
             for (ULONG i = 0; i < delegates->count; ++i) targets.emplace_back().copy_from(delegates->items[i]);
@@ -112,7 +100,7 @@ void raiseChanged(void* settings) {
 }
 
 bool setDrawnEdge(void* settings, const BarEdge* wanted) {
-    auto& slot = field<SettingItemAbi*>(settings, kSettingsLocationItem);
+    auto& slot = field<SettingItemAbi*>(settings, layout->settingsLocationItem);
     if (!slot) return false;
     if (locationItemVtable && vtableOf(slot) == locationItemVtable) {
         auto* const item = static_cast<LocationItem*>(slot);
@@ -128,100 +116,33 @@ bool setDrawnEdge(void* settings, const BarEdge* wanted) {
     return true;
 }
 
-__declspec(noinline) ULONG_PTR callersRbx() {
-    CONTEXT context{};
-    RtlCaptureContext(&context);
-    for (int frame = 0; frame < 2; ++frame) {
-        DWORD64 imageBase = 0;
-        const auto function = RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
-        if (!function) return 0;
-        void* handlerData = nullptr;
-        DWORD64 establisherFrame = 0;
-        RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, context.Rip, function, &context, &handlerData,
-                         &establisherFrame, nullptr);
-    }
-    return context.Rbx;
-}
-
-LSTATUS WINAPI regGetValue(HKEY key, LPCWSTR subKey, LPCWSTR value, DWORD flags, LPDWORD type, PVOID data,
-                           LPDWORD size) {
-    if (GetCurrentThreadId() == taskbarThread && !trayEdges.empty() && value && data && size &&
-        *size == sizeof(DWORD) && wcscmp(value, L"TaskbarLocation") == 0) {
-        const ULONG_PTR tray = callersRbx();
-        for (const auto& candidate : trayEdges) {
-            if (candidate.tray != tray) continue;
-            *static_cast<DWORD*>(data) = candidate.edge;
-            if (type) *type = REG_DWORD;
-            return ERROR_SUCCESS;
-        }
-    }
-    return realRegGetValue(key, subKey, value, flags, type, data, size);
-}
-
-void** findImport(HMODULE module, const char* name) {
-    auto* const base = reinterpret_cast<BYTE*>(module);
-    const auto* const headers =
-        reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    const auto& directory = headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-    if (!directory.VirtualAddress) return nullptr;
-    for (auto* library = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + directory.VirtualAddress); library->Name;
-         ++library) {
-        const auto* names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + library->OriginalFirstThunk);
-        auto* addresses = reinterpret_cast<IMAGE_THUNK_DATA*>(base + library->FirstThunk);
-        for (; names->u1.AddressOfData; ++names, ++addresses) {
-            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
-            const auto* import = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
-            if (strcmp(import->Name, name) == 0) return reinterpret_cast<void**>(&addresses->u1.Function);
-        }
-    }
-    return nullptr;
-}
-
-bool redirectRegistryReads() {
-    if (registryImport) return true;
-    registryImport = findImport(GetModuleHandleW(L"taskbar.dll"), "RegGetValueW");
-    if (!registryImport) return false;
-    realRegGetValue = reinterpret_cast<decltype(&RegGetValueW)>(*registryImport);
-    if (writePointer(registryImport, reinterpret_cast<void*>(&regGetValue))) return true;
-    registryImport = nullptr;
-    return false;
-}
-
-void restoreRegistryReads() {
-    if (registryImport && *registryImport == reinterpret_cast<void*>(&regGetValue) &&
-        writePointer(registryImport, reinterpret_cast<void*>(realRegGetValue))) {
-        registryImport = nullptr;
-    }
-}
-
 }
 
 void overrideEdges(std::span<const BarEdge> edges) {
-    taskbarThread = GetCurrentThreadId();
-    trayEdges.clear();
-    if (!edges.empty() && !redirectRegistryReads()) edges = {};
+    std::vector<RegistryOverride> reads;
+    for (const auto& [bar, edge] : edges) {
+        if (!settingsOf(taskListOf(bar))) continue;
+        reads.push_back({static_cast<ULONG_PTR>(GetWindowLongPtrW(bar, 0)), static_cast<DWORD>(edge)});
+    }
+    if (!overrideRegistryReads(L"TaskbarLocation", kTrayLoadDepth, std::move(reads))) edges = {};
 
-    struct ChangedBar {
-        HWND band;
-        void* settings;
-    };
-    std::vector<ChangedBar> changed;
+    std::vector<HWND> changed;
     HWND bar = nullptr;
     while ((bar = FindWindowExW(nullptr, bar, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr) {
-        if (GetWindowThreadProcessId(bar, nullptr) != taskbarThread) continue;
+        if (GetWindowThreadProcessId(bar, nullptr) != GetCurrentThreadId()) continue;
         const BarEdge* wanted = nullptr;
         for (const auto& candidate : edges) {
             if (candidate.bar == bar) wanted = &candidate;
         }
-        const HWND taskList = taskListOf(bar);
-        void* const settings = settingsOf(taskList);
-        if (!settings) continue;
-        if (setDrawnEdge(settings, wanted)) changed.push_back({GetParent(taskList), settings});
-        if (wanted) trayEdges.push_back({static_cast<ULONG_PTR>(GetWindowLongPtrW(bar, 0)), static_cast<DWORD>(wanted->edge)});
+        void* const settings = settingsOf(taskListOf(bar));
+        if (settings && setDrawnEdge(settings, wanted)) changed.push_back(bar);
     }
-    if (trayEdges.empty()) restoreRegistryReads();
-    for (const auto& [band, settings] : changed) {
-        SendMessageW(band, WM_SETTINGCHANGE, 0, 0);
-        raiseChanged(settings);
-    }
+    for (const HWND changedBar : changed) reloadSettings(changedBar);
+}
+
+void reloadSettings(HWND bar) {
+    const HWND taskList = taskListOf(bar);
+    void* const settings = settingsOf(taskList);
+    if (const HWND band = GetParent(taskList)) SendMessageW(band, WM_SETTINGCHANGE, 0, 0);
+    if (settings) raiseChanged(settings);
 }

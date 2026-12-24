@@ -4,24 +4,25 @@
 
 #include <array>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 
 #include "core/windows_settings.h"
+#include "hook/explorer_objects.h"
 
 namespace {
 
-constexpr std::array<size_t, 2> kBottomOnlyFeatureStates = {0x254F98, 0x254AC0};
 constexpr LONG kFeatureEnabled = 0x1;
 constexpr LONG kFeatureStateCached = 0x6;
 
-std::optional<std::array<LONG, kBottomOnlyFeatureStates.size()>> originals;
+std::optional<std::array<LONG, std::size(TaskbarLayout{}.bottomOnlyFeatureStates)>> originals;
 
 volatile LONG* featureState(size_t offset) {
     return reinterpret_cast<volatile LONG*>(reinterpret_cast<std::byte*>(GetModuleHandleW(L"taskbar.dll")) + offset);
 }
 
 bool isLifted() {
-    for (const size_t offset : kBottomOnlyFeatureStates) {
+    for (const size_t offset : layout->bottomOnlyFeatureStates) {
         if ((*featureState(offset) & (kFeatureStateCached | kFeatureEnabled)) != kFeatureStateCached) return false;
     }
     return true;
@@ -30,7 +31,7 @@ bool isLifted() {
 void lift() {
     decltype(originals)::value_type previous{};
     for (size_t i = 0; i < previous.size(); ++i) {
-        volatile LONG* const state = featureState(kBottomOnlyFeatureStates[i]);
+        volatile LONG* const state = featureState(layout->bottomOnlyFeatureStates[i]);
         previous[i] = *state;
         InterlockedExchange(state, (previous[i] & ~kFeatureEnabled) | kFeatureStateCached);
     }
@@ -39,7 +40,7 @@ void lift() {
 
 void putBack() {
     for (size_t i = 0; i < originals->size(); ++i) {
-        InterlockedExchange(featureState(kBottomOnlyFeatureStates[i]), (*originals)[i]);
+        InterlockedExchange(featureState(layout->bottomOnlyFeatureStates[i]), (*originals)[i]);
     }
     originals.reset();
 }

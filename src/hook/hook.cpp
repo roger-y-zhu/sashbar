@@ -5,8 +5,12 @@
 #include <vector>
 
 #include "core/module_identity.h"
+#include "core/taskbar_layout.h"
 #include "hook/autohide.h"
+#include "hook/combining.h"
 #include "hook/edges.h"
+#include "hook/extras.h"
+#include "hook/explorer_objects.h"
 #include "hook/protocol.h"
 #include "hook/thickness.h"
 #include "hook/widths.h"
@@ -47,6 +51,9 @@ bool readState() {
         CopyMemory(&copy, view, sizeof(copy));
         UnmapViewOfFile(view);
         valid = copy.size == sizeof(copy) && copy.barCount <= kMaxBars;
+        for (DWORD i = 0; valid && i < copy.barCount; ++i) {
+            valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2;
+        }
         if (valid) state = copy;
     }
     CloseHandle(mapping);
@@ -91,12 +98,16 @@ bool applySettings() {
     if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
     std::vector<BarWidth> widths;
+    std::vector<HWND> bars;
+    std::vector<BarCombining> combining;
     DWORD readyBars = 0;
     const auto add = [&](HWND bar) {
         const BarState* settings = stateFor(bar);
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
+        bars.push_back(bar);
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
+        if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
     };
     add(mainBar);
@@ -107,6 +118,8 @@ bool applySettings() {
     keepThicknessPerBar(!edges.empty() || !widths.empty());
     overrideEdges(edges);
     overrideWidths(widths);
+    overrideExtras(bars, state.extras);
+    overrideCombining(combining);
     const bool mainReady = !state.autoHide || isBarReady(mainBar);
     if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
     return mainReady && readyBars == state.barCount;
@@ -116,6 +129,7 @@ void detach() {
     stopWatchingApp();
     state.barCount = 0;
     state.autoHide = 0;
+    state.extras = {};
     applySettings();
     RemoveWindowSubclass(mainBar, barProc, kSubclassId);
 }
@@ -145,7 +159,8 @@ bool pinSelfInExplorer() {
 }
 
 void attach(HWND window) {
-    if (!isSupportedTaskbar(moduleIdentity(GetModuleHandleW(L"taskbar.dll")))) return;
+    layout = findLayout(moduleIdentity(GetModuleHandleW(L"taskbar.dll")));
+    if (!layout) return;
     if (!isMainTaskbar(window) || GetWindowSubclass(window, barProc, kSubclassId, nullptr)) return;
     if (!pinSelfInExplorer()) return;
     mainBar = window;

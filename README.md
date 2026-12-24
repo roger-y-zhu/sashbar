@@ -10,7 +10,7 @@ Sashbar is a free, open-source Windows 11 taskbar mod for multiple monitors. Put
 
 - Puts each monitor's taskbar on its own edge: left, top, right or bottom.
 - Sets the width of a taskbar on the left or right, for each monitor.
-- Combines taskbar buttons always, when the taskbar is full, or never. Uncombined buttons show window titles. The main display has its own setting, and all other displays share one.
+- Combines taskbar buttons always, when the taskbar is full, or never. Uncombined buttons show window titles. Each display can have its own setting.
 - Shows windows on all taskbars, on the main one and the one where the window is open, or only where it is open.
 - Saves your original Windows taskbar settings and puts them back with one button.
 - Can start when you sign in.

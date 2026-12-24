@@ -56,6 +56,7 @@ In a separate set of 10 restarts, one check found both bars still 48 pixels wide
 - [x] Add automatic startup
 - [x] Shorten the time before the layout applies after signing in
 - [x] Add configuration backup and rollback
+- [ ] Tell people when a Windows update switches off custom widths, and when a release fixes it. Built, not yet tried on a desktop
 - [x] Test on different display configurations, in a virtual machine
 - [ ] Test on everyday PCs
 
@@ -80,6 +81,8 @@ On 2026-12-24 the released 0.1.0 installer was tried on one everyday PC with two
 
 Not tested: long-term use and restarting on a physical PC, signing out and back in without a restart, connecting a monitor while the settings window is open, the redesigned window with a real screen reader or on an unsupported Windows build, and a hidden side bar reappearing when pointed at. Known limitations are in the [user guide](USER-GUIDE.md#known-limitations).
 
+On 2026-12-24 the build table change was checked on Windows 11 26300.10251 (`Taskbar.dll` 786A3A16) with three monitors at 125%: each main edge with the others at the bottom, an Explorer restart, exit, a forced stop and starting again all behaved as before, with no crash. The five added builds (10.0.26100.9444, 9549, 9711, 9974 and 10068) are untested and stay switched off.
+
 ## Phase 5: Public release
 
 - [x] Finish the README, with screenshots
@@ -88,6 +91,11 @@ Not tested: long-term use and restarting on a physical PC, signing out and back 
 - [x] Build the installer automatically
 - [x] Publish 0.1.0 as a pre-release
 - [x] Make the repository public
+
+## After 0.1.0
+
+- [ ] One-click layouts: built, awaiting a test on Windows
+- [ ] Layouts for each set of displays: built, awaiting a test on Windows with displays connected and disconnected ([decision 0010](decisions/0010-layouts-per-display-setup.md))
 
 ## Features
 
@@ -105,6 +113,26 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 | Visibility | Auto-hide and show or hide, per monitor |
 | Multi-monitor | Buttons on all taskbars, on the main taskbar and the window's own, or only on the window's own |
 | Floating taskbar | A compact bar with configurable position, size and margins |
+
+**After 0.1.0:** separate combining for each display other than the main one is built and passes the build and automated tests. It is not yet tested on a Windows taskbar. To test in the virtual machine, with three monitors:
+
+- [ ] Each other display takes its own choice, including buttons already open
+- [ ] "Same as other displays", turning Sashbar off and exiting all return to the Windows setting
+- [ ] The choices survive changing the Windows setting, an Explorer restart and reconnecting a display
+- [ ] A display with its own edge and its own combining keeps both
+- [ ] Positions per display still work, because the code that intercepts them moved
+
+## Optional extras
+
+All are off by default. None has been run on Windows yet.
+
+| Extra | How it works |
+| --- | --- |
+| Compact clock, weekday, custom date format | The DLL changes the clock's text and size |
+| Seconds | Windows' own `ShowSecondsInSystemClock` setting |
+| Tighter tray icons | The DLL narrows each notification icon |
+| Hide the Start button | The DLL hides the button. The Windows key still opens Start |
+| Turn off hover previews | Not built. Current Windows builds ignore the old registry delay, and replacing the preview code inside Explorer is untested |
 
 ## Open questions
 

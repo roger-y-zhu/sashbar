@@ -26,6 +26,7 @@ struct TaskbarInfo {
 
 std::vector<MonitorInfo> listMonitors();
 std::vector<TaskbarInfo> listTaskbars();
+std::vector<std::wstring> displayIds(const std::vector<MonitorInfo>& monitors);
 
 std::wstring monitorIdFromPath(std::wstring_view devicePath);
 Edge edgeOf(const RECT& bar, const RECT& monitor);

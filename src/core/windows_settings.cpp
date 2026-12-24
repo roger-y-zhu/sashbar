@@ -77,7 +77,7 @@ bool restoreSettings(HKEY user) {
         check(RegDeleteKeyValueW(user, kOriginalsKey, kAutoHide.name));
         restored = true;
     }
-    for (const auto& setting : {kMainPosition, kMainCombining, kOtherCombining, kWindowsShownOn}) {
+    for (const auto& setting : {kMainPosition, kMainCombining, kOtherCombining, kWindowsShownOn, kClockSeconds, kAlignment}) {
         if (!hasOriginal(user, setting)) continue;
         const DWORD original = read(user, kOriginalsKey, setting.name, kNotSet);
         if (original != kNotSet) {

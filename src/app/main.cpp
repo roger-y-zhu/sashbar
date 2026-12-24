@@ -4,19 +4,26 @@
 #include <windowsx.h>
 #include <winrt/base.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
+#include "app/mouse_input.h"
+#include "app/releases.h"
 #include "app/resource.h"
 #include "app/settings_window.h"
 #include "app/startup.h"
+#include "app/update_notice.h"
 #include "core/config.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
+#include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
+#include "core/update_notice.h"
 #include "core/windows_settings.h"
 #include "hook/protocol.h"
 
@@ -38,8 +45,11 @@ std::string installedTaskbarIdentity() {
 
 void diagnose() {
     const std::string identity = installedTaskbarIdentity();
-    wprintf(L"Taskbar.dll build: %hs (%s)\n\n", identity.empty() ? "unknown" : identity.c_str(),
-            isSupportedTaskbar(identity) ? L"supported" : L"not supported, so the DLL would do nothing");
+    const TaskbarLayout* const build = findLayout(identity);
+    const wchar_t* const support = !build ? L"not supported, so the DLL would do nothing"
+                                   : build->tested ? L"supported"
+                                                   : L"untested, and switched on only because this is a test build";
+    wprintf(L"Taskbar.dll build: %hs (%s)\n\n", identity.empty() ? "unknown" : identity.c_str(), support);
 
     const auto bars = listTaskbars();
     for (const auto& monitor : listMonitors()) {
@@ -53,6 +63,23 @@ void diagnose() {
             wprintf(L"  taskbar: %s, %ldx%ld px, thread %lu\n", edgeName(bar.edge), bar.bounds.right - bar.bounds.left,
                     bar.bounds.bottom - bar.bounds.top, GetWindowThreadProcessId(bar.window, nullptr));
         }
+    }
+}
+
+void printSupportedBuilds() {
+    for (const auto& layout : knownLayouts()) {
+        if (layout.tested) wprintf(L"%hs\n", supportedBuildLine(layout.identity).c_str());
+    }
+}
+
+void checkForUpdate() {
+    const auto releases = downloadReleases();
+    if (!releases) throw std::runtime_error("cannot read the Sashbar releases from GitHub");
+    const std::string identity = installedTaskbarIdentity();
+    if (const auto fix = findFix(*releases, kAppVersion, identity)) {
+        wprintf(L"Sashbar %s supports this taskbar: %s\n", fix->version.c_str(), fix->page.c_str());
+    } else {
+        wprintf(L"No newer release lists support for this taskbar.\n");
     }
 }
 
@@ -83,6 +110,8 @@ public:
     DWORD explorer() const { return explorer_; }
     void setConfig(Config config) { config_ = std::move(config); }
 
+    const std::string& build() const { return build_; }
+
     LRESULT apply() {
         const HWND bar = mainBar();
         DWORD processId = 0;
@@ -99,7 +128,8 @@ public:
         const UINT message = RegisterWindowMessageW(kApplyMessage);
         if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
 
-        if (!isSupportedTaskbar(installedTaskbarIdentity())) return kUnsupported;
+        build_ = installedTaskbarIdentity();
+        if (!findLayout(build_)) return kUnsupported;
         const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, hookProc_, library_, thread);
         if (!hook) return 0;
         guard_.attached(GetTickCount64());
@@ -120,13 +150,34 @@ private:
     void publish() {
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
         next.autoHide = config_.enabled && config_.autoHide;
-        for (const auto& monitor : listMonitors()) {
-            const auto* settings = config_.find(monitor.id);
-            if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge) || next.barCount == kMaxBars) continue;
+        const Extras& extras = config_.extras;
+        const auto bars = listTaskbars();
+        const auto monitors = listMonitors();
+        const auto displays = displayIds(monitors);
+        wchar_t shortDate[80]{};
+        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, shortDate, ARRAYSIZE(shortDate));
+        if (config_.enabled) {
+            next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
+                                (extras.hideStart ? kHideStart : 0);
+            Extras wide = extras;
+            wide.compactClock = false;
+            wcsncpy_s(next.extras.dateFormat, clockDateFormat(wide, shortDate).c_str(), _TRUNCATE);
+            wcsncpy_s(next.extras.sideDateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
+        }
+        for (const auto& monitor : monitors) {
+            const auto* settings = config_.find(monitor.id, displays);
+            const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
+            const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
+            const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
+            const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
+            const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine ||
+                                    (extras.changesExplorer() && hasBar);
+            if (!config_.enabled || !changesBar || next.barCount == kMaxBars) continue;
             BarState& bar = next.bars[next.barCount++];
             wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
-            bar.edge = settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
-            bar.width = settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
+            bar.edge = edge;
+            bar.width = width;
+            bar.combine = combine;
         }
         *state_ = next;
     }
@@ -137,12 +188,16 @@ private:
     HMODULE library_{};
     HOOKPROC hookProc_{};
     CrashGuard guard_;
+    std::string build_;
     DWORD explorer_ = 0;
     bool attached_ = false;
     bool stopped_ = false;
 };
 
 constexpr UINT_PTR kApplyTimer = 1;
+constexpr UINT_PTR kSwitchTimer = 2;
+constexpr UINT kSwitchDelayMs = 2000;
+constexpr int kMaxSwitchRetries = 15;
 constexpr UINT kRetryMs = 250;
 constexpr int kMaxRetries = 480;
 constexpr UINT kSettleMs = 1000;
@@ -159,7 +214,6 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
         case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
         case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
         case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
-        case kUnsupported: return L"Unavailable. Custom widths, separate positions and hiding on the sides or top have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support it.";
         default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
     }
 }
@@ -179,7 +233,10 @@ public:
                                   windowClass.hInstance, nullptr);
         if (!window_) winrt::throw_last_error();
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+        notice_.setWindow(window_);
         addTrayIcon();
+        setMouseShortcuts();
+        if (!followSetup()) switchSoon(kSwitchDelayMs);
         applySoon();
     }
     ~App() {
@@ -192,8 +249,15 @@ public:
     App& operator=(const App&) = delete;
 
     void openSettings() {
-        showSettings(attachment_.config(), configFile_, status_, [this](const Config& config) {
+        showSettings(attachment_.config(), configFile_, status_.c_str(), [this](const Config& config) {
+            const Config& old = attachment_.config();
+            const bool activated = config.layoutPerSetup && config.enabled && !(old.layoutPerSetup && old.enabled);
             attachment_.setConfig(config);
+            setMouseShortcuts();
+            if (activated) {
+                displays_.clear();
+                switchSoon(0);
+            }
             applySoon();
         });
     }
@@ -202,19 +266,35 @@ private:
     LRESULT handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (message == taskbarCreated_) addTrayIcon();
         if (message == WM_DISPLAYCHANGE) settlingPasses_ = kPassesAfterDisplayChange;
+        if (message == WM_DISPLAYCHANGE && attachment_.config().layoutPerSetup) switchSoon(kSwitchDelayMs);
         if (message == taskbarCreated_ || message == WM_DISPLAYCHANGE) applySoon();
+        if (message == WM_TIMER && wParam == kSwitchTimer) {
+            KillTimer(window_, kSwitchTimer);
+            if (!followSetup() && switchRetries_-- > 0) SetTimer(window_, kSwitchTimer, kSwitchDelayMs, nullptr);
+            return 0;
+        }
         if (message == WM_TIMER && wParam == kApplyTimer) {
             apply();
+            return 0;
+        }
+        if (notice_.handle(message, wParam)) {
+            setStatus(notice_.status());
             return 0;
         }
         if (message == WM_COMMAND) {
             if (LOWORD(wParam) == kCommandSettings) openSettings();
             if (LOWORD(wParam) == kCommandExit) PostQuitMessage(0);
+            if (LOWORD(wParam) == kCommandRestore) stopFollowingSetups();
+            if (LOWORD(wParam) == kCommandGetUpdate) notice_.openFix();
             return 0;
         }
         if (message == kTrayMessage) {
             const UINT event = LOWORD(lParam);
-            if (event == NIN_SELECT || event == NIN_KEYSELECT || event == NIN_BALLOONUSERCLICK) openSettings();
+            if (event == NIN_SELECT || event == NIN_KEYSELECT) openSettings();
+            if (event == NIN_BALLOONUSERCLICK) {
+                if (notice_.fix()) notice_.openFix();
+                else openSettings();
+            }
             if (event == WM_CONTEXTMENU) showMenu(GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam));
             return 0;
         }
@@ -224,7 +304,7 @@ private:
     NOTIFYICONDATAW trayIcon() const {
         NOTIFYICONDATAW icon{sizeof(icon)};
         icon.hWnd = window_;
-        icon.uID = 1;
+        icon.uID = kTrayIconId;
         return icon;
     }
 
@@ -250,7 +330,7 @@ private:
             icon.uFlags |= NIF_INFO;
             icon.dwInfoFlags = NIIF_WARNING;
             wcscpy_s(icon.szInfoTitle, L"Your custom taskbar layout is not in use");
-            wcsncpy_s(icon.szInfo, status_, _TRUNCATE);
+            wcsncpy_s(icon.szInfo, status_.c_str(), _TRUNCATE);
         }
         Shell_NotifyIconW(NIM_MODIFY, &icon);
     }
@@ -258,11 +338,55 @@ private:
     void showMenu(int x, int y) {
         const HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, kCommandSettings, L"&Settings");
-        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and turn off custom widths and positions");
+        if (const auto& fix = notice_.fix()) {
+            AppendMenuW(menu, MF_STRING, kCommandGetUpdate, (L"&Get Sashbar " + fix->version).c_str());
+        }
+        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and turn off custom widths, positions and combining");
         SetMenuDefaultItem(menu, kCommandSettings, FALSE);
         SetForegroundWindow(window_);
         TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, x, y, window_, nullptr);
         DestroyMenu(menu);
+    }
+
+    void setMouseShortcuts() {
+        const Config& config = attachment_.config();
+        mouse_.set(supported_ && config.enabled ? config.mouse : MouseShortcuts{});
+    }
+
+    void stopFollowingSetups() try {
+        Config config = attachment_.config();
+        if (!holdRestore(config)) return;
+        discardSettings();
+        attachment_.setConfig(config);
+        setMouseShortcuts();
+        applySoon();
+        saveConfig(configFile_, config);
+    } catch (const std::exception& error) {
+        fprintf(stderr, "Error: %s\n", error.what());
+    }
+
+    void switchSoon(UINT delay) {
+        switchRetries_ = kMaxSwitchRetries;
+        SetTimer(window_, kSwitchTimer, delay, nullptr);
+    }
+
+    bool followSetup() try {
+        const Config& config = attachment_.config();
+        if (!config.layoutPerSetup || !config.enabled) return true;
+        const auto displays = displayIds(listMonitors());
+        if (displays.empty()) return false;
+        if (displays == displays_) return true;
+        const Setup* const setup = config.setupFor(displays);
+        const bool moved = setup && setup->mainEdge && changeSetting(kMainPosition, static_cast<DWORD>(*setup->mainEdge));
+        displays_ = displays;
+        if (moved) {
+            announceSettings();
+            refreshSettings();
+        }
+        return true;
+    } catch (const std::exception& error) {
+        fprintf(stderr, "Error: %s\n", error.what());
+        return false;
     }
 
     void applySoon() {
@@ -282,12 +406,23 @@ private:
         } else {
             KillTimer(window_, kApplyTimer);
         }
+        const Config& config = attachment_.config();
+        const LRESULT shown = !supported_ && config.enabled && config.mouse.any() ? kUnsupported : result;
+        const std::string& build = attachment_.build().empty() ? installedBuild_ : attachment_.build();
+        if (shown == kAttached) notice_.supported(build);
+        if (shown == kNothingToDo) notice_.notNeeded();
+        if (shown == kUnsupported) notice_.blocked(build);
         if (result == kAttached || result == kWaitingForBars) keepHiding();
-        status_ = statusText(result, attachment_.config().enabled);
-        showStatus(status_);
-        updateTrayIcon(result != lastResult_ && (result == kStopped || result == kUnsupported) && !settingsOpen());
-        lastResult_ = result;
-        wprintf(L"%s\n", status_);
+        setStatus(shown == kUnsupported ? notice_.status() : statusText(shown, config.enabled),
+                  shown != lastResult_ && shown == kStopped && !settingsOpen());
+        lastResult_ = shown;
+    }
+
+    void setStatus(const wchar_t* status, bool warn = false) {
+        status_ = status;
+        showStatus(status);
+        updateTrayIcon(warn);
+        wprintf(L"%s\n", status);
     }
 
     void keepHiding() {
@@ -306,11 +441,17 @@ private:
     }
 
     Attachment attachment_;
+    MouseInput mouse_;
+    const std::string installedBuild_ = installedTaskbarIdentity();
+    const bool supported_ = findLayout(installedBuild_) != nullptr;
+    UpdateNotice notice_;
     std::filesystem::path configFile_;
+    std::vector<std::wstring> displays_;
+    int switchRetries_ = 0;
     DWORD hidingIn_ = 0;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
-    const wchar_t* status_ = L"Starting.";
+    std::wstring status_ = L"Starting.";
     LRESULT lastResult_ = 0;
     int retries_ = 0;
     int settlingPasses_ = 0;
@@ -378,6 +519,12 @@ int wmain(int argc, wchar_t** argv) try {
         open();
     } else if (command == L"diagnose" && argc == 2) {
         diagnose();
+    } else if (command == L"diagnose" && argc == 3 && argv[2] == std::wstring_view(L"buttons")) {
+        printTaskbarElements();
+    } else if (command == L"builds" && argc == 2) {
+        printSupportedBuilds();
+    } else if (command == L"update-check" && argc == 2) {
+        checkForUpdate();
     } else if (command == L"check" && argc == 3) {
         wprintf(L"Valid configuration for %zu monitor(s).\n", loadConfig(argv[2]).monitors.size());
     } else if (command == L"attach" && argc == 3) {
@@ -390,10 +537,18 @@ int wmain(int argc, wchar_t** argv) try {
         wprintf(L"Sashbar will not start when you sign in.\n");
     } else if (command == L"restore" && argc == 2) {
         stopStartingWithWindows();
+        if (const HWND running = FindWindowW(kAppClass, nullptr)) {
+            SendMessageTimeoutW(running, WM_COMMAND, kCommandRestore, 0, SMTO_ABORTIFHUNG, 5000, nullptr);
+        }
+        try {
+            holdRestore(defaultConfigFile());
+        } catch (const std::exception& error) {
+            fwprintf(stderr, L"The settings file was not changed: %hs\n", error.what());
+        }
         if (restoreSettings()) announceSettings();
         wprintf(L"The original Windows taskbar settings are back, and Sashbar will not start when you sign in.\n");
     } else {
-        fwprintf(stderr, L"Usage: sashbar [diagnose | check <config.json> | attach <config.json> | startup on <config.json> | startup off | restore]\n");
+        fwprintf(stderr, L"Usage: sashbar [diagnose [buttons] | builds | update-check | check <config.json> | attach <config.json> | startup on <config.json> | startup off | restore]\n");
         return 2;
     }
     return 0;
