@@ -28,7 +28,8 @@ void drawLayoutCard(const DRAWITEMSTRUCT& item, const Layout& layout, bool inEff
 
     const RECT screen{item.rcItem.left + scaled(7), item.rcItem.top + scaled(7), item.rcItem.right - scaled(7),
                       item.rcItem.top + scaled(55)};
-    fill(dc, screen, kDesktop);
+    const bool disabled = (item.itemState & ODS_DISABLED) != 0;
+    fill(dc, screen, disabled ? GetSysColor(COLOR_GRAYTEXT) : kDesktop);
 
     const bool side = layout.edge == Edge::left;
     const bool labels = layout.combine == Combine::never;
@@ -44,15 +45,15 @@ void drawLayoutCard(const DRAWITEMSTRUCT& item, const Layout& layout, bool inEff
     if (!side && layout.alignment == DWORD{1}) x = (bar.left + bar.right - (count - 1) * step - size) / 2;
     int y = bar.top + scaled(3);
     for (int i = 0; i < count; ++i) {
-        fill(dc, {x, y, x + size, y + size}, kButton);
-        if (labels) fill(dc, {x + size + scaled(2), y + scaled(2), x + size + scaled(side ? 18 : 14), y + scaled(3)}, kButton);
+        fill(dc, {x, y, x + size, y + size}, disabled ? GetSysColor(COLOR_GRAYTEXT) : kButton);
+        if (labels) fill(dc, {x + size + scaled(2), y + scaled(2), x + size + scaled(side ? 18 : 14), y + scaled(3)}, disabled ? GetSysColor(COLOR_GRAYTEXT) : kButton);
         if (side) y += step;
         else x += step;
     }
 
     SelectObject(dc, font);
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+    SetTextColor(dc, GetSysColor(disabled ? COLOR_GRAYTEXT : COLOR_WINDOWTEXT));
     RECT text{item.rcItem.left + scaled(4), screen.bottom + scaled(4), item.rcItem.right - scaled(4),
               item.rcItem.bottom - scaled(3)};
     DrawTextW(dc, layout.name, -1, &text, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);

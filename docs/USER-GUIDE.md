@@ -72,7 +72,13 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Widths, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate settings for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
+Widths, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate settings for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
+
+### Moving the taskbar
+
+Putting the taskbar anywhere but the bottom also needs Windows to support it. Microsoft began adding this with the [August 2026 preview update, KB5120998](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/08/kb5120998-windows-11-24h2-25h2-update), and releases such features in stages, so two PCs on the same build can differ. If **Settings > Personalisation > Taskbar > Taskbar behaviours** has no **Taskbar position** option, your PC cannot move its taskbar yet.
+
+Sashbar finds this out by checking whether the main taskbar moved, so it cannot tell until you choose a position for the main display. About five seconds later, if the taskbar has not moved, the settings window says so and turns off the position lists, side widths and side layouts.
 
 ## Extras
 

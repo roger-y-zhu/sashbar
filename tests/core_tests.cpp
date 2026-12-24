@@ -308,6 +308,31 @@ HKEY createSandbox(const std::wstring& path) {
     return user;
 }
 
+void testMoveCheck() {
+    const DWORD left = static_cast<DWORD>(Edge::left);
+    const DWORD bottom = static_cast<DWORD>(Edge::bottom);
+
+    MoveCheck stuck;
+    CHECK(!stuck.observe(bottom, Edge::bottom));
+    CHECK(!stuck.observe(left, std::nullopt));
+    CHECK(stuck.observe(left, Edge::bottom));
+    CHECK(!stuck.ignored());
+    CHECK(!stuck.observe(left, Edge::bottom));
+    CHECK(stuck.ignored());
+    CHECK(!stuck.observe(bottom, Edge::bottom));
+    CHECK(stuck.ignored());
+    CHECK(!stuck.observe(left, Edge::left));
+    CHECK(!stuck.ignored());
+
+    MoveCheck slow;
+    CHECK(slow.observe(left, Edge::bottom));
+    CHECK(!slow.observe(left, Edge::left));
+    CHECK(slow.observe(left, Edge::bottom));
+    slow.restart();
+    CHECK(slow.observe(left, Edge::bottom));
+    CHECK(!slow.ignored());
+}
+
 void testWindowsSettings() {
     const std::wstring path = L"Software\\SashbarTests" + std::to_wstring(GetCurrentProcessId());
     const HKEY user = createSandbox(path);
@@ -397,6 +422,7 @@ int main() try {
     testTaskbarLayouts();
     testCrashGuard();
     testExtras();
+    testMoveCheck();
     testWindowsSettings();
     testLayouts();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);

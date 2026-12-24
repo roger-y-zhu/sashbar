@@ -20,6 +20,7 @@
 #include "app/startup.h"
 #include "core/layouts.h"
 #include "core/monitors.h"
+#include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
 
 namespace {
@@ -47,6 +48,10 @@ constexpr int kCardHeight = 96;
 constexpr int kCardGap = 8;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
+constexpr UINT_PTR kMoveTimer = 2;
+constexpr UINT kMoveDelayMs = 2500;
+constexpr wchar_t kCannotMove[] = L"Windows on this PC cannot move its taskbar yet, so position, side width and side layout "
+                                  L"choices are turned off. Microsoft is adding this through Windows updates.";
 
 struct MonitorControls {
     std::wstring id;
@@ -96,6 +101,7 @@ struct Settings {
     ExtrasChoices requested;
     std::vector<MonitorInfo> displays;
     std::vector<LayoutChange> undo;
+    MoveCheck moving;
     HWND target{};
     HWND undoButton{};
     size_t targetIndex = 0;
@@ -150,11 +156,18 @@ HWND addList(const wchar_t* label, std::initializer_list<const wchar_t*> names, 
     return list;
 }
 
+DWORD mainEdgeSetting() {
+    return settings.moving.ignored() ? static_cast<DWORD>(Edge::bottom) : readSetting(kMainPosition);
+}
+
+void showChoice(WindowsChoice& choice) {
+    const DWORD value = choice.list == settings.mainPosition ? mainEdgeSetting() : readSetting(choice.setting);
+    SendMessageW(choice.list, CB_SETCURSEL, value, 0);
+    choice.shown = SendMessageW(choice.list, CB_GETCURSEL, 0, 0);
+}
+
 void showWindowsChoices() {
-    for (auto& choice : settings.windowsChoices) {
-        SendMessageW(choice.list, CB_SETCURSEL, readSetting(choice.setting), 0);
-        choice.shown = SendMessageW(choice.list, CB_GETCURSEL, 0, 0);
-    }
+    for (auto& choice : settings.windowsChoices) showChoice(choice);
 }
 
 void addCombining(const WindowsSetting& setting, const std::wstring& section, int x, int y) {
@@ -317,8 +330,16 @@ void refreshLayouts() {
     EnableWindow(settings.undoButton, !settings.undo.empty());
 }
 
+std::wstring currentStatus() {
+    const std::wstring& status = settings.statusText;
+    if (!settings.moving.ignored()) return status;
+    if (status.starts_with(L"Unavailable")) return std::wstring(kCannotMove) + L" Separate combining is off too.";
+    const bool fine = status.starts_with(L"On.") || status.starts_with(L"Ready") || status.starts_with(L"Off.");
+    return fine ? std::wstring(kCannotMove) : status;
+}
+
 void updateStatus() {
-    const std::wstring& text = settings.problem.empty() ? settings.statusText : settings.problem;
+    const std::wstring text = !settings.problem.empty() ? settings.problem : currentStatus();
     if (textOf(settings.status) == text) return;
     SetWindowTextW(settings.status, text.c_str());
     NotifyWinEvent(EVENT_OBJECT_LIVEREGIONCHANGED, settings.status, OBJID_CLIENT, CHILDID_SELF);
@@ -326,13 +347,18 @@ void updateStatus() {
 
 void updateFields() {
     const bool enabled = isChecked(settings.enabled);
+    const bool movable = !settings.moving.ignored();
+    EnableWindow(settings.mainPosition, movable);
+    for (int i = 0; i < kLayoutCount; ++i) {
+        EnableWindow(GetDlgItem(settings.window, kFirstLayout + i), movable || kLayouts[i].edge == Edge::bottom);
+    }
     const LRESULT mainPosition = SendMessageW(settings.mainPosition, CB_GETCURSEL, 0, 0);
     for (const auto& controls : settings.monitors) {
         const LRESULT selected = controls.edge ? SendMessageW(controls.edge, CB_GETCURSEL, 0, 0) : 0;
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
-        if (controls.edge) EnableWindow(controls.edge, enabled);
+        if (controls.edge) EnableWindow(controls.edge, enabled && movable);
         if (controls.combine) EnableWindow(controls.combine, enabled);
-        EnableWindow(controls.width, enabled && (edge == Edge::left || edge == Edge::right));
+        EnableWindow(controls.width, enabled && movable && (edge == Edge::left || edge == Edge::right));
     }
     EnableWindow(settings.perSetup, enabled);
     refreshLayouts();
@@ -379,6 +405,37 @@ RECT workArea() {
     return monitor.rcWork;
 }
 
+void watchMove() {
+    settings.moving.restart();
+    SetTimer(settings.window, kMoveTimer, kMoveDelayMs, nullptr);
+}
+
+std::optional<Edge> mainBarEdge() {
+    const HWND main = FindWindowW(L"Shell_TrayWnd", nullptr);
+    for (const auto& bar : listTaskbars()) {
+        if (bar.window == main) return bar.edge;
+    }
+    return std::nullopt;
+}
+
+void checkMove() {
+    KillTimer(settings.window, kMoveTimer);
+    const bool ignored = settings.moving.ignored();
+    if (settings.moving.observe(readSetting(kMainPosition), mainBarEdge())) {
+        announceSettings();
+        SetTimer(settings.window, kMoveTimer, kMoveDelayMs, nullptr);
+    }
+    if (ignored == settings.moving.ignored()) return;
+    for (auto& choice : settings.windowsChoices) {
+        if (choice.list == settings.mainPosition) showChoice(choice);
+    }
+    updateStatus();
+    updateFields();
+    if (const HWND focus = GetFocus(); IsChild(settings.window, focus) && !IsWindowEnabled(focus)) {
+        SetFocus(GetNextDlgTabItem(settings.window, nullptr, FALSE));
+    }
+}
+
 void build() {
     settings.busy = true;
     settings.beforeRestore.reset();
@@ -393,6 +450,8 @@ void build() {
     layOut(count >= kMaxSectionsInOneColumn ? 2 : 1);
     if (windowSize().cy > work.bottom - work.top) layOut(2);
     updateFields();
+    updateStatus();
+    watchMove();
     settings.focus = GetNextDlgTabItem(settings.window, nullptr, FALSE);
     if (GetFocus() == settings.window) SetFocus(settings.focus);
     settings.busy = false;
@@ -454,7 +513,10 @@ bool changeWindowsSettings() {
         const LRESULT selected = SendMessageW(choice.list, CB_GETCURSEL, 0, 0);
         if (selected != choice.shown) changed |= changeSetting(choice.setting, static_cast<DWORD>(selected));
     }
-    if (changed) announceSettings();
+    if (changed) {
+        announceSettings();
+        watchMove();
+    }
     showWindowsChoices();
     return changed;
 }
@@ -591,7 +653,7 @@ std::optional<LayoutChange> planFor(int layout) {
     if (settings.targetIndex >= settings.displays.size()) return std::nullopt;
     const MonitorInfo& monitor = settings.displays[settings.targetIndex];
     LayoutTarget target{monitor.id, monitor.primary, settings.displays.size() == 2,
-                        static_cast<Edge>(readSetting(kMainPosition))};
+                        static_cast<Edge>(mainEdgeSetting())};
     for (const auto& other : settings.displays) {
         if (!other.primary) target.secondaries.push_back(other.id);
     }
@@ -603,7 +665,7 @@ bool inUse(const LayoutChange& change) { return isInEffect(change, settings.conf
 Config configAfter(const LayoutChange& change) {
     if (!change.config.layoutPerSetup || settings.ids.empty()) return change.config;
     const Setup* const setup = settings.config.setupFor(settings.ids);
-    DWORD mainEdge = setup && setup->mainEdge ? static_cast<DWORD>(*setup->mainEdge) : readSetting(kMainPosition);
+    DWORD mainEdge = setup && setup->mainEdge ? static_cast<DWORD>(*setup->mainEdge) : mainEdgeSetting();
     for (const auto& [setting, value] : change.settings) {
         if (setting.name == kMainPosition.name) mainEdge = value;
     }
@@ -638,7 +700,10 @@ void applyLayoutChange(const LayoutChange& change) {
     }
     bool changed = false;
     for (const auto& [setting, value] : change.settings) changed |= changeSetting(setting, value);
-    if (changed) announceSettings();
+    if (changed) {
+        announceSettings();
+        watchMove();
+    }
     rememberForUndo({});
     settings.problem.clear();
     check(settings.enabled, settings.config.enabled);
@@ -756,7 +821,8 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             close();
             return 0;
         case WM_TIMER:
-            if (SendMessageW(GetFocus(), CB_GETDROPPEDSTATE, 0, 0)) applySoon();
+            if (wParam == kMoveTimer) run(checkMove);
+            else if (SendMessageW(GetFocus(), CB_GETDROPPEDSTATE, 0, 0)) applySoon();
             else run(applyChanges);
             return 0;
         case WM_ACTIVATE:
@@ -766,6 +832,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
                 run(applyChanges);
                 showWindowsChoices();
                 updateFields();
+                SetTimer(window, kMoveTimer, kMoveDelayMs, nullptr);
             }
             break;
         case WM_SETFOCUS:
