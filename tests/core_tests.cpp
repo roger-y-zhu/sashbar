@@ -155,6 +155,9 @@ void testUpdateNotice() {
     CHECK(!find(releaseJson("v0.3.0", lists, "true")));
     CHECK(!find(releaseJson("v0.3.0", R"("Taskbar build: ABC12")")));
     CHECK(!find(releaseJson("v0.3.0", R"("Not yet: ABC1")")));
+    CHECK(!find(releaseJson("v0.3.0", R"("Not yet supported: Taskbar build: ABC1")")));
+    CHECK(!find(releaseJson("v0.3.0", R"("Taskbar build: ABC1 is not supported yet")")));
+    CHECK(find(releaseJson("v0.3.0", R"("Builds:\r\n* Taskbar build: ABC1 \r\n")")));
     CHECK(!find(releaseJson("v0.3.0", "null")));
     CHECK(!find(releaseJson("v0.3.0", lists, "false", "https://example.com/")));
     CHECK(!findFix("[" + releaseJson("v0.3.0", lists) + "]", current, ""));
@@ -170,7 +173,7 @@ void testUpdateNotice() {
                     nullptr);
     RegCloseKey(notices);
     CHECK(readNoticeHistory(user) == NoticeHistory{});
-    const NoticeHistory history{"ABC1", "DEF2", L"0.3.0"};
+    const NoticeHistory history{"ABC1", "DEF2", L"0.3.0", L"https://github.com/roger-y-zhu/sashbar/releases/tag/v0.3.0"};
     writeNoticeHistory(history, user);
     CHECK(readNoticeHistory(user) == history);
     writeNoticeHistory({}, user);

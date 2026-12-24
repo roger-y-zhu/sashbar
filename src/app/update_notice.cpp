@@ -3,17 +3,19 @@
 #include <shellapi.h>
 #include <winrt/base.h>
 
+#include <algorithm>
 #include <atomic>
 #include <thread>
 
 #include "app/releases.h"
 #include "app/resource.h"
-#include "app/settings_window.h"
 
 namespace {
 
-constexpr UINT kDailyMs = 24 * 60 * 60 * 1000;
-constexpr UINT kRetryMs = 15 * 60 * 1000;
+constexpr ULONGLONG kDayMs = 24 * 60 * 60 * 1000;
+constexpr ULONGLONG kFirstRetryMs = 15 * 60 * 1000;
+constexpr ULONGLONG kWakeMs = 60 * 60 * 1000;
+constexpr int kMaxDoublings = 7;
 
 }
 
@@ -24,40 +26,61 @@ struct UpdateNotice::Download {
 
 void UpdateNotice::supported(const std::string& build) {
     notNeeded();
-    const NoticeHistory next{build, {}, {}};
-    if (build.empty() || next == history_) return;
-    history_ = next;
-    writeNoticeHistory(history_);
+    if (!build.empty()) save({build, {}, {}, {}});
 }
 
 void UpdateNotice::blocked(const std::string& build) {
     if (build != build_) {
-        notNeeded();
         build_ = build;
-        if (!build_.empty()) SetTimer(window_, kUpdateTimer, 0, nullptr);
+        fix_ = rememberedFix();
+        download_.reset();
+        due_ = 0;
+        failures_ = 0;
     }
+    active_ = true;
     describe();
-    if (!build_.empty()) announce();
+    if (build_.empty()) return;
+    announce();
+    schedule();
 }
 
 void UpdateNotice::notNeeded() {
+    active_ = false;
     KillTimer(window_, kUpdateTimer);
-    build_.clear();
-    fix_.reset();
-    download_.reset();
 }
 
 bool UpdateNotice::handle(UINT message, WPARAM wParam) {
-    if (message == WM_TIMER && wParam == kUpdateTimer) check();
+    if (message == WM_TIMER && wParam == kUpdateTimer && active_) {
+        if (GetTickCount64() >= due_) check();
+        else schedule();
+    }
     return message == kReleasesMessage && checked();
 }
 
 void UpdateNotice::openFix() const {
-    if (fix_) ShellExecuteW(nullptr, L"open", fix_->page.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (const auto release = fix()) {
+        ShellExecuteW(nullptr, L"open", release->page.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
+}
+
+std::optional<Release> UpdateNotice::rememberedFix() const {
+    const auto version = parseVersion(history_.announcedVersion);
+    if (history_.blockedBuild != build_ || !version || *version <= kAppVersion || !isReleasePage(history_.announcedPage)) {
+        return std::nullopt;
+    }
+    return Release{history_.announcedVersion, history_.announcedPage};
+}
+
+void UpdateNotice::schedule() {
+    if (download_) return;
+    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG wait = due_ > now ? std::min(due_ - now, kWakeMs) : 0;
+    SetTimer(window_, kUpdateTimer, static_cast<UINT>(wait), nullptr);
 }
 
 void UpdateNotice::check() {
-    SetTimer(window_, kUpdateTimer, kDailyMs, nullptr);
+    KillTimer(window_, kUpdateTimer);
+    if (download_) return;
     download_ = std::make_shared<Download>();
     std::thread([download = download_, window = window_] {
         try {
@@ -72,13 +95,24 @@ void UpdateNotice::check() {
 bool UpdateNotice::checked() {
     if (!download_ || !download_->finished) return false;
     const auto download = std::move(download_);
-    if (!download->releases) {
-        SetTimer(window_, kUpdateTimer, kRetryMs, nullptr);
-        return false;
+    if (download->releases) {
+        failures_ = 0;
+        due_ = GetTickCount64() + kDayMs;
+        fix_ = findFix(*download->releases, kAppVersion, build_);
+        if (!fix_) {
+            NoticeHistory next = history_;
+            next.announcedVersion.clear();
+            next.announcedPage.clear();
+            save(next);
+        }
+    } else {
+        due_ = GetTickCount64() + std::min(kFirstRetryMs << std::min(failures_, kMaxDoublings), kDayMs);
+        ++failures_;
     }
-    fix_ = findFix(*download->releases, kAppVersion, build_);
+    if (!active_) return false;
     describe();
     announce();
+    schedule();
     return true;
 }
 
@@ -90,20 +124,25 @@ void UpdateNotice::announce() {
             return;
         }
         next.announcedVersion = fix_->version;
-        next.blockedBuild = build_;
+        next.announcedPage = fix_->page;
     } else if (!fix_ && build_ != history_.blockedBuild) {
         if (!notify(L"Your custom taskbar layout is not in use", status_)) return;
-        next.blockedBuild = build_;
         next.announcedVersion.clear();
+        next.announcedPage.clear();
     } else {
         return;
     }
+    next.blockedBuild = build_;
+    save(next);
+}
+
+void UpdateNotice::save(const NoticeHistory& next) {
+    if (next == history_) return;
     history_ = next;
     writeNoticeHistory(history_);
 }
 
 bool UpdateNotice::notify(const wchar_t* title, const std::wstring& text) const {
-    if (settingsOpen()) return true;
     NOTIFYICONDATAW icon{sizeof(icon)};
     icon.hWnd = window_;
     icon.uID = kTrayIconId;

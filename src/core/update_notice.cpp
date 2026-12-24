@@ -3,24 +3,28 @@
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.Collections.h>
 
-#include <cctype>
 #include <cwchar>
 
 using namespace winrt::Windows::Data::Json;
 
 namespace {
 
+constexpr std::wstring_view kReleasePages = L"https://github.com/roger-y-zhu/sashbar/releases/";
 constexpr wchar_t kNoticesKey[] = L"Software\\Sashbar\\Notices";
 constexpr wchar_t kWorkingBuild[] = L"WorkingBuild";
 constexpr wchar_t kBlockedBuild[] = L"BlockedBuild";
 constexpr wchar_t kAnnouncedVersion[] = L"AnnouncedVersion";
-constexpr std::wstring_view kReleasePages = L"https://github.com/roger-y-zhu/sashbar/releases/";
-
+constexpr wchar_t kAnnouncedPage[] = L"AnnouncedPage";
 bool listsBuild(std::string_view notes, std::string_view identity) {
     const std::string line = supportedBuildLine(identity);
     for (size_t at = notes.find(line); at != std::string_view::npos; at = notes.find(line, at + 1)) {
-        const size_t end = at + line.size();
-        if (end == notes.size() || !std::isalnum(static_cast<unsigned char>(notes[end]))) return true;
+        const size_t newline = notes.rfind('\n', at);
+        const size_t start = newline == std::string_view::npos ? 0 : newline + 1;
+        const std::string_view marker = notes.substr(start, at - start);
+        const size_t end = notes.find_first_not_of(" \t\r", at + line.size());
+        if ((marker.empty() || marker == "- " || marker == "* ") && (end == std::string_view::npos || notes[end] == '\n')) {
+            return true;
+        }
     }
     return false;
 }
@@ -49,6 +53,10 @@ std::optional<Version> parseVersion(std::wstring_view text) {
     return version;
 }
 
+bool isReleasePage(std::wstring_view page) {
+    return page.starts_with(kReleasePages);
+}
+
 std::string supportedBuildLine(std::string_view identity) {
     return "Taskbar build: " + std::string(identity);
 }
@@ -63,7 +71,7 @@ std::optional<Release> findFix(std::string_view releasesJson, const Version& cur
         const std::wstring tag{release.GetNamedString(L"tag_name", L"")};
         const std::wstring page{release.GetNamedString(L"html_url", L"")};
         const auto version = parseVersion(tag);
-        if (!version || *version <= newest || !page.starts_with(kReleasePages)) continue;
+        if (!version || *version <= newest || !isReleasePage(page)) continue;
         const auto body = release.GetNamedValue(L"body", JsonValue::CreateNullValue());
         if (body.ValueType() != JsonValueType::String || !listsBuild(winrt::to_string(body.GetString()), identity)) continue;
         newest = *version;
@@ -76,11 +84,12 @@ std::optional<Release> findFix(std::string_view releasesJson, const Version& cur
 
 NoticeHistory readNoticeHistory(HKEY user) {
     return {winrt::to_string(readText(user, kWorkingBuild)), winrt::to_string(readText(user, kBlockedBuild)),
-            readText(user, kAnnouncedVersion)};
+            readText(user, kAnnouncedVersion), readText(user, kAnnouncedPage)};
 }
 
 void writeNoticeHistory(const NoticeHistory& history, HKEY user) {
     writeText(user, kWorkingBuild, std::wstring(winrt::to_hstring(history.workingBuild)));
     writeText(user, kBlockedBuild, std::wstring(winrt::to_hstring(history.blockedBuild)));
     writeText(user, kAnnouncedVersion, history.announcedVersion);
+    writeText(user, kAnnouncedPage, history.announcedPage);
 }

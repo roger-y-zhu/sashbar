@@ -17,14 +17,17 @@ public:
     void notNeeded();
     bool handle(UINT message, WPARAM wParam);
     const wchar_t* status() const { return status_.c_str(); }
-    const std::optional<Release>& fix() const { return fix_; }
+    std::optional<Release> fix() const { return active_ ? fix_ : std::nullopt; }
     void openFix() const;
 
 private:
     struct Download;
 
+    std::optional<Release> rememberedFix() const;
+    void schedule();
     void check();
     bool checked();
+    void save(const NoticeHistory& next);
     void announce();
     bool notify(const wchar_t* title, const std::wstring& text) const;
     void describe();
@@ -35,4 +38,7 @@ private:
     std::optional<Release> fix_;
     std::shared_ptr<Download> download_;
     std::wstring status_;
+    bool active_ = false;
+    ULONGLONG due_ = 0;
+    int failures_ = 0;
 };

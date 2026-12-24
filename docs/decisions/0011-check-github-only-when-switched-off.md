@@ -8,7 +8,7 @@ A Windows update can replace the taskbar component, which switches off custom wi
 
 ## Decision
 
-Sashbar makes a network request only while it wants to change a taskbar it does not support. It then reads the public list of releases from GitHub once a day, or again after 15 minutes if that fails. A newer release counts as a fix only if its notes contain the line `Taskbar build: <identity>` for the installed component. Sashbar links to the release page and never downloads or installs anything itself.
+Sashbar makes a network request only while it wants to change a taskbar it does not support. It then reads the public list of releases from GitHub when it starts and about once a day after that. After a failed request it waits 15 minutes, then doubles the wait each time, up to a day. A newer release counts as a fix only if its notes contain a line that is only `Taskbar build: <identity>`, optionally as a list item, for the installed component. Sashbar links to the release page and never downloads or installs anything itself.
 
 ## Consequences
 
