@@ -32,7 +32,7 @@ Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has 
 
 ## See-through taskbars
 
-Each display in the settings window has a **See-through** slider. At **off** the taskbar looks as Windows draws it, and at 100% its background is fully clear. Icons and text stay solid. Tick **Solid when a window is maximised** to get the normal background back while a maximised window is on that display.
+Select **See-through...** in the settings window, choose a display and move the slider. At **Off** the taskbar looks as Windows draws it, and at 100% its background is fully clear. Icons and text stay solid. Tick **Solid when a window is maximised** to get the normal background back while a maximised window is on that display.
 
 It works on a taskbar you have changed in no other way, and follows the **Use custom widths, separate positions, combining and extras** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
 

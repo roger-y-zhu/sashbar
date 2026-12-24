@@ -17,7 +17,7 @@ Users want a see-through taskbar without running a second program. On the tested
 
 ## Decision
 
-Each display has a strength from 1 to 100 and an option to be solid while a window is maximised. The app decides what each taskbar should look like and the DLL only applies a number. The app watches window events only while a solid-when-maximised option is in use. It stands down while TranslucentTB is running or high contrast is on. The rule in [0003](0003-language-and-architecture.md) still applies.
+Each display has a strength from 1 to 100 and an option to be solid while a window is maximised, chosen in a small **See-through...** dialog so the main window stays short enough for small screens. The app decides what each taskbar should look like and the DLL only applies a number. The app watches window events only while a solid-when-maximised option is in use. It stands down while TranslucentTB is running or high contrast is on. The rule in [0003](0003-language-and-architecture.md) still applies.
 
 ## How TranslucentTB was consulted
 

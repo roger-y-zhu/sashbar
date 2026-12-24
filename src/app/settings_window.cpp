@@ -17,6 +17,7 @@
 #include "app/extras_dialog.h"
 #include "app/layout_cards.h"
 #include "app/resource.h"
+#include "app/see_through_dialog.h"
 #include "app/startup.h"
 #include "core/layouts.h"
 #include "core/monitors.h"
@@ -35,12 +36,12 @@ constexpr int kColumnGap = 32;
 constexpr int kMaxSectionsInOneColumn = 3;
 constexpr int kRestore = 10;
 constexpr int kExtras = 40;
+constexpr int kSeeThrough = 41;
 constexpr int kCheckbox = 11;
 constexpr int kList = 12;
 constexpr int kWidth = 13;
 constexpr int kUndoLayout = 14;
 constexpr int kLayoutTarget = 15;
-constexpr int kSeeThrough = 16;
 constexpr int kFirstLayout = 20;
 constexpr int kLayoutCount = static_cast<int>(std::size(kLayouts));
 constexpr int kCardWidth = 101;
@@ -55,9 +56,6 @@ struct MonitorControls {
     HWND edge{};
     HWND width{};
     HWND combine{};
-    HWND seeThroughLabel{};
-    HWND seeThrough{};
-    HWND solid{};
 };
 
 struct WindowsChoice {
@@ -209,25 +207,6 @@ int addLayouts(size_t columns, int y) {
     return (beside ? std::max(cardsY + kCardHeight, sideY + 28) : sideY + 28) + 16;
 }
 
-int seeThroughOf(const MonitorControls& controls) {
-    return static_cast<int>(SendMessageW(controls.seeThrough, TBM_GETPOS, 0, 0));
-}
-
-void labelSeeThrough(const MonitorControls& controls) {
-    const int value = seeThroughOf(controls);
-    const std::wstring text = L"See-through: " + (value ? std::to_wstring(value) + L"%" : std::wstring(L"off"));
-    SetWindowTextW(controls.seeThroughLabel, text.c_str());
-}
-
-void check(HWND box, bool on) { SendMessageW(box, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); }
-bool isChecked(HWND box) { return SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED; }
-
-void showLook(const MonitorControls& controls, const MonitorConfig* current) {
-    SendMessageW(controls.seeThrough, TBM_SETPOS, TRUE, current && current->seeThrough ? *current->seeThrough : 0);
-    check(controls.solid, current && current->solidWhenMaximised);
-    labelSeeThrough(controls);
-}
-
 int addMonitor(const MonitorInfo& monitor, bool severalOthers, const RECT& mainBounds, int x, int y) {
     const auto* const current = settings.config.find(monitor.id, settings.ids);
     const RECT& bounds = monitor.bounds;
@@ -265,18 +244,6 @@ int addMonitor(const MonitorInfo& monitor, bool severalOthers, const RECT& mainB
         SendMessageW(controls.combine, CB_SETCURSEL, selected, 0);
         y += kRow;
     }
-    controls.seeThroughLabel = add(WC_STATICW, L"", 0, x, y + 4, kLabelWidth, 20);
-    controls.seeThrough = add(TRACKBAR_CLASSW, L"", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, x + kLabelWidth, y, kFieldWidth, 26,
-                              kSeeThrough);
-    describe(controls.seeThrough, L"See-through percentage", section);
-    SendMessageW(controls.seeThrough, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
-    SendMessageW(controls.seeThrough, TBM_SETPAGESIZE, 0, 10);
-    y += kRow;
-    const wchar_t* const solid = L"Solid when a window is maximised";
-    controls.solid = add(WC_BUTTONW, solid, WS_TABSTOP | BS_AUTOCHECKBOX, x + kLabelWidth, y, kFieldWidth, 22, kCheckbox);
-    describe(controls.solid, solid, section);
-    showLook(controls, current);
-    y += kRow;
     settings.monitors.push_back(std::move(controls));
 
     if (monitor.primary) {
@@ -320,6 +287,9 @@ int addSections(const std::vector<MonitorInfo>& monitors, size_t columns, int la
     showWindowsChoices();
     return bottom;
 }
+
+void check(HWND box, bool on) { SendMessageW(box, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); }
+bool isChecked(HWND box) { return SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED; }
 
 SIZE windowSize() {
     RECT frame{0, 0, scaled(settings.width + 2 * kMargin), scaled(settings.height)};
@@ -365,8 +335,6 @@ void updateFields() {
         if (controls.edge) EnableWindow(controls.edge, enabled);
         if (controls.combine) EnableWindow(controls.combine, enabled);
         EnableWindow(controls.width, enabled && (edge == Edge::left || edge == Edge::right));
-        EnableWindow(controls.seeThrough, enabled);
-        EnableWindow(controls.solid, enabled && seeThroughOf(controls) > 0);
     }
     EnableWindow(settings.perSetup, enabled);
     refreshLayouts();
@@ -401,8 +369,9 @@ void layOut(size_t columns) {
                            kMargin, y, settings.width, 22, kCheckbox);
     check(settings.startup, startsWithWindows());
     y += 38;
-    settings.restore = add(WC_BUTTONW, L"&Restore original taskbar", WS_TABSTOP, kMargin, y, 180, 28, kRestore);
-    add(WC_BUTTONW, L"E&xtras...", WS_TABSTOP, kMargin + 188, y, 88, 28, kExtras);
+    settings.restore = add(WC_BUTTONW, L"&Restore original taskbar", WS_TABSTOP, kMargin, y, 160, 28, kRestore);
+    add(WC_BUTTONW, L"E&xtras...", WS_TABSTOP, kMargin + 166, y, 72, 28, kExtras);
+    add(WC_BUTTONW, L"See-throug&h...", WS_TABSTOP, kMargin + 244, y, 94, 28, kSeeThrough);
     add(WC_BUTTONW, L"&Close", WS_TABSTOP, kMargin + settings.width - 88, y, 88, 28, IDCANCEL);
     settings.height = y + 28 + kMargin;
 }
@@ -470,9 +439,6 @@ bool readControls(Config& config, std::vector<MonitorConfig>& layout) {
             const LRESULT selected = SendMessageW(controls.combine, CB_GETCURSEL, 0, 0);
             monitor.combine = selected > 0 ? std::optional(static_cast<Combine>(selected - 1)) : std::nullopt;
         }
-        const int seeThrough = seeThroughOf(controls);
-        monitor.seeThrough = seeThrough > 0 ? std::optional(seeThrough) : std::nullopt;
-        monitor.solidWhenMaximised = seeThrough > 0 && isChecked(controls.solid);
         layout.push_back(monitor);
         const bool differs = monitor != (previous ? *previous : MonitorConfig{controls.id});
         changed |= differs;
@@ -658,7 +624,6 @@ void showMonitorControls() {
         }
         const std::wstring width = current && current->sideBarWidth ? std::to_wstring(*current->sideBarWidth) : L"";
         SetWindowTextW(controls.width, width.c_str());
-        showLook(controls, current);
         if (controls.combine) {
             const WPARAM selected = current && current->combine ? static_cast<WPARAM>(*current->combine) + 1 : 0;
             SendMessageW(controls.combine, CB_SETCURSEL, selected, 0);
@@ -759,8 +724,36 @@ void showExtras() {
     });
 }
 
+void applyLook(const DisplayLook& look) {
+    Config shown = settings.config.effective(settings.ids);
+    auto entry = std::find_if(shown.monitors.begin(), shown.monitors.end(),
+                              [&](const auto& monitor) { return monitor.id == look.id; });
+    if (entry == shown.monitors.end()) entry = shown.monitors.insert(entry, MonitorConfig{look.id});
+    entry->seeThrough = look.strength > 0 ? std::optional(look.strength) : std::nullopt;
+    entry->solidWhenMaximised = look.solidWhenMaximised;
+    const Config config = configAfter({shown, {}});
+    std::filesystem::create_directories(settings.configFile.parent_path());
+    saveConfig(settings.configFile, config);
+    settings.config = config;
+    showStatus(L"Applying.");
+    settings.saved(config);
+    forgetUndo();
+}
+
+void showSeeThrough() {
+    run(applyChanges);
+    std::vector<DisplayLook> looks;
+    for (const auto& monitor : settings.displays) {
+        const auto* const current = settings.config.find(monitor.id, settings.ids);
+        looks.push_back({monitor.id, displayName(monitor, mainBoundsOf(settings.displays)),
+                         current ? current->seeThrough.value_or(0) : 0, current && current->solidWhenMaximised});
+    }
+    editSeeThrough(settings.window, std::move(looks), [](const DisplayLook& look) { run([&] { applyLook(look); }); });
+}
+
 void handleCommand(int id, int event) {
     if (id == kExtras) showExtras();
+    if (id == kSeeThrough) showSeeThrough();
     if (id == IDOK) {
         const int focused = GetDlgCtrlID(GetFocus());
         if (focused == kUndoLayout || (focused >= kFirstLayout && focused < kFirstLayout + kLayoutCount)) {
@@ -789,14 +782,6 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
     switch (message) {
         case WM_COMMAND:
             handleCommand(LOWORD(wParam), HIWORD(wParam));
-            return 0;
-        case WM_HSCROLL:
-            for (const auto& controls : settings.monitors) {
-                if (controls.seeThrough != reinterpret_cast<HWND>(lParam)) continue;
-                labelSeeThrough(controls);
-                EnableWindow(controls.solid, seeThroughOf(controls) > 0);
-                if (!settings.busy) applySoon();
-            }
             return 0;
         case WM_CLOSE:
             close();
@@ -849,8 +834,6 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
         return;
     }
     const HINSTANCE instance = GetModuleHandleW(nullptr);
-    const INITCOMMONCONTROLSEX classes{sizeof(classes), ICC_BAR_CLASSES};
-    InitCommonControlsEx(&classes);
     WNDCLASSW windowClass{};
     windowClass.hInstance = instance;
     windowClass.lpszClassName = kClass;
