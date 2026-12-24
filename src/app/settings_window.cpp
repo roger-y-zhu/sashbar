@@ -400,7 +400,12 @@ void build() {
 
 void resize() {
     const SIZE size = windowSize();
-    SetWindowPos(settings.window, nullptr, 0, 0, size.cx, size.cy, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    const RECT work = workArea();
+    RECT now{};
+    GetWindowRect(settings.window, &now);
+    const UINT keep = IsIconic(settings.window) ? SWP_NOMOVE : 0;
+    SetWindowPos(settings.window, nullptr, std::max(work.left, std::min(now.left, work.right - size.cx)),
+                 std::max(work.top, std::min(now.top, work.bottom - size.cy)), size.cx, size.cy, keep | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 bool readControls(Config& config, std::vector<MonitorConfig>& layout) {
