@@ -17,6 +17,38 @@ namespace {
 constexpr int kVersion = 1;
 constexpr const wchar_t* kEdgeNames[] = {L"left", L"top", L"right", L"bottom"};
 constexpr const wchar_t* kCombineNames[] = {L"always", L"whenFull", L"never"};
+constexpr const wchar_t* kDoubleClickNames[] = {L"none", L"showDesktop", L"taskManager"};
+constexpr std::pair<const wchar_t*, bool MouseShortcuts::*> kMouseSwitches[] = {
+    {L"scrollVolume", &MouseShortcuts::scrollVolume},
+    {L"middleClickClose", &MouseShortcuts::middleClickClose},
+    {L"cycleGroup", &MouseShortcuts::cycleGroup},
+    {L"scrollSwitch", &MouseShortcuts::scrollSwitch}};
+
+MouseShortcuts parseMouse(const JsonObject& object) {
+    MouseShortcuts mouse;
+    for (const auto& [name, member] : kMouseSwitches) {
+        if (object.HasKey(name)) mouse.*member = object.GetNamedBoolean(name);
+    }
+    if (!object.HasKey(L"doubleClick")) return mouse;
+    const auto action = object.GetNamedString(L"doubleClick");
+    for (int i = 0; i < 3; ++i) {
+        if (action != kDoubleClickNames[i]) continue;
+        mouse.doubleClick = static_cast<DoubleClickAction>(i);
+        return mouse;
+    }
+    throw std::runtime_error("'doubleClick' must be none, showDesktop or taskManager");
+}
+
+JsonObject serialiseMouse(const MouseShortcuts& mouse) {
+    JsonObject object;
+    for (const auto& [name, member] : kMouseSwitches) {
+        if (mouse.*member) object.Insert(name, JsonValue::CreateBooleanValue(true));
+    }
+    if (mouse.doubleClick != DoubleClickAction::none) {
+        object.Insert(L"doubleClick", JsonValue::CreateStringValue(kDoubleClickNames[static_cast<int>(mouse.doubleClick)]));
+    }
+    return object;
+}
 
 Edge parseEdge(std::wstring_view name) {
     for (int i = 0; i < 4; ++i) {
@@ -38,6 +70,32 @@ int parseWidth(double value) {
                                  " to " + std::to_string(kMaxSideBarWidth));
     }
     return static_cast<int>(value);
+}
+
+Extras parseExtras(const JsonObject& object) {
+    Extras extras;
+    extras.compactClock = object.GetNamedBoolean(L"compactClock", false);
+    extras.weekday = object.GetNamedBoolean(L"weekday", false);
+    extras.tighterTray = object.GetNamedBoolean(L"tighterTray", false);
+    extras.hideStart = object.GetNamedBoolean(L"hideStart", false);
+    extras.dateFormat = object.GetNamedString(L"dateFormat", L"");
+    if (extras.dateFormat.size() > kMaxDateFormatLength) {
+        throw std::runtime_error("'dateFormat' must be at most " + std::to_string(kMaxDateFormatLength) + " characters");
+    }
+    return extras;
+}
+
+JsonObject serialiseExtras(const Extras& extras) {
+    JsonObject object;
+    const auto add = [&](const wchar_t* name, bool on) {
+        if (on) object.Insert(name, JsonValue::CreateBooleanValue(true));
+    };
+    add(L"compactClock", extras.compactClock);
+    add(L"weekday", extras.weekday);
+    add(L"tighterTray", extras.tighterTray);
+    add(L"hideStart", extras.hideStart);
+    if (!extras.dateFormat.empty()) object.Insert(L"dateFormat", JsonValue::CreateStringValue(extras.dateFormat));
+    return object;
 }
 
 [[noreturn]] void throwFileError(const char* action, DWORD error = GetLastError()) {
@@ -175,6 +233,7 @@ Config parseConfig(std::string_view utf8) try {
 
     Config config;
     config.enabled = root.GetNamedBoolean(L"enabled");
+    if (root.HasKey(L"mouse")) config.mouse = parseMouse(root.GetNamedObject(L"mouse"));
     config.monitors = parseMonitors(root.GetNamedArray(L"monitors"));
     if (root.HasKey(L"layoutPerSetup")) config.layoutPerSetup = root.GetNamedBoolean(L"layoutPerSetup");
     if (root.HasKey(L"setups")) {
@@ -186,6 +245,7 @@ Config parseConfig(std::string_view utf8) try {
             config.setups.push_back(std::move(setup));
         }
     }
+    if (root.HasKey(L"extras")) config.extras = parseExtras(root.GetNamedObject(L"extras"));
     return config;
 } catch (const winrt::hresult_error& error) {
     throw std::runtime_error("invalid configuration: " + winrt::to_string(error.message()));
@@ -202,6 +262,8 @@ std::string serialiseConfig(const Config& config) {
         for (const auto& setup : config.setups) setups.Append(serialiseSetup(setup));
         root.Insert(L"setups", setups);
     }
+    if (config.extras != Extras{}) root.Insert(L"extras", serialiseExtras(config.extras));
+    if (config.mouse.any()) root.Insert(L"mouse", serialiseMouse(config.mouse));
     return winrt::to_string(root.Stringify());
 }
 

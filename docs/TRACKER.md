@@ -125,6 +125,18 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 
 Upgrading from 0.1.0 keeps the settings. This was tested by replacing the program files with Explorer stopped, and by running the 0.1.0 installer over itself to check that it closes Explorer. The new installer itself has not been run: Microsoft Defender in the virtual machine quarantined the one built from this change as `Trojan:Win32/Bearfoos.A!ml`. No release goes out while its installer is flagged.
 
+## Optional extras
+
+All are off by default. Tested in a virtual machine on Windows build 26300.10251 with three displays. Not tested: 200% scaling and the new installer.
+
+| Extra | How it works |
+| --- | --- |
+| Compact clock, weekday, custom date format | The DLL changes the clock's text and size |
+| Seconds | Windows' own `ShowSecondsInSystemClock` setting |
+| Tighter tray icons | The DLL narrows each notification icon on top and bottom taskbars |
+| Hide the Start button | The DLL hides the button. The Windows key still opens Start |
+| Turn off hover previews | Not built. Current Windows builds ignore the old registry delay, and replacing the preview code inside Explorer is untested |
+
 ## Open questions
 
 None.

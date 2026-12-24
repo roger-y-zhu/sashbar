@@ -12,6 +12,8 @@ inline constexpr WindowsSetting kOtherCombining{L"MMTaskbarGlomLevel", 0};
 inline constexpr WindowsSetting kWindowsShownOn{L"MMTaskbarMode", 0};
 inline constexpr WindowsSetting kAlignment{L"TaskbarAl", 1};
 
+inline constexpr WindowsSetting kClockSeconds{L"ShowSecondsInSystemClock", 0};
+
 DWORD readSetting(const WindowsSetting& setting, HKEY user = HKEY_CURRENT_USER);
 bool changeSetting(const WindowsSetting& setting, DWORD value, HKEY user = HKEY_CURRENT_USER);
 bool restoreSettings(HKEY user = HKEY_CURRENT_USER);

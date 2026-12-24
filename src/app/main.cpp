@@ -4,6 +4,7 @@
 #include <windowsx.h>
 #include <winrt/base.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
@@ -11,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "app/mouse_input.h"
 #include "app/resource.h"
 #include "app/settings_window.h"
 #include "app/startup.h"
@@ -123,16 +125,34 @@ private:
     }
     void publish() {
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
+        const Extras& extras = config_.extras;
+        const auto bars = listTaskbars();
         const auto monitors = listMonitors();
         const auto displays = displayIds(monitors);
+        wchar_t shortDate[80]{};
+        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, shortDate, ARRAYSIZE(shortDate));
+        if (config_.enabled) {
+            next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
+                                (extras.hideStart ? kHideStart : 0);
+            Extras wide = extras;
+            wide.compactClock = false;
+            wcsncpy_s(next.extras.dateFormat, clockDateFormat(wide, shortDate).c_str(), _TRUNCATE);
+            wcsncpy_s(next.extras.sideDateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
+        }
         for (const auto& monitor : monitors) {
             const auto* settings = config_.find(monitor.id, displays);
-            if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge && !(settings->combine && !monitor.primary)) || next.barCount == kMaxBars) continue;
+            const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
+            const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
+            const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
+            const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
+            const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine ||
+                                    (extras.changesExplorer() && hasBar);
+            if (!config_.enabled || !changesBar || next.barCount == kMaxBars) continue;
             BarState& bar = next.bars[next.barCount++];
             wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
-            bar.edge = settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
-            bar.width = settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
-            bar.combine = settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
+            bar.edge = edge;
+            bar.width = width;
+            bar.combine = combine;
         }
         *state_ = next;
     }
@@ -168,7 +188,7 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
         case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
         case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
         case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
-        case kUnsupported: return L"Unavailable. Custom widths, separate positions and separate combining have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support it.";
+        case kUnsupported: return L"Unavailable. Custom widths, separate positions, separate combining, mouse shortcuts and some extras have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support them.";
         default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
     }
 }
@@ -189,6 +209,7 @@ public:
         if (!window_) winrt::throw_last_error();
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         addTrayIcon();
+        setMouseShortcuts();
         if (!followSetup()) switchSoon(kSwitchDelayMs);
         applySoon();
     }
@@ -206,6 +227,7 @@ public:
             const Config& old = attachment_.config();
             const bool activated = config.layoutPerSetup && config.enabled && !(old.layoutPerSetup && old.enabled);
             attachment_.setConfig(config);
+            setMouseShortcuts();
             if (activated) {
                 displays_.clear();
                 switchSoon(0);
@@ -288,11 +310,17 @@ private:
         DestroyMenu(menu);
     }
 
+    void setMouseShortcuts() {
+        const Config& config = attachment_.config();
+        mouse_.set(supported_ && config.enabled ? config.mouse : MouseShortcuts{});
+    }
+
     void stopFollowingSetups() try {
         Config config = attachment_.config();
         if (!holdRestore(config)) return;
         discardSettings();
         attachment_.setConfig(config);
+        setMouseShortcuts();
         applySoon();
         saveConfig(configFile_, config);
     } catch (const std::exception& error) {
@@ -340,14 +368,18 @@ private:
         } else {
             KillTimer(window_, kApplyTimer);
         }
-        status_ = statusText(result, attachment_.config().enabled);
+        const Config& config = attachment_.config();
+        const LRESULT shown = !supported_ && config.enabled && config.mouse.any() ? kUnsupported : result;
+        status_ = statusText(shown, config.enabled);
         showStatus(status_);
-        updateTrayIcon(result != lastResult_ && (result == kStopped || result == kUnsupported) && !settingsOpen());
-        lastResult_ = result;
+        updateTrayIcon(shown != lastResult_ && (shown == kStopped || shown == kUnsupported) && !settingsOpen());
+        lastResult_ = shown;
         wprintf(L"%s\n", status_);
     }
 
     Attachment attachment_;
+    MouseInput mouse_;
+    const bool supported_ = findLayout(installedTaskbarIdentity()) != nullptr;
     std::filesystem::path configFile_;
     std::vector<std::wstring> displays_;
     int switchRetries_ = 0;
@@ -421,6 +453,8 @@ int wmain(int argc, wchar_t** argv) try {
         open();
     } else if (command == L"diagnose" && argc == 2) {
         diagnose();
+    } else if (command == L"diagnose" && argc == 3 && argv[2] == std::wstring_view(L"buttons")) {
+        printTaskbarElements();
     } else if (command == L"check" && argc == 3) {
         wprintf(L"Valid configuration for %zu monitor(s).\n", loadConfig(argv[2]).monitors.size());
     } else if (command == L"attach" && argc == 3) {
@@ -444,7 +478,7 @@ int wmain(int argc, wchar_t** argv) try {
         if (restoreSettings()) announceSettings();
         wprintf(L"The original Windows taskbar settings are back, and Sashbar will not start when you sign in.\n");
     } else {
-        fwprintf(stderr, L"Usage: sashbar [diagnose | check <config.json> | attach <config.json> | startup on <config.json> | startup off | restore]\n");
+        fwprintf(stderr, L"Usage: sashbar [diagnose [buttons] | check <config.json> | attach <config.json> | startup on <config.json> | startup off | restore]\n");
         return 2;
     }
     return 0;

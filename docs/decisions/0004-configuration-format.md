@@ -25,6 +25,8 @@ Store one JSON file and read it with the JSON support built into Windows:
 - `edge` is `left`, `top`, `right` or `bottom`. `sideBarWidth` is a whole number from 48 to 400, before display scaling.
 - `combine` is `always`, `whenFull` or `never`. It applies to displays other than the main one.
 - Leaving out `edge`, `sideBarWidth` or `combine` leaves that part to Windows.
+- The optional top-level `extras` object holds `compactClock`, `weekday`, `tighterTray`, `hideStart` and `dateFormat`, a Windows date format of up to 63 characters. Absent means off.
+- An optional `mouse` object holds the mouse shortcuts: `scrollVolume`, `middleClickClose`, `cycleGroup` and `scrollSwitch` are true or false, and `doubleClick` is `none`, `showDesktop` or `taskManager`. Anything left out is off.
 - An invalid file or unknown `version` is rejected as a whole, with a message. Nothing is guessed.
 - Saving replaces the file atomically and keeps the previous version as `.bak`.
 - Settings that Windows already stores, such as the main display's combining, are not copied here. The one exception is the main taskbar position inside a remembered setup ([decision 0010](0010-layouts-per-display-setup.md)).

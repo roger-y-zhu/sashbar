@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/extras_dialog.h"
 #include "app/layout_cards.h"
 #include "app/resource.h"
 #include "app/startup.h"
@@ -33,6 +34,7 @@ constexpr int kFieldWidth = kContentWidth - kLabelWidth;
 constexpr int kColumnGap = 32;
 constexpr int kMaxSectionsInOneColumn = 3;
 constexpr int kRestore = 10;
+constexpr int kExtras = 40;
 constexpr int kCheckbox = 11;
 constexpr int kList = 12;
 constexpr int kWidth = 13;
@@ -64,6 +66,9 @@ struct Choices {
     bool enabled = false;
     DWORD alignment = 0;
     std::vector<LRESULT> windows;
+    DWORD seconds = 0;
+    MouseShortcuts mouse;
+    Extras extras;
     bool operator==(const Choices&) const = default;
 };
 
@@ -88,6 +93,7 @@ struct Settings {
     std::wstring statusText;
     std::wstring problem;
     std::optional<Choices> beforeRestore;
+    ExtrasChoices requested;
     std::vector<MonitorInfo> displays;
     std::vector<LayoutChange> undo;
     HWND target{};
@@ -340,7 +346,7 @@ void layOut(size_t columns) {
     settings.mainPosition = nullptr;
     settings.width = static_cast<int>(columns) * (kContentWidth + kColumnGap) - kColumnGap;
 
-    settings.enabled = add(WC_BUTTONW, L"&Use custom widths, separate positions and combining", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, kMargin,
+    settings.enabled = add(WC_BUTTONW, L"&Use custom widths, separate positions, combining and extras", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, kMargin,
                            settings.width, 22, kCheckbox);
     check(settings.enabled, settings.config.enabled);
     settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, kMargin + 26, settings.width, 52);
@@ -362,6 +368,7 @@ void layOut(size_t columns) {
     check(settings.startup, startsWithWindows());
     y += 38;
     settings.restore = add(WC_BUTTONW, L"&Restore original taskbar", WS_TABSTOP, kMargin, y, 180, 28, kRestore);
+    add(WC_BUTTONW, L"E&xtras...", WS_TABSTOP, kMargin + 188, y, 88, 28, kExtras);
     add(WC_BUTTONW, L"&Close", WS_TABSTOP, kMargin + settings.width - 88, y, 88, 28, IDCANCEL);
     settings.height = y + 28 + kMargin;
 }
@@ -504,8 +511,51 @@ void applyChanges() {
     }
 }
 
+void forgetUndo() {
+    rememberForUndo({});
+    settings.undo.clear();
+    refreshLayouts();
+}
+
+void applyMouse(const MouseShortcuts& mouse) {
+    if (mouse == settings.config.mouse) return;
+    Config config = settings.config;
+    config.mouse = mouse;
+    std::filesystem::create_directories(settings.configFile.parent_path());
+    saveConfig(settings.configFile, config);
+    settings.config = config;
+    showStatus(L"Applying.");
+    settings.saved(config);
+    forgetUndo();
+}
+
+void applyExtras() {
+    applyMouse(settings.requested.mouse);
+    Config config = settings.config;
+    config.extras = settings.requested.extras;
+    if (config != settings.config) {
+        std::filesystem::create_directories(settings.configFile.parent_path());
+        saveConfig(settings.configFile, config);
+        settings.config = config;
+        showStatus(L"Applying.");
+        settings.saved(config);
+        forgetUndo();
+    }
+    if (changeSetting(kClockSeconds, settings.requested.seconds ? 1 : 0)) {
+        announceSettings();
+        forgetUndo();
+    }
+}
+
+ExtrasChoices extrasInUse() {
+    return {settings.config.extras, readSetting(kClockSeconds) != 0, settings.config.mouse};
+}
+
 Choices currentChoices() {
     Choices choices{isChecked(settings.enabled), readSetting(kAlignment)};
+    choices.seconds = readSetting(kClockSeconds);
+    choices.mouse = settings.config.mouse;
+    choices.extras = settings.config.extras;
     for (const auto& choice : settings.windowsChoices) choices.windows.push_back(choice.shown);
     return choices;
 }
@@ -518,6 +568,8 @@ void restoreOrUndo() {
             SendMessageW(settings.windowsChoices[i].list, CB_SETCURSEL, static_cast<WPARAM>(before->windows[i]), 0);
         }
         applyChanges();
+        settings.requested = {before->extras, before->seconds != 0, before->mouse};
+        applyExtras();
         rememberForUndo({});
         updateFields();
         return;
@@ -527,6 +579,8 @@ void restoreOrUndo() {
     const Choices before = currentChoices();
     check(settings.enabled, false);
     applyChanges();
+    settings.requested = {{}, readSetting(kClockSeconds) != 0, {}};
+    applyExtras();
     if (restoreSettings()) announceSettings();
     showWindowsChoices();
     updateFields();
@@ -658,7 +712,17 @@ void close() {
     if (settings.problem.empty() || alreadyShown) DestroyWindow(settings.window);
 }
 
+void showExtras() {
+    run(applyChanges);
+    editExtras(settings.window, extrasInUse(), [](ExtrasChoices& choices) {
+        settings.requested = choices;
+        run(applyExtras);
+        choices = extrasInUse();
+    });
+}
+
 void handleCommand(int id, int event) {
+    if (id == kExtras) showExtras();
     if (id == IDOK) {
         const int focused = GetDlgCtrlID(GetFocus());
         if (focused == kUndoLayout || (focused >= kFirstLayout && focused < kFirstLayout + kLayoutCount)) {

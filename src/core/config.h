@@ -5,6 +5,9 @@
 #include <string_view>
 #include <vector>
 
+#include "core/extras.h"
+#include "core/mouse_shortcuts.h"
+
 enum class Edge { left = 0, top = 1, right = 2, bottom = 3 };
 
 enum class Combine { always = 0, whenFull = 1, never = 2 };
@@ -32,6 +35,8 @@ struct Config {
     std::vector<MonitorConfig> monitors;
     bool layoutPerSetup = false;
     std::vector<Setup> setups;
+    Extras extras;
+    MouseShortcuts mouse;
     bool operator==(const Config&) const = default;
     const Setup* setupFor(const std::vector<std::wstring>& displays) const;
     const MonitorConfig* find(std::wstring_view monitorId, const std::vector<std::wstring>& displays = {}) const;

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "hook/explorer_objects.h"
+#include "hook/frame.h"
 
 using winrt::Windows::UI::Xaml::DependencyObject;
 using winrt::Windows::UI::Xaml::DependencyProperty;
@@ -44,6 +45,8 @@ void* siteOf(void* band) {
     return nullptr;
 }
 
+}
+
 FrameworkElement frameOf(HWND bar) {
     void* const band = objectOf(GetParent(taskListOf(bar)));
     void* const site = band ? siteOf(band) : nullptr;
@@ -56,6 +59,8 @@ FrameworkElement frameOf(HWND bar) {
     element.copy_from(field<IUnknown*>(host.get(), layout->hostFrame));
     return element ? element.try_as<FrameworkElement>() : nullptr;
 }
+
+namespace {
 
 void keepWidth(Frame& frame) {
     const auto element = frame.element.get();

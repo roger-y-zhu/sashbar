@@ -8,6 +8,7 @@
 #include "core/taskbar_layout.h"
 #include "hook/combining.h"
 #include "hook/edges.h"
+#include "hook/extras.h"
 #include "hook/explorer_objects.h"
 #include "hook/protocol.h"
 #include "hook/thickness.h"
@@ -95,12 +96,14 @@ const BarState* stateFor(HWND bar) {
 bool applySettings() {
     std::vector<BarEdge> edges;
     std::vector<BarWidth> widths;
+    std::vector<HWND> bars;
     std::vector<BarCombining> combining;
     DWORD readyBars = 0;
     const auto add = [&](HWND bar) {
         const BarState* settings = stateFor(bar);
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
+        bars.push_back(bar);
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
         if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
@@ -113,6 +116,7 @@ bool applySettings() {
     keepThicknessPerBar(!edges.empty() || !widths.empty());
     overrideEdges(edges);
     overrideWidths(widths);
+    overrideExtras(bars, state.extras);
     overrideCombining(combining);
     return readyBars == state.barCount;
 }
@@ -120,6 +124,7 @@ bool applySettings() {
 void detach() {
     stopWatchingApp();
     state.barCount = 0;
+    state.extras = {};
     applySettings();
     RemoveWindowSubclass(mainBar, barProc, kSubclassId);
 }
