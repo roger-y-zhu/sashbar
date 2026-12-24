@@ -80,6 +80,7 @@ public:
     Attachment& operator=(const Attachment&) = delete;
 
     const Config& config() const { return config_; }
+    DWORD explorer() const { return explorer_; }
     void setConfig(Config config) { config_ = std::move(config); }
 
     LRESULT apply() {
@@ -158,7 +159,7 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
         case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
         case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
         case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
-        case kUnsupported: return L"Unavailable. Custom widths and separate positions have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support it.";
+        case kUnsupported: return L"Unavailable. Custom widths, separate positions and hiding on the sides or top have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support it.";
         default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
     }
 }
@@ -281,6 +282,7 @@ private:
         } else {
             KillTimer(window_, kApplyTimer);
         }
+        if (result == kAttached) keepHiding();
         status_ = statusText(result, attachment_.config().enabled);
         showStatus(status_);
         updateTrayIcon(result != lastResult_ && (result == kStopped || result == kUnsupported) && !settingsOpen());
@@ -288,8 +290,20 @@ private:
         wprintf(L"%s\n", status_);
     }
 
+    void keepHiding() {
+        const Config& config = attachment_.config();
+        if (!config.enabled || !config.autoHide || hidingIn_ == attachment_.explorer()) return;
+        hidingIn_ = attachment_.explorer();
+        try {
+            changeAutoHide(true);
+        } catch (const std::exception& error) {
+            wprintf(L"%hs\n", error.what());
+        }
+    }
+
     Attachment attachment_;
     std::filesystem::path configFile_;
+    DWORD hidingIn_ = 0;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     const wchar_t* status_ = L"Starting.";

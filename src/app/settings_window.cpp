@@ -33,6 +33,7 @@ constexpr int kRestore = 10;
 constexpr int kCheckbox = 11;
 constexpr int kList = 12;
 constexpr int kWidth = 13;
+constexpr int kHide = 14;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
 
@@ -52,6 +53,7 @@ struct WindowsChoice {
 struct Choices {
     bool enabled = false;
     bool autoHide = false;
+    bool hiding = false;
     std::vector<LRESULT> windows;
     bool operator==(const Choices&) const = default;
 };
@@ -75,7 +77,6 @@ struct Settings {
     std::function<void(const Config&)> saved;
     std::wstring statusText;
     std::wstring problem;
-    bool autoHideShown = false;
     std::optional<Choices> beforeRestore;
     bool busy = false;
     int width = 0;
@@ -139,8 +140,7 @@ void showWindowsChoices() {
 }
 
 void showAutoHide() {
-    settings.autoHideShown = settings.config.autoHide || isAutoHideOn();
-    check(settings.autoHide, settings.autoHideShown);
+    check(settings.autoHide, settings.config.autoHide || isAutoHideOn());
 }
 
 void addCombining(const WindowsSetting& setting, const std::wstring& section, int x, int y) {
@@ -239,6 +239,7 @@ void updateStatus() {
 void updateFields() {
     const bool enabled = isChecked(settings.enabled);
     const LRESULT mainPosition = SendMessageW(settings.mainPosition, CB_GETCURSEL, 0, 0);
+    EnableWindow(settings.autoHide, enabled || mainPosition == static_cast<LRESULT>(Edge::bottom));
     for (const auto& controls : settings.monitors) {
         const LRESULT selected = controls.edge ? SendMessageW(controls.edge, CB_GETCURSEL, 0, 0) : 0;
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
@@ -267,7 +268,7 @@ void layOut(const std::vector<MonitorInfo>& monitors, size_t columns) {
 
     int y = addSections(monitors, columns, kMargin + 88);
     settings.autoHide = add(WC_BUTTONW, L"&Hide the taskbar automatically on every display", WS_TABSTOP | BS_AUTOCHECKBOX,
-                            kMargin, y, settings.width, 22, kCheckbox);
+                            kMargin, y, settings.width, 22, kHide);
     showAutoHide();
     y += 28;
     settings.startup = add(WC_BUTTONW, L"&Start when I sign in, so custom widths and positions return", WS_TABSTOP | BS_AUTOCHECKBOX,
@@ -308,7 +309,6 @@ void resize() {
 void readControls(Config& config) {
     settings.problem.clear();
     config.enabled = isChecked(settings.enabled);
-    config.autoHide = isChecked(settings.autoHide);
     for (const auto& controls : settings.monitors) {
         const auto* const previous = settings.config.find(controls.id);
         MonitorConfig monitor = previous ? *previous : MonitorConfig{controls.id};
@@ -341,15 +341,32 @@ bool changeWindowsSettings() {
         if (selected != choice.shown) changed |= changeSetting(choice.setting, static_cast<DWORD>(selected));
     }
     if (changed) announceSettings();
-    if (const bool hide = isChecked(settings.autoHide); hide != settings.autoHideShown) changed |= changeAutoHide(hide);
     showWindowsChoices();
-    showAutoHide();
     return changed;
 }
 
 void rememberForUndo(std::optional<Choices> choices) {
     settings.beforeRestore = std::move(choices);
     SetWindowTextW(settings.restore, settings.beforeRestore ? L"&Undo restore" : L"&Restore original taskbar");
+}
+
+void store(const Config& config) {
+    std::filesystem::create_directories(settings.configFile.parent_path());
+    saveConfig(settings.configFile, config);
+    settings.config = config;
+}
+
+void apply(const Config& config) {
+    showStatus(L"Applying.");
+    settings.saved(config);
+}
+
+void chooseHiding(bool hide) {
+    if (settings.config.autoHide == hide) return;
+    Config config = settings.config;
+    config.autoHide = hide;
+    store(config);
+    apply(config);
 }
 
 void applyChanges() {
@@ -361,15 +378,8 @@ void applyChanges() {
     const bool startup = isChecked(settings.startup);
     const bool startupChanged = startup != startsWithWindows();
     const bool configChanged = config != settings.config;
-    if (configChanged || startupChanged) {
-        std::filesystem::create_directories(settings.configFile.parent_path());
-        saveConfig(settings.configFile, config);
-        settings.config = config;
-    }
-    if (configChanged) {
-        showStatus(L"Applying.");
-        settings.saved(config);
-    }
+    if (configChanged || startupChanged) store(config);
+    if (configChanged) apply(config);
     const bool windowsChanged = changeWindowsSettings();
     if (startupChanged) {
         if (startup) startWithWindows(settings.configFile);
@@ -379,26 +389,38 @@ void applyChanges() {
 }
 
 Choices currentChoices() {
-    Choices choices{isChecked(settings.enabled), isChecked(settings.autoHide)};
+    Choices choices{isChecked(settings.enabled), settings.config.autoHide, isAutoHideOn()};
     for (const auto& choice : settings.windowsChoices) choices.windows.push_back(choice.shown);
     return choices;
+}
+
+void changeHiding() {
+    const bool hide = isChecked(settings.autoHide);
+    applyChanges();
+    chooseHiding(hide);
+    changeAutoHide(hide);
+    showAutoHide();
+    rememberForUndo({});
 }
 
 void restoreOrUndo() {
     if (const auto before = settings.beforeRestore) {
         check(settings.enabled, before->enabled);
-        check(settings.autoHide, before->autoHide);
         for (size_t i = 0; i < before->windows.size(); ++i) {
             SendMessageW(settings.windowsChoices[i].list, CB_SETCURSEL, static_cast<WPARAM>(before->windows[i]), 0);
         }
         applyChanges();
+        chooseHiding(before->autoHide);
+        changeAutoHide(before->hiding);
+        showAutoHide();
+        rememberForUndo({});
         return;
     }
     applyChanges();
     const Choices before = currentChoices();
     check(settings.enabled, false);
-    check(settings.autoHide, false);
     applyChanges();
+    chooseHiding(false);
     if (restoreSettings()) announceSettings();
     showWindowsChoices();
     showAutoHide();
@@ -444,6 +466,7 @@ void handleCommand(int id, int event) {
     if (id == IDOK) run(applyChanges);
     if (id == IDCANCEL) close();
     if (id == kRestore) run(restoreOrUndo);
+    if (id == kHide && event == BN_CLICKED) run(changeHiding);
     if (id == kCheckbox && event == BN_CLICKED) run(applyChanges);
     if (id == kList && event == CBN_SELCHANGE && !settings.busy) applySoon();
     if (id == kWidth && event == EN_KILLFOCUS) run(applyChanges);
