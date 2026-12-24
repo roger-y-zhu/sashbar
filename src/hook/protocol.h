@@ -1,7 +1,7 @@
 #pragma once
 #include <windows.h>
 
-inline constexpr wchar_t kStateName[] = L"Local\\Sashbar.State.4";
+inline constexpr wchar_t kStateName[] = L"Local\\Sashbar.State.6";
 inline constexpr wchar_t kApplyMessage[] = L"Sashbar.Apply";
 inline constexpr wchar_t kDetachMessage[] = L"Sashbar.Detach";
 inline constexpr LRESULT kAttached = 0x7461736B;
@@ -17,6 +17,7 @@ struct BarState {
     int edge;
     int width;
     int combine;
+    int seeThrough;
 };
 
 inline constexpr DWORD kCompactClock = 1;

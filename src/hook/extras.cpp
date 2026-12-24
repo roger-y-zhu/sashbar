@@ -57,6 +57,7 @@ struct Held {
 struct Bar {
     HWND window;
     FrameworkElement root;
+    double backgroundOpacity;
 };
 
 struct State {
@@ -134,16 +135,16 @@ void release(const Held& held) try {
 } catch (...) {
 }
 
-void findChanges(const DependencyObject& node, bool side, bool background, std::vector<Change>& changes) {
+void findChanges(const DependencyObject& node, bool side, double opacity, bool background, std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
     const bool compact = side && (extras.flags & kCompactClock);
     const wchar_t* const format = side ? extras.sideDateFormat : extras.dateFormat;
     if (const auto element = node.try_as<FrameworkElement>()) {
         const winrt::hstring name = element.Name();
         if (background && (name == L"BackgroundFill" || name == L"BackgroundStroke")) {
-            changes.push_back({node, UIElement::OpacityProperty(), 0.0});
+            changes.push_back({node, UIElement::OpacityProperty(), opacity});
         }
-        background = background || winrt::get_class_name(element) == L"Taskbar.TaskbarBackground";
+        background = background || (opacity < 1.0 && winrt::get_class_name(element) == L"Taskbar.TaskbarBackground");
         if (const auto text = node.try_as<TextBlock>()) {
             const bool date = name == L"DateInnerTextBlock";
             if ((date || name == L"TimeInnerTextBlock") && compact) {
@@ -166,15 +167,15 @@ void findChanges(const DependencyObject& node, bool side, bool background, std::
         }
     }
     const int count = VisualTreeHelper::GetChildrenCount(node);
-    for (int i = 0; i < count; ++i) findChanges(VisualTreeHelper::GetChild(node, i), side, background, changes);
+    for (int i = 0; i < count; ++i) findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, background, changes);
 }
 
 void refresh() {
     std::vector<Change> changes;
-    for (const auto& [window, root] : state().bars) {
+    for (const auto& [window, root, opacity] : state().bars) {
         RECT bounds{};
         GetWindowRect(window, &bounds);
-        findChanges(root, bounds.bottom - bounds.top > bounds.right - bounds.left, false, changes);
+        findChanges(root, bounds.bottom - bounds.top > bounds.right - bounds.left, opacity, false, changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
@@ -220,18 +221,19 @@ void refreshSoon() {
 
 }
 
-void overrideExtras(std::span<const HWND> bars, const ExtraState& extras) try {
+void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try {
     state().extras = extras;
     state().extras.dateFormat[ARRAYSIZE(extras.dateFormat) - 1] = L'\0';
     state().extras.sideDateFormat[ARRAYSIZE(extras.sideDateFormat) - 1] = L'\0';
     state().watches.clear();
     state().bars.clear();
-    if (bars.empty() && state().timer) state().timer.Stop();
-    for (const HWND bar : bars) {
+    const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
+    for (const auto& [bar, seeThrough] : bars) {
+        if (!extrasOn && !seeThrough) continue;
         const auto frame = frameOf(bar);
         if (!frame) continue;
         const auto root = rootOf(frame);
-        state().bars.push_back({bar, root});
+        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0});
         state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
             try {
                 refreshSoon();
@@ -239,6 +241,7 @@ void overrideExtras(std::span<const HWND> bars, const ExtraState& extras) try {
             }
         }));
     }
+    if (state().bars.empty() && state().timer) state().timer.Stop();
     refresh();
 } catch (...) {
 }
