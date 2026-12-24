@@ -4,7 +4,7 @@
 
 kAppIcon ICON "app.ico"
 
-kExtrasDialog DIALOGEX 0, 0, 240, 273
+kExtrasDialog DIALOGEX 0, 0, 240, 282
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Sashbar extras"
 FONT 9, "Segoe UI"
@@ -25,8 +25,8 @@ BEGIN
     AUTOCHECKBOX "Sc&roll over buttons to switch windows", kMouseScrollSwitch, 15, 196, 210, 10
     LTEXT "Double-c&lick empty taskbar space:", IDC_STATIC, 15, 212, 108, 9
     COMBOBOX kMouseDoubleClick, 125, 210, 100, 60, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
-    LTEXT "Changes apply straight away. Clock, tray and Start choices, apart from seconds, need the first box in Sashbar settings to be selected.", IDC_STATIC, 7, 232, 226, 18
-    PUSHBUTTON "Close", IDCANCEL, 183, 252, 50, 14
+    LTEXT "Changes apply straight away. All but seconds need the first box in Sashbar settings. Closing by middle-click and cycling combined buttons need Windows in English.", IDC_STATIC, 7, 232, 226, 27
+    PUSHBUTTON "Close", IDCANCEL, 183, 261, 50, 14
 END
 
 #define TEXT_OF(value) #value

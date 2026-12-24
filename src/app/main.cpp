@@ -285,7 +285,8 @@ private:
     }
 
     void setMouseShortcuts() {
-        mouse_.set(supported_ ? attachment_.config().mouse : MouseShortcuts{});
+        const Config& config = attachment_.config();
+        mouse_.set(supported_ && config.enabled ? config.mouse : MouseShortcuts{});
     }
 
     void applySoon() {
@@ -306,7 +307,7 @@ private:
             KillTimer(window_, kApplyTimer);
         }
         const Config& config = attachment_.config();
-        status_ = statusText(!supported_ && config.mouse.any() ? kUnsupported : result, config.enabled);
+        status_ = statusText(!supported_ && config.enabled && config.mouse.any() ? kUnsupported : result, config.enabled);
         showStatus(status_);
         updateTrayIcon(result != lastResult_ && (result == kStopped || result == kUnsupported) && !settingsOpen());
         lastResult_ = result;

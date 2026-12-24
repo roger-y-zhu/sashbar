@@ -28,6 +28,7 @@ namespace {
 constexpr ULONG_PTR kOwnInput = 0x53617368;
 constexpr ULONGLONG kHitLifetimeMs = 300;
 constexpr ULONGLONG kClickResultMs = 500;
+constexpr DWORD kDragStartLimitMs = 1500;
 constexpr ULONG_PTR kTouchSignature = 0xFF515700;
 constexpr ULONG_PTR kTouchSignatureMask = 0xFFFFFF00;
 constexpr DWORD kShownWhereOpen = 2;
@@ -288,6 +289,7 @@ public:
 private:
     static HWND clickedWindow(const std::vector<std::pair<HWND, bool>>& windows, HWND before, HWND bar) {
         const ULONGLONG deadline = GetTickCount64() + kClickResultMs;
+        HWND candidate = nullptr;
         while (GetTickCount64() < deadline) {
             Sleep(25);
             for (const int key : {VK_MENU, VK_LWIN, VK_RWIN, VK_LBUTTON, VK_RBUTTON}) {
@@ -303,7 +305,8 @@ private:
             const HWND foreground = GetForegroundWindow();
             if (!foreground || foreground == before || barWindow(foreground)) continue;
             const bool known = std::ranges::any_of(windows, [&](const auto& window) { return window.first == foreground; });
-            return known && isShownOn(foreground, bar) ? foreground : nullptr;
+            if (!known || !isShownOn(foreground, bar)) return nullptr;
+            if (std::exchange(candidate, foreground) == foreground) return foreground;
         }
         return nullptr;
     }
@@ -320,7 +323,8 @@ private:
         switched_ = next;
         send({mouseInput(MOUSEEVENTF_MOVE)});
         if (IsIconic(next)) ShowWindowAsync(next, SW_RESTORE);
-        SetForegroundWindow(GetLastActivePopup(next));
+        const HWND popup = GetLastActivePopup(next);
+        SetForegroundWindow(IsWindowVisible(popup) ? popup : next);
     }
 
     MouseShortcuts shortcuts_;
@@ -385,8 +389,11 @@ private:
         {
             const std::lock_guard lock(mutex_);
             if (event.kind == Kind::hover) {
-                if (hoverQueued_) return;
-                hoverQueued_ = true;
+                const auto queued = std::ranges::find(queue_, Kind::hover, &Event::kind);
+                if (queued != queue_.end()) {
+                    *queued = event;
+                    return;
+                }
             }
             queue_.push_back(event);
         }
@@ -445,13 +452,16 @@ private:
             if (std::abs(info.pt.x - leftAt_.x) >= GetSystemMetrics(SM_CXDRAG) ||
                 std::abs(info.pt.y - leftAt_.y) >= GetSystemMetrics(SM_CYDRAG)) {
                 leftHeld_ = false;
-                replaying_ = true;
-                PostThreadMessageW(hookThreadId_, kReplayDown, 0, 0);
+                if (info.time - leftTime_ <= kDragStartLimitMs) {
+                    replaying_ = true;
+                    PostThreadMessageW(hookThreadId_, kReplayDown, 0, 0);
+                }
             }
             return false;
         }
         if (message != WM_MOUSEMOVE && message != WM_MOUSEWHEEL && message != down && message != WM_MBUTTONDOWN) return false;
 
+        if (message == down) leftHeld_ = false;
         event.bar = barAt(info.pt);
         if (!event.bar) return false;
         const bool needsButtons = shortcuts_.middleClickClose || shortcuts_.cycleGroup || shortcuts_.scrollSwitch;
@@ -477,6 +487,7 @@ private:
                 leftHeld_ = true;
                 leftAt_ = info.pt;
                 leftBar_ = event.bar;
+                leftTime_ = info.time;
                 return true;
             }
             if (shortcuts_.doubleClick != DoubleClickAction::none) {
@@ -500,7 +511,6 @@ private:
                 if (stopping_) return;
                 event = queue_.front();
                 queue_.pop_front();
-                if (event.kind == Kind::hover) hoverQueued_ = false;
             }
             run(event, inspector, actions, clicks);
         }
@@ -533,6 +543,7 @@ private:
     bool leftHeld_ = false;
     POINT leftAt_{};
     HWND leftBar_{};
+    DWORD leftTime_ = 0;
     bool replaying_ = false;
     bool releasedEarly_ = false;
     HWND middleBar_{};
@@ -541,7 +552,6 @@ private:
     std::mutex mutex_;
     std::condition_variable wake_;
     std::deque<Event> queue_;
-    bool hoverQueued_ = false;
     bool stopping_ = false;
     Hit hit_;
     ULONGLONG hitAt_ = 0;

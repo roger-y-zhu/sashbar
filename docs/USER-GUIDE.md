@@ -61,7 +61,7 @@ Select **Extras...** in the settings window. Everything there is off until you t
 - **Tighter tray icons:** less space around notification area icons
 - **Hide the Start button:** the Windows key still opens Start
 
-Changes apply straight away. All except seconds follow the "Use custom widths, separate positions and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
+Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, separate positions and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
 
 ## Known limitations
 
