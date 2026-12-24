@@ -155,6 +155,10 @@ void testUpdateNotice() {
     CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &user,
                           nullptr) == ERROR_SUCCESS);
     if (!user) return;
+    HKEY notices = nullptr;
+    RegCreateKeyExW(user, L"Software\\Sashbar\\Notices", 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &notices,
+                    nullptr);
+    RegCloseKey(notices);
     CHECK(readNoticeHistory(user) == NoticeHistory{});
     const NoticeHistory history{"ABC1", "DEF2", L"0.3.0"};
     writeNoticeHistory(history, user);
