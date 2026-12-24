@@ -25,7 +25,7 @@ With labels on, the Windows side taskbar is always 160 wide. At 100 it takes 37.
 
 It keeps the normal Windows taskbar and adjusts it. See [how much memory and processor time it uses](docs/RESOURCE-USAGE.md).
 
-![The Sashbar settings window](docs/images/settings.png)
+<img src="docs/images/settings.png" alt="The Sashbar settings window" width="464">
 
 ## Good to know
 
