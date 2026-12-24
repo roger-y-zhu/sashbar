@@ -36,7 +36,7 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 
 ## Run a development build
 
-**Saving settings and `attach` both load the DLL into Explorer. Test changes only in a disposable virtual machine.**
+**Changing a setting in the app and `attach` both load the DLL into Explorer. Test changes only in a disposable virtual machine.**
 
 | Command | Effect |
 | --- | --- |
@@ -87,6 +87,6 @@ Code that touches the taskbar can leave a desktop hard to use, so:
 
 ## Manual recovery
 
-1. Right-click the tray icon and choose "Exit and restore the normal taskbar", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
+1. Right-click the tray icon and choose "Exit and turn off custom widths and positions", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
 2. If the taskbar is still wrong, restart "Windows Explorer" in Task Manager, or sign out and back in. The DLL does not reload without the app.
 3. To put back the original Windows taskbar settings, choose "Restore original taskbar" in the settings window or run `sashbar restore`. You can also change them in Settings > Personalisation > Taskbar.
