@@ -16,16 +16,20 @@ With labels on, the Windows side taskbar is always 160 wide. At 100 it takes 37.
 - Sets the width of a taskbar on the left or right, for each monitor.
 - Combines taskbar buttons always, when the taskbar is full, or never. Uncombined buttons show window titles. Each display can have its own setting.
 - Shows windows on all taskbars, on the main one and the one where the window is open, or only where it is open.
+- Offers four one-click layouts, and can remember a different layout for when you dock or undock.
+- Makes taskbars see-through, as much as you like on each monitor.
+- Hides the taskbar automatically on any edge, including the top and sides.
+- Adds optional extras, off until you turn them on: scroll to change the volume, middle-click to close, a compact clock and more.
 - Saves your original Windows taskbar settings and puts them back with one button.
 - Can start when you sign in.
 
-It keeps the normal Windows taskbar and adjusts it. When idle in testing, it used no measurable processor time and about 2 MB of private memory.
+It keeps the normal Windows taskbar and adjusts it. See [how much memory and processor time it uses](docs/RESOURCE-USAGE.md).
 
 ![The Sashbar settings window](docs/images/settings.png)
 
 ## Good to know
 
-- Custom widths, and separate positions for other monitors, work only on [Windows builds Sashbar has been tested with](docs/USER-GUIDE.md#compatibility).
+- Custom widths, see-through and some other features work only on [Windows builds Sashbar has been tested with](docs/USER-GUIDE.md#compatibility).
 - Moving the taskbar off the bottom needs a [recent Windows 11 update](docs/USER-GUIDE.md#moving-the-taskbar) that has not reached every PC. If yours lacks it, run Windows Update.
 - You can undo every change with **Restore original taskbar** in the settings window.
 

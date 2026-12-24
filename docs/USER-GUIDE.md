@@ -79,7 +79,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 
 | | |
 | --- | --- |
-| Tested | Windows 11 version 26H2, build 26300.10251, x64 |
+| Tested | Windows 11 version 26H2, x64, builds 26300.10251 and 26300.10253, which share `Taskbar.dll` 10.0.26100.10248. On 26300.10253 the check covered custom widths and positions on two displays at 100% scaling |
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
