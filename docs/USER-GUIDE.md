@@ -16,7 +16,7 @@ The top of the settings window has four ready-made layouts. Choose a display, th
 
 | Layout | Position | Width | Buttons |
 | --- | --- | --- | --- |
-| Slim icons | Left | 56 | Always combined |
+| Slim icons | Left | Windows default | Always combined |
 | Side with titles | Left | 170 | Never combined |
 | Bottom with labels | Bottom | Unchanged | Never combined |
 | Windows standard | Bottom | Windows default | Always combined |

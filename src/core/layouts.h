@@ -21,7 +21,7 @@ struct Layout {
 };
 
 inline constexpr Layout kLayouts[] = {
-    {L"Slim icons", Edge::left, Combine::always, 56, {}},
+    {L"Slim icons", Edge::left, Combine::always, kDefaultSideBarWidth, {}},
     {L"Side with titles", Edge::left, Combine::never, 170, {}},
     {L"Bottom with labels", Edge::bottom, Combine::never, kKeepSideBarWidth, DWORD{0}},
     {L"Windows standard", Edge::bottom, Combine::always, kDefaultSideBarWidth, DWORD{1}},
