@@ -52,7 +52,17 @@ The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`. If 
 
 The app leaves the taskbar alone on any `Taskbar.dll` build that has no tested entry in `src/core/taskbar_layout.cpp`. Each entry holds the private offsets of one build.
 
-To test a new build, add its entry with `tested` set to `false` and configure with `-DSASHBAR_CANDIDATE_BUILDS=ON`, which also runs on untested entries. Run that only inside the virtual machine, and do not release it. Set `tested` to `true` once the build passes the [prototype gates](TRACKER.md).
+To add a build, install Python, LLVM and the packages in `tools/requirements.txt`, then download it with Microsoft's public symbols and print its entry:
+
+```powershell
+python tools/taskbar_build.py fetch 10.0.26100.9974 ..\builds\9974
+python tools/taskbar_build.py layout ..\builds\9974
+python tools/taskbar_build.py compare ..\builds\tested ..\builds\9974
+```
+
+`layout` reads each offset from the build's code and stops if the code no longer has the expected shape. `compare` shows what else changed in the functions Sashbar relies on, compared with a tested build. Neither one shows that a build works.
+
+Paste the entry into the table, where `tested` is `false`. Configure with `-DSASHBAR_CANDIDATE_BUILDS=ON`, or run the Build workflow with "candidates" ticked, to also run on untested entries. Run that only inside a virtual machine, and do not release it. Set `tested` to `true` once the build passes the [prototype gates](TRACKER.md).
 
 ## Build the installer
 
