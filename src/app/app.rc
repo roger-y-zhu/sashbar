@@ -29,6 +29,21 @@ BEGIN
     PUSHBUTTON "Close", IDCANCEL, 183, 261, 50, 14
 END
 
+kSeeThroughDialog DIALOGEX 0, 0, 240, 122
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "See-through taskbars"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "&Display:", IDC_STATIC, 7, 9, 40, 9
+    COMBOBOX kSeeThroughDisplay, 52, 7, 181, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT "&See-through:", IDC_STATIC, 7, 29, 42, 9
+    CONTROL "", kSeeThroughSlider, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 52, 26, 153, 15
+    RTEXT "", kSeeThroughValue, 207, 29, 26, 9
+    AUTOCHECKBOX "Solid when a window is &maximised", kSeeThroughSolid, 52, 47, 181, 10
+    LTEXT "At 100% the background is clear. Changes apply straight away and need the first box in Sashbar settings.", IDC_STATIC, 7, 66, 226, 27
+    PUSHBUTTON "Close", IDCANCEL, 183, 101, 50, 14
+END
+
 #define TEXT_OF(value) #value
 #define VERSION_TEXT(major, minor, patch) TEXT_OF(major) "." TEXT_OF(minor) "." TEXT_OF(patch)
 
