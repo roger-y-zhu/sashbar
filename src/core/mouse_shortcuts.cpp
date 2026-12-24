@@ -27,6 +27,13 @@ std::wstring appNameOf(std::wstring_view buttonName) {
     return std::wstring(buttonName.substr(0, buttonName.rfind(L" - ")));
 }
 
+HWND windowOfButtonId(std::wstring_view automationId) {
+    constexpr std::wstring_view prefix = L"Window: ";
+    if (!automationId.starts_with(prefix)) return nullptr;
+    const std::wstring handle(automationId.substr(prefix.size()));
+    return reinterpret_cast<HWND>(static_cast<UINT_PTR>(std::wcstoull(handle.c_str(), nullptr, 16)));
+}
+
 int WheelSteps::add(int delta) {
     if ((delta > 0) != (pending_ > 0)) pending_ = 0;
     pending_ += delta;

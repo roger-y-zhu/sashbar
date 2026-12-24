@@ -46,7 +46,10 @@ struct Button {
     std::vector<int> id;
     std::wstring name;
     RECT area{};
-    bool is(const Button& other) const { return !id.empty() && id == other.id && name == other.name && EqualRect(&area, &other.area); }
+    HWND window{};
+    bool is(const Button& other) const {
+        return !id.empty() && id == other.id && window == other.window && name == other.name && EqualRect(&area, &other.area);
+    }
 };
 
 struct Event {
@@ -140,7 +143,10 @@ public:
                 BSTR name = nullptr;
                 element->get_CurrentName(&name);
                 result.button.name = textOf(name);
-                result.windows = runningWindows(result.button.name);
+                BSTR automationId = nullptr;
+                element->get_CurrentAutomationId(&automationId);
+                result.button.window = windowOfButtonId(textOf(automationId));
+                result.windows = result.button.window ? 1 : runningWindows(result.button.name);
                 element->get_CurrentBoundingRectangle(&result.area);
                 result.button.area = result.area;
                 result.button.id = runtimeId(element.get());
@@ -331,6 +337,11 @@ public:
         if (!PtInRect(&hit.area, cursor) || !hit.button.is(event.button) || barAt(event.point) != event.bar) return;
         if (hit.windows > 1) {
             send({mouseInput(primaryDown()), mouseInput(primaryUp())});
+            return;
+        }
+        if (const HWND window = event.button.window) {
+            if (IsWindow(window) && IsWindowEnabled(window)) PostMessageW(window, WM_SYSCOMMAND, SC_CLOSE, 0);
+            closedAt_ = GetTickCount64();
             return;
         }
         if (appNameOf(event.button.name).empty()) return;

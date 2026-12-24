@@ -151,7 +151,7 @@ void findChanges(const DependencyObject& node, bool side, std::vector<Change>& c
             changes.push_back({node, UIElement::VisibilityProperty(), Visibility::Collapsed});
             return;
         }
-        if ((extras.flags & kTighterTray) && winrt::get_class_name(element) == L"SystemTray.NotifyIconView") {
+        if (!side && (extras.flags & kTighterTray) && winrt::get_class_name(element) == L"SystemTray.NotifyIconView") {
             changes.push_back({node, FrameworkElement::MinWidthProperty(), kTrayIconWidth});
             changes.push_back({node, FrameworkElement::MaxWidthProperty(), kTrayIconWidth});
             if (VisualTreeHelper::GetChildrenCount(node) > 0) {

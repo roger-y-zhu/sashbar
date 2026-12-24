@@ -16,9 +16,9 @@ When you install a new version while Sashbar is active, the installer may ask to
 
 Select **Extras...** in the settings window and use the Mouse group. Every shortcut is off until you turn it on, and each change applies straight away. **Restore original taskbar** turns them all off.
 
-Middle-click to close opens the button's menu and chooses "Close window", so Windows picks the window. You may see the menu flash. If Sashbar cannot find that choice, or the button under the pointer has changed, nothing closes. After a close it ignores middle-clicks for a second.
+Middle-click to close closes exactly that window on a button that is not combined. On a combined button with one window it opens the button's menu and chooses "Close window", so you may see the menu flash. If Sashbar cannot find that choice, or the button under the pointer has changed, nothing closes. After a close it ignores middle-clicks for a second.
 
-Middle-click to close and cycling through a combined button only work when Windows is set to English, because Sashbar reads the number of windows from the button's description.
+With combined buttons, middle-click to close and cycling only work when Windows is set to English, because Sashbar reads the number of windows from the button's description.
 
 | Shortcut | What it does |
 | --- | --- |
@@ -82,7 +82,7 @@ Select **Extras...** in the settings window. Everything there is off until you t
 - **Compact clock:** smaller text and a shorter date on side taskbars
 - **Seconds and weekday:** show them in the taskbar clock
 - **Custom date format:** uses the Windows date codes, such as `ddd d MMM` or `yyyy-MM-dd`
-- **Tighter tray icons:** less space around notification area icons
+- **Tighter tray icons:** less space around notification area icons on top and bottom taskbars
 - **Hide the Start button:** the Windows key still opens Start
 
 Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, separate positions, combining and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.

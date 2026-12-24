@@ -207,6 +207,8 @@ void testMouseShortcuts() {
     CHECK(runningWindows(L"Notepad - 12 running windows") == 12);
     CHECK(appNameOf(L"Plan - 2027 - Word - 1 running window pinned") == L"Plan - 2027 - Word");
     CHECK(appNameOf(L"File Explorer pinned").empty());
+    CHECK(windowOfButtonId(L"Window: 0x10300") == reinterpret_cast<HWND>(0x10300));
+    CHECK(!windowOfButtonId(L"Appid: MSEdge"));
 
     WheelSteps wheel;
     CHECK(wheel.add(60) == 0);

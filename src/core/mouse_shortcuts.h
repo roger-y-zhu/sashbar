@@ -24,6 +24,7 @@ enum class WheelAction { passThrough, volume, switchWindow };
 WheelAction wheelAction(const MouseShortcuts& shortcuts, TaskbarTarget target);
 int runningWindows(std::wstring_view buttonName);
 std::wstring appNameOf(std::wstring_view buttonName);
+HWND windowOfButtonId(std::wstring_view automationId);
 
 class WheelSteps {
 public:
