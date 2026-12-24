@@ -1,7 +1,7 @@
 {
   "version": 6,
   "configurePresets": [
-    { "name": "default", "binaryDir": "${sourceDir}/build" }
+    { "name": "default", "binaryDir": "${sourceDir}/build", "cacheVariables": { "SASHBAR_CANDIDATE_BUILDS": "OFF" } }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "default", "configuration": "Debug" },

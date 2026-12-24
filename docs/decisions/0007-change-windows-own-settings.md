@@ -10,7 +10,7 @@ Windows already has settings for the main taskbar's position, combining buttons,
 
 The settings window changes these Windows settings directly. Before the first change to each one, the app saves the original value under `HKCU\Software\Sashbar\Original`, including whether it was absent. "Restore original taskbar", `sashbar restore` and uninstalling put the originals back.
 
-The DLL handles only what Windows cannot do: another edge for the other monitors, and the side bar's width.
+The DLL handles only what Windows cannot do: another edge for the other monitors, the side bar's width, and separate combining for each of the other monitors.
 
 ## Consequences
 

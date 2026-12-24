@@ -10,6 +10,8 @@
 
 enum class Edge { left = 0, top = 1, right = 2, bottom = 3 };
 
+enum class Combine { always = 0, whenFull = 1, never = 2 };
+
 inline constexpr int kMinSideBarWidth = 48;
 inline constexpr int kMaxSideBarWidth = 400;
 
@@ -17,6 +19,7 @@ struct MonitorConfig {
     std::wstring id;
     std::optional<Edge> edge;
     std::optional<int> sideBarWidth;
+    std::optional<Combine> combine;
     bool operator==(const MonitorConfig&) const = default;
 };
 

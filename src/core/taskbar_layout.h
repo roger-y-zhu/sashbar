@@ -5,6 +5,7 @@
 
 struct TaskbarLayout {
     std::string_view identity;
+    std::string_view version;
     bool tested;
 
     size_t trayUiVtable;
@@ -22,6 +23,8 @@ struct TaskbarLayout {
     size_t modelSettings;
     size_t settingsLocationItem;
     size_t settingsChangedEvents[2];
+
+    size_t taskBandFlags;
 };
 
 std::span<const TaskbarLayout> knownLayouts();

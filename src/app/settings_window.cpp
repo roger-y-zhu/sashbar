@@ -43,6 +43,7 @@ struct MonitorControls {
     std::wstring name;
     HWND edge{};
     HWND width{};
+    HWND combine{};
 };
 
 struct WindowsChoice {
@@ -142,7 +143,7 @@ void addCombining(const WindowsSetting& setting, const std::wstring& section, in
         {setting, addList(L"Combine buttons, hide labels", {L"Always", L"When the taskbar is full", L"Never"}, section, x, y)});
 }
 
-int addMonitor(const MonitorInfo& monitor, const RECT& mainBounds, int x, int y) {
+int addMonitor(const MonitorInfo& monitor, bool severalOthers, const RECT& mainBounds, int x, int y) {
     const auto* const current = settings.config.find(monitor.id);
     const RECT& bounds = monitor.bounds;
     MonitorControls controls{monitor.id, (monitor.name.empty() ? L"Display" : monitor.name) + L", " +
@@ -171,8 +172,16 @@ int addMonitor(const MonitorInfo& monitor, const RECT& mainBounds, int x, int y)
     describe(controls.width, label, section);
     SendMessageW(controls.width, EM_SETLIMITTEXT, 3, 0);
     SendMessageW(controls.width, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Windows default"));
-    settings.monitors.push_back(std::move(controls));
     y += kRow;
+
+    if (!monitor.primary && (severalOthers || (current && current->combine))) {
+        controls.combine = addList(L"Combine buttons, hide labels",
+                                   {L"Same as other displays", L"Always", L"When the taskbar is full", L"Never"}, section, x, y);
+        const WPARAM selected = current && current->combine ? static_cast<WPARAM>(*current->combine) + 1 : 0;
+        SendMessageW(controls.combine, CB_SETCURSEL, selected, 0);
+        y += kRow;
+    }
+    settings.monitors.push_back(std::move(controls));
 
     if (monitor.primary) {
         addCombining(kMainCombining, section, x, y);
@@ -205,7 +214,8 @@ int addSections(const std::vector<MonitorInfo>& monitors, size_t columns, int y)
         const size_t column = i % columns;
         if (column == 0) top = bottom;
         const int x = kMargin + static_cast<int>(column) * (kContentWidth + kColumnGap);
-        bottom = std::max(bottom, i < monitors.size() ? addMonitor(monitors[i], mainBounds, x, top) : addOtherDisplays(x, top));
+        bottom = std::max(bottom, i < monitors.size() ? addMonitor(monitors[i], monitors.size() > 2, mainBounds, x, top)
+                                                      : addOtherDisplays(x, top));
     }
     showWindowsChoices();
     return bottom;
@@ -240,6 +250,7 @@ void updateFields() {
         const LRESULT selected = controls.edge ? SendMessageW(controls.edge, CB_GETCURSEL, 0, 0) : 0;
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
         if (controls.edge) EnableWindow(controls.edge, enabled);
+        if (controls.combine) EnableWindow(controls.combine, enabled);
         EnableWindow(controls.width, enabled && (edge == Edge::left || edge == Edge::right));
     }
 }
@@ -251,7 +262,7 @@ void layOut(const std::vector<MonitorInfo>& monitors, size_t columns) {
     settings.mainPosition = nullptr;
     settings.width = static_cast<int>(columns) * (kContentWidth + kColumnGap) - kColumnGap;
 
-    settings.enabled = add(WC_BUTTONW, L"&Use custom widths, separate positions and extras", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, kMargin,
+    settings.enabled = add(WC_BUTTONW, L"&Use custom widths, separate positions, combining and extras", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, kMargin,
                            settings.width, 22, kCheckbox);
     check(settings.enabled, settings.config.enabled);
     settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, kMargin + 26, settings.width, 52);
@@ -263,7 +274,7 @@ void layOut(const std::vector<MonitorInfo>& monitors, size_t columns) {
     }
 
     int y = addSections(monitors, columns, kMargin + 88);
-    settings.startup = add(WC_BUTTONW, L"&Start when I sign in, so custom widths and positions return", WS_TABSTOP | BS_AUTOCHECKBOX,
+    settings.startup = add(WC_BUTTONW, L"&Start when I sign in, so custom widths, positions and combining return", WS_TABSTOP | BS_AUTOCHECKBOX,
                            kMargin, y, settings.width, 22, kCheckbox);
     check(settings.startup, startsWithWindows());
     y += 38;
@@ -320,10 +331,14 @@ void readControls(Config& config) {
                                std::to_wstring(kMinSideBarWidth) + L" to " + std::to_wstring(kMaxSideBarWidth) +
                                L", or leave it empty for the Windows default.";
         }
+        if (controls.combine) {
+            const LRESULT selected = SendMessageW(controls.combine, CB_GETCURSEL, 0, 0);
+            monitor.combine = selected > 0 ? std::optional(static_cast<Combine>(selected - 1)) : std::nullopt;
+        }
         const auto saved = std::find_if(config.monitors.begin(), config.monitors.end(),
                                         [&](const auto& other) { return other.id == controls.id; });
         if (saved != config.monitors.end()) *saved = std::move(monitor);
-        else if (monitor.edge || monitor.sideBarWidth) config.monitors.push_back(std::move(monitor));
+        else if (monitor.edge || monitor.sideBarWidth || monitor.combine) config.monitors.push_back(std::move(monitor));
     }
 }
 

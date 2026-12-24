@@ -6,6 +6,7 @@
 
 #include "core/module_identity.h"
 #include "core/taskbar_layout.h"
+#include "hook/combining.h"
 #include "hook/edges.h"
 #include "hook/extras.h"
 #include "hook/explorer_objects.h"
@@ -49,6 +50,9 @@ bool readState() {
         CopyMemory(&copy, view, sizeof(copy));
         UnmapViewOfFile(view);
         valid = copy.size == sizeof(copy) && copy.barCount <= kMaxBars;
+        for (DWORD i = 0; valid && i < copy.barCount; ++i) {
+            valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2;
+        }
         if (valid) state = copy;
     }
     CloseHandle(mapping);
@@ -93,6 +97,7 @@ bool applySettings() {
     std::vector<BarEdge> edges;
     std::vector<BarWidth> widths;
     std::vector<HWND> bars;
+    std::vector<BarCombining> combining;
     DWORD readyBars = 0;
     const auto add = [&](HWND bar) {
         const BarState* settings = stateFor(bar);
@@ -100,6 +105,7 @@ bool applySettings() {
         ++readyBars;
         bars.push_back(bar);
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
+        if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
     };
     add(mainBar);
@@ -111,6 +117,7 @@ bool applySettings() {
     overrideEdges(edges);
     overrideWidths(widths);
     overrideExtras(bars, state.extras);
+    overrideCombining(combining);
     return readyBars == state.barCount;
 }
 
