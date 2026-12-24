@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Sashbar = "$env:LOCALAPPDATA\Programs\Sashbar\sashbar.exe",
+    [string]$Sashbar,
     [int]$Rounds = 3,
     [int]$SettleSeconds = 30,
     [int]$IdleSeconds = 30,
@@ -85,7 +85,7 @@ function Write-Page([string]$csv) {
     $medians = @{}
     foreach ($group in $rows | Group-Object scenario, phase) {
         $first = $group.Group[0]
-        $entry = @{ base = $first.base }
+        $entry = @{ base = $first.base; state = $first.state }
         foreach ($column in 'sashbarMB', 'sashbarCpu', 'sashbarGpu', 'explorerMB', 'explorerCpu', 'explorerGpu', 'dwmCpu', 'dwmGpu') {
             $entry[$column] = Get-Median ($group.Group | ForEach-Object $column)
         }
@@ -117,7 +117,10 @@ function Write-Page([string]$csv) {
     $lines.Add("- Explorer's memory varies between runs. With nothing changed it varied by $(Format-Value $noise) MB here, so smaller changes mean nothing.")
     $lines.Add('- CPU is the share of one processor core. **DWM** is the Windows process that puts windows on screen.')
     if ($hasGpu) {
-        $lines.Add('- GPU is how busy each process kept its busiest graphics engine.')
+        $lines.Add('- GPU is how busy each process kept its busiest graphics engine. It covers everything that process draws, including the work of Windows itself, so compare each row with its baseline.')
+        if ($about.virtual) {
+            $lines.Add("- The graphics here were virtual ($($about.graphics)). These GPU figures show how this virtual machine draws and are not what a real graphics card would use.")
+        }
     } else {
         $lines.Add('- GPU use is left out because Windows reports no graphics counters on this machine.')
     }
@@ -125,6 +128,7 @@ function Write-Page([string]$csv) {
         $lines.Add('- This was a virtual machine, so figures on a real PC will differ, and graphics figures most of all.')
     }
     $lines.Add('- Each row uses one value of a setting. For the mouse shortcuts only pointer movement along the main taskbar is measured, not the clicks and scrolls that run them.')
+    $lines.Add('- Auto-hide rows say whether the taskbar was hidden or revealed while measured. They are compared with a taskbar that is always shown.')
     $lines.Add('- Not measured: starting at sign-in and separate layouts for each set of displays. They act only at sign-in or when displays change.')
     foreach ($skip in @($about.skipped)) {
         if ($skip) { $lines.Add("- Not measured on this machine: $skip") }
@@ -137,7 +141,7 @@ function Write-Page([string]$csv) {
         $lines.Add('')
         $header = '| Setting | Sashbar MB | Sashbar CPU % | Explorer change MB | Explorer CPU % | DWM CPU % |'
         $rule = '| --- | --- | --- | --- | --- | --- |'
-        if ($hasGpu) { $header += ' Sashbar, Explorer, DWM GPU % |'; $rule += ' --- |' }
+        if ($hasGpu) { $header += ' GPU % (Sashbar, Explorer, DWM) |'; $rule += ' --- |' }
         $lines.Add($header)
         $lines.Add($rule)
         foreach ($name in $names) {
@@ -156,7 +160,9 @@ function Write-Page([string]$csv) {
                 $sashbarMB = Format-Value $entry.sashbarMB
                 $sashbarCpu = Format-Value $entry.sashbarCpu '0.00'
             }
-            $line = "| $name | $sashbarMB | $sashbarCpu | $change | $(Format-Value $entry.explorerCpu '0.00') | $(Format-Value $entry.dwmCpu '0.00') |"
+            $label = $name
+            if ($entry.state) { $label = "$name ($($entry.state))" }
+            $line = "| $label | $sashbarMB | $sashbarCpu | $change | $(Format-Value $entry.explorerCpu '0.00') | $(Format-Value $entry.dwmCpu '0.00') |"
             if ($hasGpu) {
                 $line += " $(Format-Value $entry.sashbarGpu), $(Format-Value $entry.explorerGpu), $(Format-Value $entry.dwmGpu) |"
             }
@@ -181,6 +187,11 @@ $virtual = "$($computer.Manufacturer) $($computer.Model)" -match 'Virtual|VMware
 if (-not $virtual -and -not $AllowPhysical) {
     throw 'This changes taskbar settings and restarts Explorer. Run it in a virtual machine, or pass -AllowPhysical.'
 }
+if (-not $Sashbar) {
+    $installed = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B0D5C-3C0E-4B0C-9C57-5A7E8B1D2F46}_is1' -ErrorAction SilentlyContinue
+    if ($installed) { $Sashbar = Join-Path $installed.InstallLocation 'sashbar.exe' }
+    else { $Sashbar = "$env:LOCALAPPDATA\Programs\Sashbar\sashbar.exe" }
+}
 if (-not (Test-Path $Sashbar)) { throw "Sashbar was not found at $Sashbar" }
 $Sashbar = (Resolve-Path $Sashbar).Path
 
@@ -192,6 +203,7 @@ public static class Native {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct BarData { public uint Size; public IntPtr Window; public uint Message, Edge; public Rect Bounds; public IntPtr Param; }
     [DllImport("shell32.dll")] public static extern UIntPtr SHAppBarMessage(uint message, ref BarData data);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, string title);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
@@ -201,6 +213,8 @@ public static class Native {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SendNotifyMessage(IntPtr window, uint message, IntPtr w, string l);
 }
 '@
+
+[void][Native]::SetProcessDPIAware()
 
 function Wait-Pumping([double]$seconds, [scriptblock]$each = $null, [int]$everyMs = 100) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -326,19 +340,49 @@ function New-TestWindow($title) {
     $form
 }
 
-$moveMouse = {
-    param($step)
+function Get-MainBar {
     $rect = [Native+Rect]::new()
     [void][Native]::GetWindowRect([Native]::FindWindow('Shell_TrayWnd', $null), [ref]$rect)
-    if ($step % 40 -eq 0) {
-        [void][Native]::SetCursorPos([int](($rect.Left + $rect.Right) / 2), [int](($rect.Top + $rect.Bottom) / 2))
+    $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $width = $rect.Right - $rect.Left
+    $height = $rect.Bottom - $rect.Top
+    $seenWidth = [math]::Max(0, [math]::Min($rect.Right, $screen.Right) - [math]::Max($rect.Left, $screen.Left))
+    $seenHeight = [math]::Max(0, [math]::Min($rect.Bottom, $screen.Bottom) - [math]::Max($rect.Top, $screen.Top))
+    $x = ($rect.Left + $rect.Right) / 2
+    $y = ($rect.Top + $rect.Bottom) / 2
+    $pushX = 0
+    $pushY = 0
+    if ($height -gt $width) { $pushX = $(if ($x -lt $screen.Left + $screen.Width / 2) { -8 } else { 8 }) }
+    else { $pushY = $(if ($y -lt $screen.Top + $screen.Height / 2) { -8 } else { 8 }) }
+    [pscustomobject]@{
+        Shown = $seenWidth * $seenHeight * 2 -ge $width * $height
+        Vertical = $height -gt $width
+        X = [int][math]::Min([math]::Max($x, $screen.Left), $screen.Right - 1)
+        Y = [int][math]::Min([math]::Max($y, $screen.Top), $screen.Bottom - 1)
+        PushX = $pushX
+        PushY = $pushY
     }
+}
+
+$moveMouse = {
+    param($step)
+    $bar = Get-MainBar
+    $script:steps++
+    if (-not $bar.Shown) {
+        [void][Native]::SetCursorPos($bar.X, $bar.Y)
+        [Native]::mouse_event(1, $bar.PushX, $bar.PushY, 0, [UIntPtr]::Zero)
+        return
+    }
+    $script:shownSteps++
+    if ($step % 40 -eq 0) { [void][Native]::SetCursorPos($bar.X, $bar.Y) }
     if ($step % 40 -lt 20) { $distance = 8 } else { $distance = -8 }
-    if ($rect.Bottom - $rect.Top -gt $rect.Right - $rect.Left) { [Native]::mouse_event(1, 0, $distance, 0, [UIntPtr]::Zero) }
+    if ($bar.Vertical) { [Native]::mouse_event(1, 0, $distance, 0, [UIntPtr]::Zero) }
     else { [Native]::mouse_event(1, $distance, 0, 0, [UIntPtr]::Zero) }
 }
 
 $script:extra = $null
+$script:steps = 0
+$script:shownSteps = 0
 $cycleWindow = {
     param($step)
     if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
@@ -364,6 +408,10 @@ function Get-Displays {
     }
 }
 
+function Test-Hiding($scenario) {
+    $scenario.Windows['AutoHide'] -eq 1 -or ($null -ne $scenario.Config -and $scenario.Config.ContainsKey('autoHide'))
+}
+
 function Assert-Applied($scenario, $status) {
     if ($null -ne $scenario.Config) {
         if (-not (Get-Process sashbar -ErrorAction SilentlyContinue)) { throw 'Sashbar did not stay running' }
@@ -371,7 +419,7 @@ function Assert-Applied($scenario, $status) {
         $expected = $(if ($changesTaskbar) { '^On\.' } else { '^Ready\.' })
         if ($status -notmatch $expected -or $status -match 'TranslucentTB|High contrast') { throw "Sashbar reported: $status" }
     }
-    $hiding = $scenario.Windows['AutoHide'] -eq 1 -or ($null -ne $scenario.Config -and $scenario.Config.ContainsKey('autoHide'))
+    $hiding = Test-Hiding $scenario
     if ((Get-AutoHide) -ne $hiding) { throw 'auto-hide is not as this setting needs it' }
     $displays = @(Get-Displays)
     if ($scenario.Windows['TaskbarLocation'] -eq 0 -and ($displays | Where-Object Primary).Edge -ne 'left') {
@@ -487,16 +535,30 @@ try {
                 if ($null -ne $scenario.Config) { $status = "$(@(Get-Content $log) | Select-Object -Last 1)" }
                 Assert-Applied $scenario $status
                 $taskbars = (Get-Displays | ForEach-Object { "$($_.Edge) $($_.BarWidth)x$($_.BarHeight)" }) -join '; '
+                $hiding = Test-Hiding $scenario
                 $measured = foreach ($phase in $phases) {
-                    switch ($phase) {
-                        'idle' { $usage = Measure-Phase $IdleSeconds $null 100 }
-                        'mouse' { $usage = Measure-Phase $ActiveSeconds $moveMouse 20 }
-                        'windows' { $usage = Measure-Phase $ActiveSeconds $cycleWindow 500 }
+                    $state = ''
+                    if ($phase -eq 'mouse') {
+                        Wait-Pumping 2 $moveMouse 20
+                        $script:steps = 0
+                        $script:shownSteps = 0
+                        $usage = Measure-Phase $ActiveSeconds $moveMouse 20
+                        if ($script:shownSteps -lt 0.9 * $script:steps) { throw 'the pointer did not keep the taskbar revealed' }
+                        if ($hiding) { $state = 'revealed' }
+                    } else {
+                        if ($hiding) {
+                            Wait-Pumping 3
+                            if ((Get-MainBar).Shown) { throw 'the taskbar did not hide' }
+                            $state = 'hidden'
+                        }
+                        if ($phase -eq 'idle') { $usage = Measure-Phase $IdleSeconds $null 100 }
+                        else { $usage = Measure-Phase $ActiveSeconds $cycleWindow 500 }
+                        if ($hiding -and (Get-MainBar).Shown) { throw 'the taskbar did not stay hidden' }
                     }
                     if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
                     Move-MouseAway
                     [pscustomobject]@{
-                        scenario = $scenario.Name; base = $scenario.Base; round = $round; phase = $phase
+                        scenario = $scenario.Name; base = $scenario.Base; round = $round; phase = $phase; state = $state
                         sashbarMB = $usage.sashbar.MB; sashbarCpu = $usage.sashbar.Cpu; sashbarGpu = $usage.sashbar.Gpu
                         explorerMB = $usage.explorer.MB; explorerCpu = $usage.explorer.Cpu; explorerGpu = $usage.explorer.Gpu
                         dwmMB = $usage.dwm.MB; dwmCpu = $usage.dwm.Cpu; dwmGpu = $usage.dwm.Gpu
