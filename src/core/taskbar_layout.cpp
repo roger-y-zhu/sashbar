@@ -26,6 +26,7 @@ constexpr TaskbarLayout kLayouts[] = {
         .modelSettings = 0x48,
         .settingsLocationItem = 0x178,
         .settingsChangedEvents = {0x88, 0xA0},
+        .taskBandFlags = 0x68,
     },
     {
         .identity = "BC84517F46503E706DC8B79B524522FC1",
@@ -44,6 +45,7 @@ constexpr TaskbarLayout kLayouts[] = {
         .modelSettings = 0x48,
         .settingsLocationItem = 0x178,
         .settingsChangedEvents = {0x88, 0xA0},
+        .taskBandFlags = 0x68,
     },
     {
         .identity = "63C1425A7856E31E2D8C1BCEE438EF9E1",
@@ -62,6 +64,7 @@ constexpr TaskbarLayout kLayouts[] = {
         .modelSettings = 0x48,
         .settingsLocationItem = 0x180,
         .settingsChangedEvents = {0x88, 0xA0},
+        .taskBandFlags = 0x68,
     },
     {
         .identity = "DAB69A79FEE033F0D81E023FBF172B511",
@@ -80,6 +83,7 @@ constexpr TaskbarLayout kLayouts[] = {
         .modelSettings = 0x48,
         .settingsLocationItem = 0x170,
         .settingsChangedEvents = {0x80, 0x98},
+        .taskBandFlags = 0x68,
     },
     {
         .identity = "0A5DD95BEF53208B28B2F3D8586E64261",
@@ -98,6 +102,7 @@ constexpr TaskbarLayout kLayouts[] = {
         .modelSettings = 0x48,
         .settingsLocationItem = 0x170,
         .settingsChangedEvents = {0x80, 0x98},
+        .taskBandFlags = 0x68,
     },
     {
         .identity = "483327DB5FAC66CA1D844F9D8F5054CB1",
@@ -116,6 +121,7 @@ constexpr TaskbarLayout kLayouts[] = {
         .modelSettings = 0x48,
         .settingsLocationItem = 0x170,
         .settingsChangedEvents = {0x80, 0x98},
+        .taskBandFlags = 0x68,
     },
 };
 

@@ -17,8 +17,8 @@ When you install a new version while Sashbar is active, the installer may ask to
 | To | Do this |
 | --- | --- |
 | Undo all taskbar changes | Select **Restore original taskbar** in the settings window. **Undo restore** brings your settings back while the window is open |
-| Turn off the positions and widths | Clear **Use custom widths and separate positions** |
-| Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths and positions**. Settings that belong to Windows, such as combining, stay as you chose them |
+| Turn off the positions and widths | Clear **Use custom widths, separate positions and combining** |
+| Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths, positions and combining**. Settings that belong to Windows, such as the main display's combining, stay as you chose them |
 | Uninstall | Use **Settings > Apps > Installed apps**. This also restores your original Windows taskbar settings |
 
 Uninstalling keeps your Sashbar settings in `%LOCALAPPDATA%\Sashbar`, in case you install it again. Delete that folder if you do not want them. It can also leave a small `.dll` file in your temporary folder, which is safe to delete after you next sign in.
@@ -33,7 +33,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Widths and separate positions for other displays need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate positions for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
+Widths, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate settings for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
 
 ## Known limitations
 

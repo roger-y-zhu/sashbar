@@ -124,11 +124,12 @@ private:
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
         for (const auto& monitor : listMonitors()) {
             const auto* settings = config_.find(monitor.id);
-            if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge) || next.barCount == kMaxBars) continue;
+            if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge && !(settings->combine && !monitor.primary)) || next.barCount == kMaxBars) continue;
             BarState& bar = next.bars[next.barCount++];
             wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
             bar.edge = settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
             bar.width = settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
+            bar.combine = settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
         }
         *state_ = next;
     }
@@ -161,7 +162,7 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
         case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
         case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
         case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
-        case kUnsupported: return L"Unavailable. Custom widths and separate positions have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support it.";
+        case kUnsupported: return L"Unavailable. Custom widths, separate positions and separate combining have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support it.";
         default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
     }
 }
@@ -260,7 +261,7 @@ private:
     void showMenu(int x, int y) {
         const HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, kCommandSettings, L"&Settings");
-        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and turn off custom widths and positions");
+        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and turn off custom widths, positions and combining");
         SetMenuDefaultItem(menu, kCommandSettings, FALSE);
         SetForegroundWindow(window_);
         TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, x, y, window_, nullptr);
