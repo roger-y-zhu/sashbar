@@ -23,6 +23,8 @@ using winrt::Windows::UI::Xaml::UIElement;
 using winrt::Windows::UI::Xaml::Visibility;
 using winrt::Windows::UI::Xaml::Automation::AutomationProperties;
 using winrt::Windows::UI::Xaml::Controls::TextBlock;
+using winrt::Windows::UI::Xaml::Data::BindingExpression;
+using winrt::Windows::UI::Xaml::Data::BindingOperations;
 using winrt::Windows::UI::Xaml::Media::VisualTreeHelper;
 
 namespace {
@@ -102,16 +104,18 @@ void hold(const Change& change) {
     state().held.push_back(held);
 }
 
-void release(const Held& held) {
+void release(const Held& held) try {
     const auto element = held.element.get();
     if (!element) return;
     element.UnregisterPropertyChangedCallback(held.property, held.token);
-    if (held.fromWindows == winrt::Windows::UI::Xaml::DependencyProperty::UnsetValue() ||
-        held.fromWindows.try_as<winrt::Windows::UI::Xaml::Data::BindingExpressionBase>()) {
+    if (const auto bound = held.fromWindows.try_as<BindingExpression>()) {
+        BindingOperations::SetBinding(element, held.property, bound.ParentBinding());
+    } else if (held.fromWindows == DependencyProperty::UnsetValue()) {
         element.ClearValue(held.property);
     } else {
         element.SetValue(held.property, held.fromWindows);
     }
+} catch (...) {
 }
 
 void findChanges(const DependencyObject& node, std::vector<Change>& changes) {
