@@ -3,7 +3,6 @@
 #include <shellscalingapi.h>
 
 #include <algorithm>
-#include <cstdlib>
 #include <stdexcept>
 
 #pragma comment(lib, "shcore")

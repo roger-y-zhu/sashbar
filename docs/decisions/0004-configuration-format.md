@@ -35,4 +35,4 @@ Store one JSON file and read it with the JSON support built into Windows:
 
 - Entries for disconnected monitors are kept and apply again when they return.
 - Changing the format in an incompatible way needs a new `version` and a migration.
-- The file's final location waits for the project name.
+- The file is `%LOCALAPPDATA%\Sashbar\config.json`.
