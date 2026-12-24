@@ -17,6 +17,7 @@ Set-StrictMode -Version 2
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 if (-not $Page) { $Page = Join-Path $PSScriptRoot '..\docs\RESOURCE-USAGE.md' }
 if (-not $DataFolder) { $DataFolder = Join-Path $PSScriptRoot '..\docs\resource-usage' }
+$sashbarOriginals = 'HKCU:\Software\Sashbar\Original'
 $recovery = Join-Path "$env:LOCALAPPDATA" 'Sashbar-measure\original-settings.json'
 $advanced = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 $settingNames = 'TaskbarLocation', 'TaskbarGlomLevel', 'MMTaskbarGlomLevel', 'MMTaskbarMode', 'TaskbarAl', 'ShowSecondsInSystemClock', 'MMTaskbarEnabled'
@@ -50,6 +51,8 @@ function Get-Scenarios($primary, $other) {
     New-Scenario 'See-through 50%' $bottom @{} (New-SeeThrough 50 $false)
     New-Scenario 'Fully see-through' $bottom @{} (New-SeeThrough 100 $false)
     New-Scenario 'See-through 50%, solid behind a maximised window' $bottom @{} (New-SeeThrough 50 $true)
+    New-Scenario 'Auto-hide at the bottom (Windows setting)' $bottom @{ AutoHide = 1 }
+    New-Scenario 'Auto-hide on the left' $side $left @{ autoHide = $true }
     New-Scenario 'Compact clock' $side $left @{ extras = @{ compactClock = $true } }
     New-Scenario 'Weekday in the clock' $bottom @{} @{ extras = @{ weekday = $true } }
     New-Scenario 'Custom date format' $bottom @{} @{ extras = @{ dateFormat = 'ddd d MMM' } }
@@ -187,6 +190,8 @@ using System;
 using System.Runtime.InteropServices;
 public static class Native {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct BarData { public uint Size; public IntPtr Window; public uint Message, Edge; public Rect Bounds; public IntPtr Param; }
+    [DllImport("shell32.dll")] public static extern UIntPtr SHAppBarMessage(uint message, ref BarData data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, string title);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
@@ -243,6 +248,26 @@ function Set-WindowsSettings($values) {
         }
     }
     [void][Native]::SendNotifyMessage([IntPtr]0xffff, 0x1a, [IntPtr]::Zero, 'TraySettings')
+}
+
+function Get-AutoHide {
+    $data = [Native+BarData]::new()
+    $data.Size = [Runtime.InteropServices.Marshal]::SizeOf($data)
+    ([Native]::SHAppBarMessage(4, [ref]$data).ToUInt64() -band 1) -eq 1
+}
+
+function Set-AutoHide([bool]$on) {
+    $data = [Native+BarData]::new()
+    $data.Size = [Runtime.InteropServices.Marshal]::SizeOf($data)
+    $state = [Native]::SHAppBarMessage(4, [ref]$data).ToUInt64()
+    if ($on) { $state = $state -bor 1 } else { $state = $state -band (-bnot [uint64]1) }
+    $data.Param = [IntPtr][long]$state
+    [void][Native]::SHAppBarMessage(10, [ref]$data)
+}
+
+function Move-MouseAway {
+    $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    [void][Native]::SetCursorPos($bounds.Left + [int]($bounds.Width / 2), $bounds.Top + [int]($bounds.Height / 2))
 }
 
 function Get-Counters($processId) {
@@ -342,10 +367,12 @@ function Get-Displays {
 function Assert-Applied($scenario, $status) {
     if ($null -ne $scenario.Config) {
         if (-not (Get-Process sashbar -ErrorAction SilentlyContinue)) { throw 'Sashbar did not stay running' }
-        $changesTaskbar = $scenario.Config.ContainsKey('monitors') -or $scenario.Config.ContainsKey('extras')
+        $changesTaskbar = $scenario.Config.ContainsKey('monitors') -or $scenario.Config.ContainsKey('extras') -or $scenario.Config.ContainsKey('autoHide')
         $expected = $(if ($changesTaskbar) { '^On\.' } else { '^Ready\.' })
         if ($status -notmatch $expected -or $status -match 'TranslucentTB|High contrast') { throw "Sashbar reported: $status" }
     }
+    $hiding = $scenario.Windows['AutoHide'] -eq 1 -or ($null -ne $scenario.Config -and $scenario.Config.ContainsKey('autoHide'))
+    if ((Get-AutoHide) -ne $hiding) { throw 'auto-hide is not as this setting needs it' }
     $displays = @(Get-Displays)
     if ($scenario.Windows['TaskbarLocation'] -eq 0 -and ($displays | Where-Object Primary).Edge -ne 'left') {
         throw 'Windows did not move the main taskbar'
@@ -418,6 +445,13 @@ foreach ($name in $settingNames) {
     if ($saved.PSObject.Properties[$name]) { $originals[$name] = $saved.$name }
 }
 [void](New-Item -ItemType Directory -Force (Split-Path $recovery))
+foreach ($name in 'AutoHide', 'AutoHideRecord') {
+    if ($saved.PSObject.Properties[$name]) { $originals[$name] = [bool]$saved.$name }
+}
+if (-not $originals.ContainsKey('AutoHide')) {
+    $originals.AutoHide = Get-AutoHide
+    $originals.AutoHideRecord = $null -ne (Get-ItemProperty $sashbarOriginals -Name AutoHide -ErrorAction SilentlyContinue)
+}
 $originals | ConvertTo-Json | Set-Content $recovery -Encoding UTF8
 $running = @(Get-CimInstance Win32_Process -Filter "Name='sashbar.exe'") | Select-Object -First 1
 $temporary = Join-Path ([IO.Path]::GetTempPath()) "sashbar-measure-$PID"
@@ -437,6 +471,8 @@ try {
                 foreach ($name in $scenario.Windows.Keys) { $settings[$name] = $scenario.Windows[$name] }
                 Set-WindowsSettings $settings
                 Restart-Explorer
+                Set-AutoHide ($scenario.Windows['AutoHide'] -eq 1)
+                Move-MouseAway
                 $status = ''
                 if ($null -ne $scenario.Config) {
                     $config = @{ version = 1; enabled = $true; monitors = @() }
@@ -458,6 +494,7 @@ try {
                         'windows' { $usage = Measure-Phase $ActiveSeconds $cycleWindow 500 }
                     }
                     if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
+                    Move-MouseAway
                     [pscustomobject]@{
                         scenario = $scenario.Name; base = $scenario.Base; round = $round; phase = $phase
                         sashbarMB = $usage.sashbar.MB; sashbarCpu = $usage.sashbar.Cpu; sashbarGpu = $usage.sashbar.Gpu
@@ -489,6 +526,13 @@ try {
     } catch { Write-Warning "Could not restore the taskbar settings: $_" }
     try { Stop-Sashbar } catch { Write-Warning $_ }
     try { Restart-Explorer } catch { Write-Warning $_ }
+    try {
+        Set-AutoHide $originals.AutoHide
+        if (-not $originals.AutoHideRecord) { Remove-ItemProperty $sashbarOriginals -Name AutoHide -ErrorAction SilentlyContinue }
+    } catch {
+        $restored = $false
+        Write-Warning "Could not restore auto-hide: $_"
+    }
     if ($restored) { Remove-Item $recovery -ErrorAction SilentlyContinue }
     if ($running) {
         if ($running.CommandLine -match '\sattach\s+(.+)$') { Start-Process $Sashbar -ArgumentList 'attach', $Matches[1] }
