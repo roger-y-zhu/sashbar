@@ -1,6 +1,23 @@
+#include <winres.h>
+
 #include "resource.h"
 
 kAppIcon ICON "app.ico"
+
+kMouseDialog DIALOGEX 0, 0, 240, 133
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sashbar mouse shortcuts"
+FONT 9, "Segoe UI"
+BEGIN
+    AUTOCHECKBOX "Scroll on the taskbar to change the &volume", kMouseScrollVolume, 7, 7, 226, 10
+    AUTOCHECKBOX "&Middle-click a button to close its window", kMouseMiddleClickClose, 7, 23, 226, 10
+    AUTOCHECKBOX "Click a &combined button to cycle through its windows", kMouseCycleGroup, 7, 39, 226, 10
+    AUTOCHECKBOX "Scroll over buttons to &switch windows", kMouseScrollSwitch, 7, 55, 226, 10
+    LTEXT "&Double-click empty taskbar space:", IDC_STATIC, 7, 74, 118, 9
+    COMBOBOX kMouseDoubleClick, 129, 72, 104, 60, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    LTEXT "Changes apply straight away.", IDC_STATIC, 7, 93, 226, 9
+    DEFPUSHBUTTON "Close", IDOK, 183, 112, 50, 14
+END
 
 #define TEXT_OF(value) #value
 #define VERSION_TEXT(major, minor, patch) TEXT_OF(major) "." TEXT_OF(minor) "." TEXT_OF(patch)

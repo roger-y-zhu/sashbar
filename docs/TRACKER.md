@@ -71,13 +71,14 @@ From 2026-12-24, in the same virtual machine as the prototype gates.
 | Windows settings | Passed: changing position, combining and "Show windows on", restoring originals including an absent one, and 8 changes of Windows' own position while active |
 | Displays | Passed with three monitors in mixed layouts, 100% to 200% scaling, mixed scaling, portrait, and changing the main display. This found and fixed two defects: bars sharing one width, and a bar losing its width after the main display changed |
 | Resources | 1.9 MB of private memory and no measurable processor time over 40 seconds, measured twice |
+| Redesigned settings window ([decision 0009](decisions/0009-apply-settings-straight-away.md)) | Passed: changes applying at once, a rejected width, restoring and undoing it, names and status exposed to screen readers, a damaged settings file, a display changing size while the window is open, the tray menu, and the warning after Explorer closes twice |
 | Installer | Passed, silently and by hand: install, upgrade while active, reinstall, and uninstall while active. Uninstalling restored the taskbar without restarting Explorer |
 
 The virtual machine sometimes hangs while restarting. It did so in 1 of 6 restarts with Sashbar and 1 of 6 without it, which is too few to compare the rates.
 
 On 2026-12-24 the released 0.1.0 installer was tried on one everyday PC with two monitors, one of them portrait, at 125% and 100% scaling. Installing, a narrow left taskbar with a separate bottom one, labels on both, exiting and reopening all worked without Explorer restarting. Sashbar used about 2.5 MB of private memory and no measurable processor time over 30 seconds. A first attempt, installed from inside another packaged app, kept its settings in that app's private registry copy, so Explorer ignored the combining setting. Installing normally fixed it.
 
-Not tested: long-term use and restarting on a physical PC, signing out and back in without a restart, connecting a monitor while the settings window is open, and a hidden side bar reappearing when pointed at. Known limitations are in the [user guide](USER-GUIDE.md#known-limitations).
+Not tested: long-term use and restarting on a physical PC, signing out and back in without a restart, connecting a monitor while the settings window is open, the redesigned window with a real screen reader or on an unsupported Windows build, and a hidden side bar reappearing when pointed at. Known limitations are in the [user guide](USER-GUIDE.md#known-limitations).
 
 ## Phase 5: Public release
 
@@ -86,7 +87,7 @@ Not tested: long-term use and restarting on a physical PC, signing out and back 
 - [x] Document known limitations and Windows compatibility
 - [x] Build the installer automatically
 - [x] Publish 0.1.0 as a pre-release
-- [ ] Make the repository public
+- [x] Make the repository public
 
 ## Features
 

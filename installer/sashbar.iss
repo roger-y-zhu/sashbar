@@ -31,7 +31,7 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
 Name: "{autoprograms}\Sashbar"; Filename: "{app}\sashbar.exe"
 
 [Run]
-Filename: "{app}\sashbar.exe"; Description: "Open Sashbar"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\sashbar.exe"; Description: "Open Sashbar and choose settings"; Flags: postinstall nowait skipifsilent
 
 [Code]
 const
