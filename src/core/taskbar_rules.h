@@ -2,6 +2,7 @@
 #include <windows.h>
 
 #include <optional>
+#include <string_view>
 
 #include "core/config.h"
 
@@ -27,3 +28,10 @@ private:
     int misses_ = 0;
     bool ignored_ = false;
 };
+
+inline constexpr int kWindowsSideTrayWidth = 160;
+
+int trayColumns(int barWidth, int icons);
+int networkColumns(int barWidth, int icons);
+double stackedButtonHeight(double rowHeights, int rows);
+double clockFontSize(int barWidth, double preferred, std::wstring_view text);

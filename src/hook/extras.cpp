@@ -1,5 +1,6 @@
 #include "hook/extras.h"
 
+#include "core/taskbar_rules.h"
 #include "hook/frame.h"
 
 #include <winrt/Windows.UI.Xaml.Automation.h>
@@ -22,7 +23,9 @@ using winrt::Windows::UI::Xaml::FrameworkElement;
 using winrt::Windows::UI::Xaml::UIElement;
 using winrt::Windows::UI::Xaml::Visibility;
 using winrt::Windows::UI::Xaml::Automation::AutomationProperties;
+using winrt::Windows::UI::Xaml::Controls::ItemsPresenter;
 using winrt::Windows::UI::Xaml::Controls::TextBlock;
+using winrt::Windows::UI::Xaml::Controls::WrapGrid;
 using winrt::Windows::UI::Xaml::Data::BindingExpression;
 using winrt::Windows::UI::Xaml::Data::BindingOperations;
 using winrt::Windows::UI::Xaml::Media::VisualTreeHelper;
@@ -30,14 +33,20 @@ using winrt::Windows::UI::Xaml::Media::VisualTreeHelper;
 namespace {
 
 constexpr double kCompactFontSize = 10.5;
+constexpr double kClockFontSize = 12;
 constexpr double kTrayIconWidth = 24;
+constexpr double kNetworkRowHeight = 38;
 constexpr std::chrono::milliseconds kSettleTime{200};
+
+using winrt::Windows::UI::Xaml::TextWrapping;
+using winrt::Windows::UI::Xaml::Controls::Orientation;
+using winrt::Windows::UI::Xaml::Controls::StackPanel;
 
 struct DateText {
     std::wstring format;
 };
 
-using Value = std::variant<double, Visibility, DateText>;
+using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping>;
 
 struct Change {
     DependencyObject element;
@@ -58,6 +67,7 @@ struct Bar {
     HWND window;
     FrameworkElement root;
     double backgroundOpacity;
+    int sideWidth;
 };
 
 struct State {
@@ -79,15 +89,22 @@ winrt::hstring today(const std::wstring& format) {
     return text;
 }
 
+template <class T>
+IInspectable unlessAlready(const IInspectable& current, T wanted, T absent) {
+    return winrt::unbox_value_or<T>(current, absent) != wanted ? winrt::box_value(wanted) : IInspectable{nullptr};
+}
+
 bool write(const DependencyObject& element, const DependencyProperty& property, const Value& value) {
     const IInspectable current = element.GetValue(property);
     IInspectable next{nullptr};
     if (const auto* number = std::get_if<double>(&value)) {
         if (winrt::unbox_value_or<double>(current, -1.0) != *number) next = winrt::box_value(*number);
     } else if (const auto* visibility = std::get_if<Visibility>(&value)) {
-        if (winrt::unbox_value_or<Visibility>(current, Visibility::Visible) != *visibility) {
-            next = winrt::box_value(*visibility);
-        }
+        next = unlessAlready(current, *visibility, Visibility::Visible);
+    } else if (const auto* orientation = std::get_if<Orientation>(&value)) {
+        next = unlessAlready(current, *orientation, Orientation::Vertical);
+    } else if (const auto* wrapping = std::get_if<TextWrapping>(&value)) {
+        next = unlessAlready(current, *wrapping, TextWrapping::NoWrap);
     } else {
         const winrt::hstring text = today(std::get<DateText>(value).format);
         if (!text.empty() && winrt::unbox_value_or<winrt::hstring>(current, L"") != text) next = winrt::box_value(text);
@@ -135,7 +152,29 @@ void release(const Held& held) try {
 } catch (...) {
 }
 
-void findChanges(const DependencyObject& node, bool side, double opacity, bool background, std::vector<Change>& changes) {
+FrameworkElement ancestorNamed(DependencyObject node, std::wstring_view name) {
+    while ((node = VisualTreeHelper::GetParent(node))) {
+        const auto element = node.try_as<FrameworkElement>();
+        if (element && element.Name() == name) return element;
+    }
+    return nullptr;
+}
+
+double heightToStack(const DependencyObject& panel) {
+    double total = 0;
+    int rows = 0;
+    const int count = VisualTreeHelper::GetChildrenCount(panel);
+    for (int i = 0; i < count; ++i) {
+        const auto row = VisualTreeHelper::GetChild(panel, i).try_as<FrameworkElement>();
+        if (!row || row.ActualHeight() <= 0) continue;
+        total += row.ActualHeight();
+        ++rows;
+    }
+    return stackedButtonHeight(total, rows);
+}
+
+void findChanges(const DependencyObject& node, bool side, double opacity, bool background, int narrowWidth, bool tray,
+                 std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
     const bool compact = side && (extras.flags & kCompactClock);
     const wchar_t* const format = side ? extras.sideDateFormat : extras.dateFormat;
@@ -147,11 +186,34 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool b
         background = background || (opacity < 1.0 && winrt::get_class_name(element) == L"Taskbar.TaskbarBackground");
         if (const auto text = node.try_as<TextBlock>()) {
             const bool date = name == L"DateInnerTextBlock";
-            if ((date || name == L"TimeInnerTextBlock") && compact) {
-                changes.push_back({node, TextBlock::FontSizeProperty(), kCompactFontSize});
+            if (date || name == L"TimeInnerTextBlock") {
+                const double preferred = compact ? kCompactFontSize : kClockFontSize;
+                const double size = narrowWidth ? clockFontSize(narrowWidth, preferred, text.Text()) : preferred;
+                if (compact || size < kClockFontSize) changes.push_back({node, TextBlock::FontSizeProperty(), size});
+                if (narrowWidth) changes.push_back({node, TextBlock::TextWrappingProperty(), TextWrapping::Wrap});
             }
             if (date && format[0]) {
                 changes.push_back({node, TextBlock::TextProperty(), DateText{format}});
+            }
+        }
+        if (narrowWidth && winrt::get_class_name(element) == L"SystemTray.SystemTrayFrame") {
+            changes.push_back({node, FrameworkElement::WidthProperty(), static_cast<double>(narrowWidth)});
+            tray = true;
+        }
+        if (const auto grid = tray ? node.try_as<WrapGrid>() : nullptr) {
+            const int items = VisualTreeHelper::GetChildrenCount(node);
+            const auto network = ancestorNamed(node, L"ControlCenterButton");
+            const int columns = network ? networkColumns(narrowWidth, items) : trayColumns(narrowWidth, items);
+            if (network && items > columns) {
+                const int rows = (items + columns - 1) / columns;
+                changes.push_back({network, FrameworkElement::HeightProperty(), rows * kNetworkRowHeight});
+            }
+            changes.push_back({node, WrapGrid::ItemWidthProperty(), static_cast<double>(narrowWidth / columns)});
+        }
+        if (tray && node.try_as<StackPanel>() && VisualTreeHelper::GetParent(node).try_as<ItemsPresenter>()) {
+            if (const auto button = ancestorNamed(node, L"NotificationCenterButton")) {
+                changes.push_back({node, StackPanel::OrientationProperty(), Orientation::Vertical});
+                changes.push_back({button, FrameworkElement::HeightProperty(), heightToStack(node)});
             }
         }
         if ((extras.flags & kHideStart) && AutomationProperties::GetAutomationId(element) == L"StartButton") {
@@ -167,15 +229,19 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool b
         }
     }
     const int count = VisualTreeHelper::GetChildrenCount(node);
-    for (int i = 0; i < count; ++i) findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, background, changes);
+    for (int i = 0; i < count; ++i) {
+        findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, background, narrowWidth, tray, changes);
+    }
 }
 
 void refresh() {
     std::vector<Change> changes;
-    for (const auto& [window, root, opacity] : state().bars) {
+    for (const auto& [window, root, opacity, sideWidth] : state().bars) {
         RECT bounds{};
         GetWindowRect(window, &bounds);
-        findChanges(root, bounds.bottom - bounds.top > bounds.right - bounds.left, opacity, false, changes);
+        const bool side = bounds.bottom - bounds.top > bounds.right - bounds.left;
+        const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
+        findChanges(root, side, opacity, false, narrowWidth, false, changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
@@ -228,12 +294,13 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().watches.clear();
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
-    for (const auto& [bar, seeThrough] : bars) {
-        if (!extrasOn && !seeThrough) continue;
+    for (const auto& [bar, seeThrough, sideWidth] : bars) {
+        const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
+        if (!extrasOn && !seeThrough && !narrow) continue;
         const auto frame = frameOf(bar);
         if (!frame) continue;
         const auto root = rootOf(frame);
-        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0});
+        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth});
         state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
             try {
                 refreshSoon();

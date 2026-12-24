@@ -1,5 +1,46 @@
 #include "core/taskbar_rules.h"
 
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+constexpr int kTrayCellWidth = 32;
+constexpr int kNetworkCellWidth = 24;
+constexpr double kStackedRowSpacing = 4;
+constexpr double kWindowsClockButtonHeight = 44;
+constexpr int kMostTrayColumns = 3;
+constexpr int kClockPadding = 8;
+constexpr double kClockCharacterWidth = 6.3;
+constexpr double kClockTextSize = 12;
+constexpr double kSmallestClockSize = 7;
+constexpr double kClockSizeStepsPerPoint = 2;
+
+}
+
+int trayColumns(int barWidth, int icons) {
+    return std::clamp(barWidth / kTrayCellWidth, 1, std::clamp(icons, 1, kMostTrayColumns));
+}
+
+int networkColumns(int barWidth, int icons) {
+    return std::clamp(barWidth / kNetworkCellWidth, 1, std::max(icons, 1));
+}
+
+double stackedButtonHeight(double rowHeights, int rows) {
+    return std::max(kWindowsClockButtonHeight, std::ceil(rowHeights + kStackedRowSpacing * (rows + 1)));
+}
+
+double clockFontSize(int barWidth, double preferred, std::wstring_view text) {
+    size_t longest = 1;
+    for (size_t word = 0; const wchar_t character : text) {
+        word = character == L' ' ? 0 : word + 1;
+        longest = std::max(longest, word);
+    }
+    const double fitting = kClockTextSize * (barWidth - kClockPadding) / (kClockCharacterWidth * static_cast<double>(longest));
+    const double stepped = std::floor(fitting * kClockSizeStepsPerPoint) / kClockSizeStepsPerPoint;
+    return std::clamp(stepped, kSmallestClockSize, preferred);
+}
+
 bool CrashGuard::explorerExited(ULONGLONG now) {
     const bool quick = attachedAt_ && now - *attachedAt_ < kWindowMs;
     attachedAt_.reset();

@@ -10,14 +10,17 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "app/look_watch.h"
 #include "app/mouse_input.h"
 #include "app/resource.h"
+#include "app/restart_explorer.h"
 #include "app/settings_window.h"
 #include "app/startup.h"
 #include "core/config.h"
+#include "core/loaded_module.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/taskbar_layout.h"
@@ -41,13 +44,25 @@ std::string installedTaskbarIdentity() {
     return identity;
 }
 
+constexpr wchar_t kHookName[] = L"sashbar-hook.dll";
+
+std::filesystem::path hookFile() { return executablePath().parent_path() / kHookName; }
+
+bool otherVersionLoaded(DWORD explorer) {
+    const auto mine = fileStamp(hookFile());
+    return mine && hasOtherCopy(explorer, kHookName, *mine);
+}
+
 void diagnose() {
     const std::string identity = installedTaskbarIdentity();
     const TaskbarLayout* const build = findLayout(identity);
     const wchar_t* const support = !build ? L"not supported, so the DLL would do nothing"
                                    : build->tested ? L"supported"
                                                    : L"untested, and switched on only because this is a test build";
-    wprintf(L"Taskbar.dll build: %hs (%s)\n\n", identity.empty() ? "unknown" : identity.c_str(), support);
+    wprintf(L"Taskbar.dll build: %hs (%s)\n", identity.empty() ? "unknown" : identity.c_str(), support);
+    DWORD explorer = 0;
+    GetWindowThreadProcessId(FindWindowW(L"Shell_TrayWnd", nullptr), &explorer);
+    wprintf(L"Another Sashbar version loaded in Explorer: %s\n\n", explorer && otherVersionLoaded(explorer) ? L"yes" : L"no");
 
     const auto bars = listTaskbars();
     for (const auto& monitor : listMonitors()) {
@@ -67,6 +82,7 @@ void diagnose() {
 constexpr LRESULT kStopped = -1;
 constexpr LRESULT kUnsupported = -2;
 constexpr LRESULT kNothingToDo = -3;
+constexpr LRESULT kOtherVersionLoaded = -4;
 
 class Attachment {
 public:
@@ -77,7 +93,7 @@ public:
         if (GetLastError() == ERROR_ALREADY_EXISTS) throw std::runtime_error("the app is already attached");
         state_ = static_cast<SharedState*>(MapViewOfFile(mapping_.get(), FILE_MAP_WRITE, 0, 0, sizeof(SharedState)));
         if (!state_) winrt::throw_last_error();
-        library_ = LoadLibraryW((executablePath().parent_path() / L"sashbar-hook.dll").c_str());
+        library_ = LoadLibraryW(hookFile().c_str());
         if (library_) hookProc_ = reinterpret_cast<HOOKPROC>(GetProcAddress(library_, "HookProc"));
         if (!hookProc_) winrt::throw_last_error();
     }
@@ -111,6 +127,7 @@ public:
             const bool windowsCanHide = state_->barCount == 0 && readSetting(kMainPosition) == static_cast<DWORD>(Edge::bottom);
             return windowsCanHide ? kNothingToDo : kUnsupported;
         }
+        if (otherVersionLoaded(processId)) return kOtherVersionLoaded;
         const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, hookProc_, library_, thread);
         if (!hook) return 0;
         guard_.attached(GetTickCount64());
@@ -196,7 +213,8 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
         case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
         case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
         case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
-        case kUnsupported: return L"Unavailable. Custom widths, separate positions, separate combining, see-through, mouse shortcuts, hiding on the sides or top and some extras have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support them.";
+        case kUnsupported: return L"Unavailable. Sashbar is not tested with this Windows version, so custom widths and its other changes are off. Update Windows and Sashbar.";
+        case kOtherVersionLoaded: return L"Not on yet. Another Sashbar version is still loaded. Restart Explorer in Sashbar's settings; folder windows will close.";
         default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
     }
 }
@@ -269,6 +287,11 @@ private:
             if (LOWORD(wParam) == kCommandSettings) openSettings();
             if (LOWORD(wParam) == kCommandExit) PostQuitMessage(0);
             if (LOWORD(wParam) == kCommandRestore) stopFollowingSetups();
+            if (LOWORD(wParam) == kCommandRestartExplorer) restartOldExplorer();
+            if (LOWORD(wParam) == kCommandExplorerRestarted) {
+                restarting_ = false;
+                applySoon();
+            }
             return 0;
         }
         if (message == kTrayMessage) {
@@ -322,6 +345,18 @@ private:
         SetForegroundWindow(window_);
         TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, x, y, window_, nullptr);
         DestroyMenu(menu);
+    }
+
+    void restartOldExplorer() {
+        DWORD explorer = 0;
+        GetWindowThreadProcessId(FindWindowW(L"Shell_TrayWnd", nullptr), &explorer);
+        if (restarting_ || lastResult_ != kOtherVersionLoaded || !explorer) return;
+        restarting_ = true;
+        offerExplorerRestart(false);
+        restartThread_ = std::jthread([explorer, window = window_] {
+            restartExplorer(explorer);
+            PostMessageW(window, WM_COMMAND, kCommandExplorerRestarted, 0);
+        });
     }
 
     void setMouseShortcuts() {
@@ -409,8 +444,10 @@ private:
         } else if (looks && shown == kAttached && looks_.conditions().highContrast) {
             status_ = L"On. High contrast is on, so Sashbar keeps the taskbars solid.";
         }
+        offerExplorerRestart(shown == kOtherVersionLoaded && !restarting_);
         showStatus(status_);
-        updateTrayIcon(shown != lastResult_ && (shown == kStopped || shown == kUnsupported) && !settingsOpen());
+        const bool warns = shown == kStopped || shown == kUnsupported || shown == kOtherVersionLoaded;
+        updateTrayIcon(shown != lastResult_ && warns && !settingsOpen());
         lastResult_ = shown;
         wprintf(L"%s\n", status_);
     }
@@ -444,6 +481,8 @@ private:
     LRESULT lastResult_ = 0;
     int retries_ = 0;
     int settlingPasses_ = 0;
+    bool restarting_ = false;
+    std::jthread restartThread_;
 };
 
 std::filesystem::path defaultConfigFile() {

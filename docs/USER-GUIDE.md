@@ -3,7 +3,7 @@
 ## Install
 
 1. Download `sashbar-<version>-setup.exe` from the [releases page](https://github.com/roger-y-zhu/sashbar/releases).
-2. Run it. It installs for your account only and does not need administrator rights.
+2. Run it. It installs for your account only and does not need administrator rights. The first time, you can choose another folder on this PC; network and removable drives are not allowed. Later updates keep the folder you chose. On a shared PC, choose a folder only you can change, because Sashbar runs from it when you sign in.
 3. Choose your settings in the window that opens. Each change applies straight away. A typed width applies when you press Enter or move to another setting.
 
 To open the settings again, select the Sashbar icon near the clock, which may be among the hidden icons, or open Sashbar from the Start menu.
@@ -11,6 +11,8 @@ To open the settings again, select the Sashbar icon near the clock, which may be
 The installer is not signed, so Windows may show a "Windows protected your PC" warning. Only continue if you downloaded it from this repository.
 
 When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
+
+Uninstalling and then installing a different version can leave the old one loaded in Windows Explorer. Sashbar then says so and offers **Restart Explorer**, which closes open folder windows.
 
 ## Mouse shortcuts
 
@@ -85,7 +87,7 @@ Widths, see-through taskbars, and separate positions and combining for other dis
 
 ### Moving the taskbar
 
-Putting the taskbar anywhere but the bottom also needs Windows to support it. Microsoft began adding this with the [August 2026 preview update, KB5120998](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/08/kb5120998-windows-11-24h2-25h2-update), and releases such features in stages, so two PCs on the same build can differ. If **Settings > Personalisation > Taskbar > Taskbar behaviours** has no **Taskbar position** option, your PC cannot move its taskbar yet.
+Putting the taskbar anywhere but the bottom also needs Windows to support it. Microsoft began adding this with the [August 2026 preview update, KB5120998](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/08/kb5120998-windows-11-24h2-25h2-update), and releases such features in stages, so two PCs on the same build can differ. If **Settings > Personalisation > Taskbar > Taskbar behaviours** has no **Taskbar position** option, your PC cannot move its taskbar yet. Open **Settings > Windows Update**, install everything offered, restart, then look again. In one test, a single ordinary update added the option without "Get the latest updates as soon as they're available". Because of the staged release, it may not do so on every PC.
 
 Sashbar finds this out by checking whether the main taskbar moved, so it cannot tell until you choose a position for the main display. About five seconds later, if the taskbar has not moved, the settings window says so and turns off the position lists, side widths and side layouts.
 
@@ -105,7 +107,7 @@ Changes apply straight away. All except seconds, including the mouse shortcuts, 
 
 - Windows itself only hides a taskbar at the bottom. **Hide the taskbar automatically on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, separate positions, combining and extras** selected.
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
-- Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps and the tray icons are slightly clipped.
+- Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps. On a narrow side taskbar the tray icons stack and the date text shrinks. At a width of 48 the network and speaker icons lose a few pixels.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.
 - Connecting or disconnecting a display while the settings window is open clears a width you are still typing.
 - The settings window has no dark mode.

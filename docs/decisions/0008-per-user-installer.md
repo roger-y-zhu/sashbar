@@ -11,7 +11,8 @@ Uninstalling has to undo more than files: the sign-in task, the changed Windows 
 Use Inno Setup to build one installer. It installs for the current user, in `%LOCALAPPDATA%\Programs\Sashbar`, without administrator rights. GitHub Actions builds it, where Inno Setup is already available. Releases are published by hand from that build after it has been tested.
 
 - **Upgrading** closes the app. If Explorer still holds the DLL, Windows closes and restarts Explorer.
-- **Uninstalling** closes the app, runs `sashbar restore`, and moves a loaded DLL to the temporary folder so that Explorer does not need to restart.
+- **Choosing the folder**: a first install offers the folder page, with `%LOCALAPPDATA%\Programs\Sashbar` filled in. The installer refuses network and removable drives and folders it cannot write to. Upgrades keep the existing folder and skip the page.
+- **Uninstalling** closes the app, runs `sashbar restore`, and renames a loaded DLL inside the install folder so that Explorer does not need to restart. A per-user `RunOnce` entry deletes that renamed file at the next sign-in. The folder itself may be left empty.
 
 ## Consequences
 
