@@ -121,6 +121,7 @@ bool setDrawnEdge(void* settings, const BarEdge* wanted) {
 void overrideEdges(std::span<const BarEdge> edges) {
     std::vector<RegistryOverride> reads;
     for (const auto& [bar, edge] : edges) {
+        if (!settingsOf(taskListOf(bar))) continue;
         reads.push_back({static_cast<ULONG_PTR>(GetWindowLongPtrW(bar, 0)), static_cast<DWORD>(edge)});
     }
     if (!overrideRegistryReads(L"TaskbarLocation", kTrayLoadDepth, std::move(reads))) edges = {};
@@ -142,7 +143,6 @@ void overrideEdges(std::span<const BarEdge> edges) {
 void reloadSettings(HWND bar) {
     const HWND taskList = taskListOf(bar);
     void* const settings = settingsOf(taskList);
-    if (!settings) return;
-    SendMessageW(GetParent(taskList), WM_SETTINGCHANGE, 0, 0);
-    raiseChanged(settings);
+    if (const HWND band = GetParent(taskList)) SendMessageW(band, WM_SETTINGCHANGE, 0, 0);
+    if (settings) raiseChanged(settings);
 }

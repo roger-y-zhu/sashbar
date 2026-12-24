@@ -349,7 +349,7 @@ void layOut(size_t columns) {
 
     const int layoutsBottom = addLayouts(columns, kMargin + 88);
     int y = addSections(monitors, columns, kMargin + 88, layoutsBottom);
-    settings.startup = add(WC_BUTTONW, L"&Start when I sign in, so custom widths and positions return", WS_TABSTOP | BS_AUTOCHECKBOX,
+    settings.startup = add(WC_BUTTONW, L"&Start when I sign in, so custom widths, positions and combining return", WS_TABSTOP | BS_AUTOCHECKBOX,
                            kMargin, y, settings.width, 22, kCheckbox);
     check(settings.startup, startsWithWindows());
     y += 38;

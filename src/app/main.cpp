@@ -39,8 +39,11 @@ std::string installedTaskbarIdentity() {
 
 void diagnose() {
     const std::string identity = installedTaskbarIdentity();
-    wprintf(L"Taskbar.dll build: %hs (%s)\n\n", identity.empty() ? "unknown" : identity.c_str(),
-            findLayout(identity) ? L"supported" : L"not supported, so the DLL would do nothing");
+    const TaskbarLayout* const build = findLayout(identity);
+    const wchar_t* const support = !build ? L"not supported, so the DLL would do nothing"
+                                   : build->tested ? L"supported"
+                                                   : L"untested, and switched on only because this is a test build";
+    wprintf(L"Taskbar.dll build: %hs (%s)\n\n", identity.empty() ? "unknown" : identity.c_str(), support);
 
     const auto bars = listTaskbars();
     for (const auto& monitor : listMonitors()) {
@@ -258,7 +261,7 @@ private:
     void showMenu(int x, int y) {
         const HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, kCommandSettings, L"&Settings");
-        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and turn off custom widths and positions");
+        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and turn off custom widths, positions and combining");
         SetMenuDefaultItem(menu, kCommandSettings, FALSE);
         SetForegroundWindow(window_);
         TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, x, y, window_, nullptr);
