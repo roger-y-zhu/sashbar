@@ -22,6 +22,7 @@ C++, Rust, C# and a C++ and C# hybrid were compared for the technology. All face
 - Use C++20 for everything, with one app and one small DLL loaded into Explorer.
 - Keep the native taskbar. Use Windows' own settings wherever they are enough.
 - Limit the DLL to the taskbar edge per monitor and the side bar's width.
+- Handle mouse shortcuts in the app, using a mouse hook and the accessibility interface, so that they add nothing to Explorer.
 - Do nothing unless the installed `Taskbar.dll` is an exact build that has been tested.
 
 ## How the prototype applies this

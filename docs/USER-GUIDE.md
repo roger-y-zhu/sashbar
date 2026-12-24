@@ -10,6 +10,20 @@ The installer is not signed, so Windows may show a "Windows protected your PC" w
 
 When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
 
+## Mouse shortcuts
+
+Select **Mouse shortcuts** in the settings window. Every shortcut is off until you tick it, and each change applies straight away.
+
+| Shortcut | What it does |
+| --- | --- |
+| Scroll on the taskbar | Changes the volume |
+| Middle-click a button | Closes that window, instead of opening another one. On a combined button it opens the list of windows so you can close one |
+| Click a combined button | Goes to the app's next window, like Ctrl + click |
+| Scroll over buttons | Switches to the next or previous window. Scrolling elsewhere on the taskbar still changes the volume, if that is on |
+| Double-click empty space | Shows the desktop or opens Task Manager |
+
+Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has not been tested with. They have no effect while a window running as administrator is in front.
+
 ## Turn it off or uninstall
 
 | To | Do this |

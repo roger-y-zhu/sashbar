@@ -26,6 +26,8 @@ constexpr int kFieldWidth = kContentWidth - kLabelWidth;
 constexpr int kColumnGap = 32;
 constexpr int kMaxSectionsInOneColumn = 3;
 constexpr int kRestore = 10;
+constexpr int kMouse = 11;
+constexpr int kMouseButtonWidth = 160;
 
 struct MonitorControls {
     std::wstring id;
@@ -185,7 +187,8 @@ void build() {
     settings.enabled = add(WC_BUTTONW, L"&Use these positions and widths", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
     check(settings.enabled, settings.config.enabled);
     y += 28;
-    settings.startup = add(WC_BUTTONW, L"Start when I sign &in", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
+    settings.startup = add(WC_BUTTONW, L"Start when I sign &in", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, right - kMargin - kMouseButtonWidth - 8, 22);
+    add(WC_BUTTONW, L"&Mouse shortcuts...", WS_TABSTOP, right - kMouseButtonWidth, y - 3, kMouseButtonWidth, 28, kMouse);
     check(settings.startup, startsWithWindows());
     y += 36;
     settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, y, settings.width, 36);
@@ -270,9 +273,46 @@ void save() {
     else stopStartingWithWindows();
 }
 
+void chooseMouseShortcuts() {
+    Config config = settings.config;
+    MouseShortcuts& mouse = config.mouse;
+    const HMENU menu = CreatePopupMenu();
+    const auto item = [menu](UINT id, const wchar_t* text, bool on) {
+        AppendMenuW(menu, MF_STRING | (on ? MF_CHECKED : MF_UNCHECKED), id, text);
+    };
+    item(1, L"Scroll on the taskbar to change the &volume", mouse.scrollVolume);
+    item(2, L"&Middle-click a button to close its window", mouse.middleClickClose);
+    item(3, L"Click a &combined button to cycle through its windows", mouse.cycleGroup);
+    item(4, L"Scroll over buttons to &switch windows", mouse.scrollSwitch);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    item(5, L"Double-click empty space to show the &desktop", mouse.doubleClick == DoubleClickAction::showDesktop);
+    item(6, L"Double-click empty space to open &Task Manager", mouse.doubleClick == DoubleClickAction::taskManager);
+
+    RECT button{};
+    GetWindowRect(GetDlgItem(settings.window, kMouse), &button);
+    const int chosen = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTALIGN, button.right, button.bottom,
+                                        settings.window, nullptr);
+    DestroyMenu(menu);
+
+    const auto toggleDoubleClick = [&mouse](DoubleClickAction action) {
+        mouse.doubleClick = mouse.doubleClick == action ? DoubleClickAction::none : action;
+    };
+    switch (chosen) {
+        case 1: mouse.scrollVolume = !mouse.scrollVolume; break;
+        case 2: mouse.middleClickClose = !mouse.middleClickClose; break;
+        case 3: mouse.cycleGroup = !mouse.cycleGroup; break;
+        case 4: mouse.scrollSwitch = !mouse.scrollSwitch; break;
+        case 5: toggleDoubleClick(DoubleClickAction::showDesktop); break;
+        case 6: toggleDoubleClick(DoubleClickAction::taskManager); break;
+        default: return;
+    }
+    apply(config);
+}
+
 void restore() {
     Config config = settings.config;
     config.enabled = false;
+    config.mouse = {};
     apply(config);
     check(settings.enabled, false);
     if (restoreSettings()) announceSettings();
@@ -293,6 +333,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             if (LOWORD(wParam) == IDOK) reportErrors(save);
             if (LOWORD(wParam) == IDCANCEL) DestroyWindow(window);
             if (LOWORD(wParam) == kRestore) reportErrors(restore);
+            if (LOWORD(wParam) == kMouse) reportErrors(chooseMouseShortcuts);
             return 0;
         case WM_CTLCOLORSTATIC:
             SetBkMode(reinterpret_cast<HDC>(wParam), TRANSPARENT);

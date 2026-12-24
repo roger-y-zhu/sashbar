@@ -1,0 +1,519 @@
+#include "app/mouse_input.h"
+
+#include <windows.h>
+#include <dwmapi.h>
+#include <shellapi.h>
+#include <uiautomation.h>
+#include <windowsx.h>
+#include <winrt/base.h>
+
+#include <clocale>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
+#include <deque>
+#include <functional>
+#include <initializer_list>
+#include <mutex>
+#include <thread>
+#include <utility>
+
+#include "core/windows_settings.h"
+
+namespace {
+
+constexpr ULONG_PTR kOwnInput = 0x53617368;
+constexpr ULONGLONG kHitLifetimeMs = 300;
+constexpr ULONGLONG kClickResultMs = 1000;
+constexpr DWORD kShownWhereOpen = 2;
+constexpr DWORD kShownOnMainAndWhereOpen = 1;
+
+constexpr UINT kReplayDown = WM_APP;
+
+enum class Kind { hover, wheel, middleClick, groupClick, emptyClick };
+
+struct Event {
+    Kind kind{};
+    POINT point{};
+    HWND bar{};
+    int delta = 0;
+    DWORD time = 0;
+};
+
+struct Hit {
+    TaskbarTarget target = TaskbarTarget::unknown;
+    int windows = 0;
+    RECT area{};
+};
+
+std::wstring classOf(HWND window) {
+    wchar_t name[128]{};
+    GetClassNameW(window, name, ARRAYSIZE(name));
+    return name;
+}
+
+HWND barAt(POINT point) {
+    const HWND root = GetAncestor(WindowFromPoint(point), GA_ROOT);
+    if (!root) return nullptr;
+    const std::wstring name = classOf(root);
+    return name == L"Shell_TrayWnd" || name == L"Shell_SecondaryTrayWnd" ? root : nullptr;
+}
+
+INPUT mouseInput(DWORD flags) {
+    INPUT input{INPUT_MOUSE};
+    input.mi.dwFlags = flags;
+    input.mi.dwExtraInfo = kOwnInput;
+    return input;
+}
+
+INPUT keyInput(WORD key, bool down) {
+    INPUT input{INPUT_KEYBOARD};
+    input.ki.wVk = key;
+    input.ki.dwFlags = down ? 0 : KEYEVENTF_KEYUP;
+    input.ki.dwExtraInfo = kOwnInput;
+    return input;
+}
+
+void send(std::initializer_list<INPUT> inputs) {
+    std::vector<INPUT> copy(inputs);
+    SendInput(static_cast<UINT>(copy.size()), copy.data(), sizeof(INPUT));
+}
+
+bool buttonsSwapped() { return GetSystemMetrics(SM_SWAPBUTTON) != 0; }
+DWORD primaryDown() { return buttonsSwapped() ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN; }
+DWORD primaryUp() { return buttonsSwapped() ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP; }
+
+std::wstring textOf(BSTR text) {
+    std::wstring result = text ? text : L"";
+    SysFreeString(text);
+    return result;
+}
+
+class Inspector {
+public:
+    Inspector() {
+        automation_ = winrt::try_create_instance<IUIAutomation>(__uuidof(CUIAutomation));
+        if (automation_) automation_->get_ControlViewWalker(walker_.put());
+    }
+
+    Hit hit(POINT point, HWND bar) const {
+        Hit result;
+        result.area = {point.x - 4, point.y - 4, point.x + 5, point.y + 5};
+        winrt::com_ptr<IUIAutomationElement> element;
+        if (!walker_ || FAILED(automation_->ElementFromPoint(point, element.put()))) return result;
+        for (int depth = 0; element && depth < 12; ++depth) {
+            if (isAppButton(element.get())) {
+                result.target = TaskbarTarget::appButton;
+                BSTR name = nullptr;
+                element->get_CurrentName(&name);
+                result.windows = runningWindows(textOf(name));
+                element->get_CurrentBoundingRectangle(&result.area);
+                return result;
+            }
+            if (isControl(element.get())) {
+                result.target = TaskbarTarget::other;
+                element->get_CurrentBoundingRectangle(&result.area);
+                return result;
+            }
+            UIA_HWND window = nullptr;
+            element->get_CurrentNativeWindowHandle(&window);
+            if (static_cast<HWND>(window) == bar) break;
+            winrt::com_ptr<IUIAutomationElement> parent;
+            walker_->GetParentElement(element.get(), parent.put());
+            element = std::move(parent);
+        }
+        if (element) result.target = TaskbarTarget::empty;
+        return result;
+    }
+
+    void print(IUIAutomationElement* element, int depth) const {
+        BSTR type = nullptr, id = nullptr, name = nullptr;
+        element->get_CurrentClassName(&type);
+        element->get_CurrentAutomationId(&id);
+        element->get_CurrentName(&name);
+        wprintf(L"%*s%s | %s | %s\n", depth * 2, L"", textOf(type).c_str(), textOf(id).c_str(), textOf(name).c_str());
+        winrt::com_ptr<IUIAutomationElement> child;
+        walker_->GetFirstChildElement(element, child.put());
+        while (child && depth < 12) {
+            print(child.get(), depth + 1);
+            winrt::com_ptr<IUIAutomationElement> next;
+            walker_->GetNextSiblingElement(child.get(), next.put());
+            child = std::move(next);
+        }
+    }
+
+    void printBar(HWND bar) const {
+        winrt::com_ptr<IUIAutomationElement> element;
+        if (walker_ && SUCCEEDED(automation_->ElementFromHandle(bar, element.put())) && element) print(element.get(), 0);
+    }
+
+private:
+    static bool isAppButton(IUIAutomationElement* element) {
+        BSTR type = nullptr, id = nullptr;
+        element->get_CurrentClassName(&type);
+        element->get_CurrentAutomationId(&id);
+        const std::wstring className = textOf(type);
+        return textOf(id).starts_with(L"Appid:") || className.find(L"TaskListButton") != std::wstring::npos;
+    }
+
+    static bool isControl(IUIAutomationElement* element) {
+        CONTROLTYPEID type = 0;
+        element->get_CurrentControlType(&type);
+        for (const CONTROLTYPEID control : {UIA_ButtonControlTypeId, UIA_SplitButtonControlTypeId, UIA_MenuItemControlTypeId,
+                                            UIA_ListItemControlTypeId, UIA_EditControlTypeId, UIA_HyperlinkControlTypeId}) {
+            if (type == control) return true;
+        }
+        return false;
+    }
+
+    winrt::com_ptr<IUIAutomation> automation_;
+    winrt::com_ptr<IUIAutomationTreeWalker> walker_;
+};
+
+bool isAppWindow(HWND window) {
+    if (!IsWindowVisible(window) || !GetWindowTextLengthW(window)) return false;
+    DWORD cloaked = 0;
+    DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    if (cloaked) return false;
+    const LONG_PTR style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+    if (style & WS_EX_APPWINDOW) return true;
+    if ((style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) || GetWindow(window, GW_OWNER)) return false;
+    const std::wstring name = classOf(window);
+    return name != L"Progman" && name != L"WorkerW" && name != L"Shell_TrayWnd" && name != L"Shell_SecondaryTrayWnd";
+}
+
+std::wstring appOf(HWND window) {
+    DWORD processId = 0;
+    GetWindowThreadProcessId(window, &processId);
+    const winrt::handle process{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId)};
+    wchar_t path[MAX_PATH]{};
+    DWORD size = ARRAYSIZE(path);
+    if (process && QueryFullProcessImageNameW(process.get(), 0, path, &size) &&
+        std::wstring_view(path).find(L"ApplicationFrameHost.exe") == std::wstring_view::npos) {
+        return path;
+    }
+    return std::to_wstring(reinterpret_cast<ULONG_PTR>(window));
+}
+
+std::vector<AppWindow> appWindows() {
+    std::vector<AppWindow> windows;
+    EnumWindows(
+        [](HWND window, LPARAM result) -> BOOL {
+            if (isAppWindow(window)) {
+                reinterpret_cast<std::vector<AppWindow>*>(result)->insert(
+                    reinterpret_cast<std::vector<AppWindow>*>(result)->begin(), {window, appOf(window)});
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&windows));
+    return windows;
+}
+
+bool isShownOn(HWND window, HWND bar) {
+    const DWORD mode = readSetting(kWindowsShownOn);
+    const bool mainBar = classOf(bar) == L"Shell_TrayWnd";
+    if (mode != kShownWhereOpen && !(mode == kShownOnMainAndWhereOpen && !mainBar)) return true;
+    return MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) == MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST);
+}
+
+class Actions {
+public:
+    explicit Actions(MouseShortcuts shortcuts) : shortcuts_(shortcuts) {}
+
+    void wheel(const Event& event, TaskbarTarget target) {
+        const WheelAction action = wheelAction(shortcuts_, target);
+        const int steps = (action == WheelAction::volume ? volumeWheel_ : switchWheel_).add(event.delta);
+        for (int i = 0; i < std::abs(steps); ++i) {
+            if (action == WheelAction::volume) {
+                const WORD key = steps > 0 ? VK_VOLUME_UP : VK_VOLUME_DOWN;
+                send({keyInput(key, true), keyInput(key, false)});
+            } else if (action == WheelAction::switchWindow) {
+                switchWindow(event.bar, steps > 0 ? -1 : 1);
+            }
+        }
+    }
+
+    void close(const Event& event, const Hit& hit) {
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        if (!PtInRect(&hit.area, cursor)) return;
+        if (hit.target != TaskbarTarget::appButton || !hit.windows || barAt(event.point) != event.bar) {
+            send({mouseInput(MOUSEEVENTF_MIDDLEDOWN), mouseInput(MOUSEEVENTF_MIDDLEUP)});
+            return;
+        }
+        const HWND before = GetForegroundWindow();
+        std::vector<std::pair<HWND, bool>> windows;
+        for (const auto& window : appWindows()) windows.emplace_back(window.window, IsIconic(window.window) != FALSE);
+        send({mouseInput(primaryDown()), mouseInput(primaryUp())});
+        const ULONGLONG deadline = GetTickCount64() + kClickResultMs;
+        while (GetTickCount64() < deadline) {
+            Sleep(25);
+            const HWND foreground = GetForegroundWindow();
+            for (const auto& [window, wasMinimised] : windows) {
+                const bool minimised = !wasMinimised && IsIconic(window);
+                const bool activated = window == foreground && window != before && !IsIconic(window);
+                if (!minimised && !activated) continue;
+                PostMessageW(window, WM_SYSCOMMAND, SC_CLOSE, 0);
+                return;
+            }
+        }
+    }
+
+    void groupClick(const Hit& hit) const {
+        if (hit.target == TaskbarTarget::appButton && hit.windows > 1) {
+            send({keyInput(VK_CONTROL, true), mouseInput(primaryDown()), mouseInput(primaryUp()), keyInput(VK_CONTROL, false)});
+        } else {
+            send({mouseInput(primaryDown()), mouseInput(primaryUp())});
+        }
+    }
+
+    void emptyDoubleClick() const {
+        if (shortcuts_.doubleClick == DoubleClickAction::showDesktop) {
+            send({keyInput(VK_LWIN, true), keyInput('D', true), keyInput('D', false), keyInput(VK_LWIN, false)});
+        } else if (shortcuts_.doubleClick == DoubleClickAction::taskManager) {
+            ShellExecuteW(nullptr, L"open", L"taskmgr.exe", nullptr, nullptr, SW_SHOWNORMAL);
+        }
+    }
+
+private:
+    void switchWindow(HWND bar, int step) {
+        std::vector<AppWindow> shown;
+        for (const auto& window : order_.update(appWindows())) {
+            if (isShownOn(window.window, bar)) shown.push_back(window);
+        }
+        HWND current = GetForegroundWindow();
+        if (!isAppWindow(current)) current = switched_;
+        const HWND next = nextWindow(shown, current, step);
+        if (!next) return;
+        switched_ = next;
+        send({mouseInput(MOUSEEVENTF_MOVE)});
+        if (IsIconic(next)) ShowWindowAsync(next, SW_RESTORE);
+        SetForegroundWindow(GetLastActivePopup(next));
+    }
+
+    MouseShortcuts shortcuts_;
+    WindowOrder order_;
+    WheelSteps volumeWheel_;
+    WheelSteps switchWheel_;
+    HWND switched_{};
+};
+
+}
+
+class MouseInput::Session {
+public:
+    explicit Session(const MouseShortcuts& shortcuts) : shortcuts_(shortcuts) {
+        current = this;
+        worker_ = std::thread([this] { work(); });
+        const winrt::handle ready{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+        hookThread_ = std::thread([this, event = ready.get()] {
+            MSG message;
+            PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE);
+            hookThreadId_ = GetCurrentThreadId();
+            const HHOOK hook = SetWindowsHookExW(WH_MOUSE_LL, &Session::hookProc, GetModuleHandleW(nullptr), 0);
+            SetEvent(event);
+            while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+                if (!message.hwnd && message.message == kReplayDown) send({mouseInput(primaryDown())});
+                else DispatchMessageW(&message);
+            }
+            if (hook) UnhookWindowsHookEx(hook);
+        });
+        WaitForSingleObject(ready.get(), INFINITE);
+    }
+
+    ~Session() {
+        PostThreadMessageW(hookThreadId_, WM_QUIT, 0, 0);
+        hookThread_.join();
+        {
+            const std::lock_guard lock(mutex_);
+            stopping_ = true;
+        }
+        wake_.notify_one();
+        worker_.join();
+        current = nullptr;
+    }
+
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+
+private:
+    static inline Session* current = nullptr;
+
+    static LRESULT CALLBACK hookProc(int code, WPARAM wParam, LPARAM lParam) {
+        const auto& info = *reinterpret_cast<const MSLLHOOKSTRUCT*>(lParam);
+        if (code == HC_ACTION && current && info.dwExtraInfo != kOwnInput &&
+            current->handle(static_cast<UINT>(wParam), info)) {
+            return 1;
+        }
+        return CallNextHookEx(nullptr, code, wParam, lParam);
+    }
+
+    void post(const Event& event) {
+        {
+            const std::lock_guard lock(mutex_);
+            if (event.kind == Kind::hover) {
+                if (hoverQueued_) return;
+                hoverQueued_ = true;
+            }
+            queue_.push_back(event);
+        }
+        wake_.notify_one();
+    }
+
+    Hit cached(const Event& event) {
+        Hit hit;
+        bool stale = true;
+        {
+            const std::lock_guard lock(mutex_);
+            if (PtInRect(&hit_.area, event.point)) {
+                hit = hit_;
+                stale = GetTickCount64() - hitAt_ > kHitLifetimeMs;
+            }
+        }
+        if (stale) post({Kind::hover, event.point, event.bar});
+        return hit;
+    }
+
+    bool handle(UINT message, const MSLLHOOKSTRUCT& info) {
+        const bool swapped = buttonsSwapped();
+        const UINT down = swapped ? WM_RBUTTONDOWN : WM_LBUTTONDOWN;
+        const UINT up = swapped ? WM_RBUTTONUP : WM_LBUTTONUP;
+        Event event{Kind::hover, info.pt, nullptr, 0, info.time};
+
+        if (message == up && leftHeld_) {
+            leftHeld_ = false;
+            event.kind = Kind::groupClick;
+            post(event);
+            return true;
+        }
+        if (message == WM_MBUTTONUP && middleBar_) {
+            event.kind = Kind::middleClick;
+            event.bar = std::exchange(middleBar_, nullptr);
+            event.point = middleAt_;
+            post(event);
+            return true;
+        }
+        if (message == WM_MOUSEMOVE && leftHeld_) {
+            if (std::abs(info.pt.x - leftAt_.x) >= GetSystemMetrics(SM_CXDRAG) ||
+                std::abs(info.pt.y - leftAt_.y) >= GetSystemMetrics(SM_CYDRAG)) {
+                leftHeld_ = false;
+                PostThreadMessageW(hookThreadId_, kReplayDown, 0, 0);
+            }
+            return false;
+        }
+        if (message != WM_MOUSEMOVE && message != WM_MOUSEWHEEL && message != down && message != WM_MBUTTONDOWN) return false;
+
+        event.bar = barAt(info.pt);
+        if (!event.bar) return false;
+        const bool needsButtons = shortcuts_.middleClickClose || shortcuts_.cycleGroup || shortcuts_.scrollSwitch;
+        const Hit hit = needsButtons ? cached(event) : Hit{};
+
+        if (message == WM_MOUSEWHEEL) {
+            if (wheelAction(shortcuts_, hit.target) == WheelAction::passThrough) return false;
+            event.kind = Kind::wheel;
+            event.delta = GET_WHEEL_DELTA_WPARAM(info.mouseData);
+            post(event);
+            return true;
+        }
+        if (message == WM_MBUTTONDOWN && shortcuts_.middleClickClose && hit.target == TaskbarTarget::appButton &&
+            hit.windows) {
+            middleBar_ = event.bar;
+            middleAt_ = info.pt;
+            return true;
+        }
+        if (message == down) {
+            const bool modified = GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_SHIFT) < 0 ||
+                                  GetAsyncKeyState(VK_MENU) < 0;
+            if (shortcuts_.cycleGroup && !modified && hit.target == TaskbarTarget::appButton && hit.windows > 1) {
+                leftHeld_ = true;
+                leftAt_ = info.pt;
+                return true;
+            }
+            if (shortcuts_.doubleClick != DoubleClickAction::none) {
+                event.kind = Kind::emptyClick;
+                post(event);
+            }
+        }
+        return false;
+    }
+
+    void work() try {
+        winrt::init_apartment();
+        const Inspector inspector;
+        Actions actions(shortcuts_);
+        DoubleClick clicks;
+        for (;;) {
+            Event event;
+            {
+                std::unique_lock lock(mutex_);
+                wake_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
+                if (stopping_) return;
+                event = queue_.front();
+                queue_.pop_front();
+                if (event.kind == Kind::hover) hoverQueued_ = false;
+            }
+            run(event, inspector, actions, clicks);
+        }
+    } catch (...) {
+    }
+
+    void run(const Event& event, const Inspector& inspector, Actions& actions, DoubleClick& clicks) {
+        if (event.kind == Kind::emptyClick &&
+            !clicks.click(event.point, event.time, GetDoubleClickTime(),
+                          {GetSystemMetrics(SM_CXDOUBLECLK), GetSystemMetrics(SM_CYDOUBLECLK)})) {
+            return;
+        }
+        if (event.kind == Kind::wheel && !shortcuts_.scrollSwitch) {
+            actions.wheel(event, TaskbarTarget::unknown);
+            return;
+        }
+        const Hit hit = inspector.hit(event.point, event.bar ? event.bar : barAt(event.point));
+        {
+            const std::lock_guard lock(mutex_);
+            hit_ = hit;
+            hitAt_ = GetTickCount64();
+        }
+        if (event.kind == Kind::wheel) actions.wheel(event, hit.target);
+        if (event.kind == Kind::middleClick) actions.close(event, hit);
+        if (event.kind == Kind::groupClick) actions.groupClick(hit);
+        if (event.kind == Kind::emptyClick && hit.target == TaskbarTarget::empty) actions.emptyDoubleClick();
+    }
+
+    const MouseShortcuts shortcuts_;
+    bool leftHeld_ = false;
+    POINT leftAt_{};
+    HWND middleBar_{};
+    POINT middleAt_{};
+
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::deque<Event> queue_;
+    bool hoverQueued_ = false;
+    bool stopping_ = false;
+    Hit hit_;
+    ULONGLONG hitAt_ = 0;
+
+    DWORD hookThreadId_ = 0;
+    std::thread hookThread_;
+    std::thread worker_;
+};
+
+MouseInput::MouseInput() = default;
+MouseInput::~MouseInput() = default;
+
+void MouseInput::set(const MouseShortcuts& shortcuts) {
+    if (shortcuts == shortcuts_) return;
+    shortcuts_ = shortcuts;
+    session_.reset();
+    if (shortcuts.any()) session_ = std::make_unique<Session>(shortcuts);
+}
+
+void printTaskbarElements() {
+    setlocale(LC_CTYPE, ".UTF-8");
+    const Inspector inspector;
+    for (const wchar_t* name : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"}) {
+        HWND bar = nullptr;
+        while ((bar = FindWindowExW(nullptr, bar, name, nullptr)) != nullptr) inspector.printBar(bar);
+    }
+}

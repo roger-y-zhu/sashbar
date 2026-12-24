@@ -24,6 +24,7 @@ Store one JSON file and read it with the JSON support built into Windows:
 - `id` is the monitor part of its Windows device path, the same form Explorer uses. It tells identical monitors apart, but changes if a monitor moves to another port.
 - `edge` is `left`, `top`, `right` or `bottom`. `sideBarWidth` is a whole number from 48 to 400, before display scaling.
 - Leaving out `edge` or `sideBarWidth` leaves that part to Windows.
+- An optional `mouse` object holds the mouse shortcuts: `scrollVolume`, `middleClickClose`, `cycleGroup` and `scrollSwitch` are true or false, and `doubleClick` is `none`, `showDesktop` or `taskManager`. Anything left out is off.
 - An invalid file or unknown `version` is rejected as a whole, with a message. Nothing is guessed.
 - Saving replaces the file atomically and keeps the previous version as `.bak`.
 - Settings that Windows already stores, such as combining and labels, are not copied here.

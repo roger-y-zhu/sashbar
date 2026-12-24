@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "app/mouse_input.h"
 #include "app/resource.h"
 #include "app/settings_window.h"
 #include "app/startup.h"
@@ -177,6 +178,7 @@ public:
         if (!window_) winrt::throw_last_error();
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         addTrayIcon();
+        setMouseShortcuts();
         applySoon();
     }
     ~App() {
@@ -191,6 +193,7 @@ public:
     void openSettings() {
         showSettings(attachment_.config(), configFile_, status_, [this](const Config& config) {
             attachment_.setConfig(config);
+            setMouseShortcuts();
             applySoon();
         });
     }
@@ -248,6 +251,10 @@ private:
         DestroyMenu(menu);
     }
 
+    void setMouseShortcuts() {
+        mouse_.set(supported_ ? attachment_.config().mouse : MouseShortcuts{});
+    }
+
     void applySoon() {
         retries_ = kMaxRetries;
         SetTimer(window_, kApplyTimer, 0, nullptr);
@@ -265,12 +272,17 @@ private:
         } else {
             KillTimer(window_, kApplyTimer);
         }
-        status_ = statusText(result, attachment_.config().enabled);
+        const Config& config = attachment_.config();
+        status_ = result == kNothingToDo && config.mouse.any() ? L"Active."
+                  : !supported_ && config.mouse.any()         ? statusText(kUnsupported, config.enabled)
+                                                              : statusText(result, config.enabled);
         showStatus(status_);
         wprintf(L"%s\n", status_);
     }
 
     Attachment attachment_;
+    MouseInput mouse_;
+    const bool supported_ = isSupportedTaskbar(installedTaskbarIdentity());
     std::filesystem::path configFile_;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
@@ -338,6 +350,8 @@ int wmain(int argc, wchar_t** argv) try {
         open();
     } else if (command == L"diagnose" && argc == 2) {
         diagnose();
+    } else if (command == L"diagnose" && argc == 3 && argv[2] == std::wstring_view(L"buttons")) {
+        printTaskbarElements();
     } else if (command == L"check" && argc == 3) {
         wprintf(L"Valid configuration for %zu monitor(s).\n", loadConfig(argv[2]).monitors.size());
     } else if (command == L"attach" && argc == 3) {
@@ -353,7 +367,7 @@ int wmain(int argc, wchar_t** argv) try {
         if (restoreSettings()) announceSettings();
         wprintf(L"The original Windows taskbar settings are back, and Sashbar will not start when you sign in.\n");
     } else {
-        fwprintf(stderr, L"Usage: sashbar [diagnose | check <config.json> | attach <config.json> | startup on <config.json> | startup off | restore]\n");
+        fwprintf(stderr, L"Usage: sashbar [diagnose [buttons] | check <config.json> | attach <config.json> | startup on <config.json> | startup off | restore]\n");
         return 2;
     }
     return 0;
