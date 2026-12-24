@@ -32,6 +32,9 @@ function Get-Scenarios($primary, $other) {
     $side = 'Windows alone, taskbar on the left'
     $left = @{ TaskbarLocation = 0 }
     $otherLeft = @{ monitors = @(@{ id = $other; edge = 'left' }) }
+    function New-SeeThrough($strength, $solid) {
+        @{ monitors = @(foreach ($id in $primary, $other) { if ($id) { @{ id = $id; seeThrough = $strength; solidWhenMaximised = $solid } } }) }
+    }
     New-Scenario $bottom $bottom
     New-Scenario $side $side $left
     New-Scenario 'Main display never combines (Windows setting)' $bottom @{ TaskbarGlomLevel = 2 }
@@ -44,6 +47,9 @@ function Get-Scenarios($primary, $other) {
     New-Scenario 'Other display on the left and width 100' $bottom @{} @{ monitors = @(@{ id = $other; edge = 'left'; sideBarWidth = 100 }) } -NeedsSecondDisplay
     New-Scenario 'Side taskbar width 100' $side $left @{ monitors = @(@{ id = $primary; sideBarWidth = 100 }) }
     New-Scenario 'Other display never combines' $bottom @{} @{ monitors = @(@{ id = $other; combine = 'never' }) } -NeedsSecondDisplay
+    New-Scenario 'See-through 50%' $bottom @{} (New-SeeThrough 50 $false)
+    New-Scenario 'Fully see-through' $bottom @{} (New-SeeThrough 100 $false)
+    New-Scenario 'See-through 50%, solid behind a maximised window' $bottom @{} (New-SeeThrough 50 $true)
     New-Scenario 'Compact clock' $side $left @{ extras = @{ compactClock = $true } }
     New-Scenario 'Weekday in the clock' $bottom @{} @{ extras = @{ weekday = $true } }
     New-Scenario 'Custom date format' $bottom @{} @{ extras = @{ dateFormat = 'ddd d MMM' } }
@@ -311,7 +317,10 @@ $script:extra = $null
 $cycleWindow = {
     param($step)
     if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
-    else { $script:extra = New-TestWindow "Sashbar measurement extra $step" }
+    else {
+        $script:extra = New-TestWindow "Sashbar measurement extra $step"
+        if ($step % 4 -eq 2) { $script:extra.WindowState = 'Maximized' }
+    }
 }
 
 function Get-Displays {
@@ -335,7 +344,7 @@ function Assert-Applied($scenario, $status) {
         if (-not (Get-Process sashbar -ErrorAction SilentlyContinue)) { throw 'Sashbar did not stay running' }
         $changesTaskbar = $scenario.Config.ContainsKey('monitors') -or $scenario.Config.ContainsKey('extras')
         $expected = $(if ($changesTaskbar) { '^On\.' } else { '^Ready\.' })
-        if ($status -notmatch $expected) { throw "Sashbar reported: $status" }
+        if ($status -notmatch $expected -or $status -match 'TranslucentTB|High contrast') { throw "Sashbar reported: $status" }
     }
     $displays = @(Get-Displays)
     if ($scenario.Windows['TaskbarLocation'] -eq 0 -and ($displays | Where-Object Primary).Edge -ne 'left') {
