@@ -1,7 +1,7 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**', 'feature/**']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -10,7 +10,6 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 15
-    continue-on-error: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v7
       - run: cmake --preset default
@@ -22,5 +21,3 @@ jobs:
           name: sashbar-setup
           path: build/installer/*.exe
           if-no-files-found: error
-      - if: failure() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
-        run: echo "::warning title=Build failed::This work branch build failed. The run shows as successful so that no email is sent."
