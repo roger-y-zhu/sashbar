@@ -129,7 +129,10 @@ public:
         if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
 
         build_ = installedTaskbarIdentity();
-        if (!findLayout(build_)) return kUnsupported;
+        if (!findLayout(build_)) {
+            const bool windowsCanHide = state_->barCount == 0 && readSetting(kMainPosition) == static_cast<DWORD>(Edge::bottom);
+            return windowsCanHide ? kNothingToDo : kUnsupported;
+        }
         const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, hookProc_, library_, thread);
         if (!hook) return 0;
         guard_.attached(GetTickCount64());

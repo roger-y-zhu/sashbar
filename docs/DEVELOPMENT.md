@@ -49,7 +49,7 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 | `sashbar attach config.json` | Starts the tray icon and applies this file, without opening the settings window. |
 | `sashbar startup on config.json` | Runs `attach` with this file at every sign-in. |
 | `sashbar startup off` | Stops that |
-| `sashbar restore` | Puts back the original Windows taskbar settings and stops automatic start. It does not close a running app. If separate layouts per display set are on, it also turns custom widths and positions off, so that connecting a display does not undo the restore. |
+| `sashbar restore` | Puts back the original Windows taskbar settings and stops automatic start. It does not close a running app. It also clears the saved auto-hide choice. If separate layouts per display set are on, it also turns custom widths and positions off, so that connecting a display does not undo the restore. |
 
 The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`. If you edit it by hand, restart the app. The original Windows settings are saved in the registry under `HKCU\Software\Sashbar\Original`.
 

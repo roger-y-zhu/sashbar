@@ -65,13 +65,13 @@ struct WindowsChoice {
 
 struct Choices {
     bool enabled = false;
-    bool autoHide = false;
-    bool hiding = false;
     DWORD alignment = 0;
     std::vector<LRESULT> windows;
     DWORD seconds = 0;
     MouseShortcuts mouse;
     Extras extras;
+    bool autoHide = false;
+    bool hiding = false;
     bool operator==(const Choices&) const = default;
 };
 

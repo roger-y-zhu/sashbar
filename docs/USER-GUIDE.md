@@ -32,7 +32,7 @@ Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has 
 
 ## One-click layouts
 
-The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once. Other displays stay where they are. A layout that needs custom widths or positions also turns **Use custom widths, separate positions and combining** back on, together with your saved settings for every display. **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
+The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once. Other displays stay where they are. A layout that needs custom widths or positions also turns **Use custom widths, separate positions, combining and extras** back on, together with your saved settings for every display. **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
 
 | Layout | Position | Width | Buttons |
 | --- | --- | --- | --- |
@@ -73,7 +73,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Widths, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate settings for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
+Widths, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths, separate settings for other displays and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
 
 ## Extras
 
@@ -85,13 +85,13 @@ Select **Extras...** in the settings window. Everything there is off until you t
 - **Tighter tray icons:** less space around notification area icons
 - **Hide the Start button:** the Windows key still opens Start
 
-Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, separate positions and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
+Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, separate positions, combining and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
 
 Sashbar shows a notification when this happens. While those features are off, and only then, it asks GitHub whether a newer release supports your taskbar: when it starts, then about once a day. If one does, it tells you, and **Get Sashbar** in the tray menu opens the download page. Nothing is downloaded or installed for you. GitHub sees your IP address, as it does when you visit the releases page.
 
 ## Known limitations
 
-- Windows itself only hides a taskbar at the bottom. **Hide the taskbar automatically on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths and separate positions** selected.
+- Windows itself only hides a taskbar at the bottom. **Hide the taskbar automatically on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, separate positions, combining and extras** selected.
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps and the tray icons are slightly clipped.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.
