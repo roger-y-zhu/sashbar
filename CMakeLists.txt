@@ -33,7 +33,7 @@ target_link_libraries(hook PRIVATE core comctl32)
 
 add_executable(app src/app/main.cpp src/app/releases.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/update_notice.cpp
   src/app/app.manifest src/app/app.rc)
-target_link_libraries(app PRIVATE core secur32 comctl32 winhttp delayimp)
+target_link_libraries(app PRIVATE core secur32 comctl32 oleacc winhttp delayimp)
 target_link_options(app PRIVATE /DELAYLOAD:winhttp.dll)
 target_compile_definitions(app PRIVATE VERSION_MAJOR=${PROJECT_VERSION_MAJOR} VERSION_MINOR=${PROJECT_VERSION_MINOR} VERSION_PATCH=${PROJECT_VERSION_PATCH})
 add_dependencies(app hook)

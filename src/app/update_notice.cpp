@@ -8,6 +8,7 @@
 
 #include "app/releases.h"
 #include "app/resource.h"
+#include "app/settings_window.h"
 
 namespace {
 
@@ -91,7 +92,7 @@ void UpdateNotice::announce() {
         next.announcedVersion = fix_->version;
         next.blockedBuild = build_;
     } else if (!fix_ && build_ != history_.blockedBuild) {
-        if (!notify(L"Custom widths are off", status_)) return;
+        if (!notify(L"Your custom taskbar layout is not in use", status_)) return;
         next.blockedBuild = build_;
         next.announcedVersion.clear();
     } else {
@@ -102,6 +103,7 @@ void UpdateNotice::announce() {
 }
 
 bool UpdateNotice::notify(const wchar_t* title, const std::wstring& text) const {
+    if (settingsOpen()) return true;
     NOTIFYICONDATAW icon{sizeof(icon)};
     icon.hWnd = window_;
     icon.uID = kTrayIconId;
@@ -115,13 +117,13 @@ bool UpdateNotice::notify(const wchar_t* title, const std::wstring& text) const 
 void UpdateNotice::describe() {
     const bool updated = !history_.workingBuild.empty() && history_.workingBuild != build_;
     if (fix_) {
-        status_ = L"Custom widths are off until you update to Sashbar " + fix_->version +
-                  L". Right-click the tray icon to get it.";
+        status_ = L"Unavailable. Sashbar " + fix_->version +
+                  L" supports your taskbar. To get it, right-click the Sashbar icon near the clock.";
     } else if (updated) {
-        status_ = L"A Windows update switched off custom widths and other displays' positions. "
-                  L"Sashbar will tell you when a new version fixes this.";
+        status_ = L"Unavailable. A Windows update switched off custom widths and separate positions. The other settings "
+                  L"still work. Sashbar will tell you when a new version fixes this.";
     } else {
-        status_ = L"Custom widths and other displays' positions are off, because Sashbar does not support this "
-                  L"Windows taskbar yet.";
+        status_ = L"Unavailable. Sashbar does not support this version of Windows yet, so custom widths and separate "
+                  L"positions are off. The other settings still work.";
     }
 }

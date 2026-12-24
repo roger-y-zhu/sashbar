@@ -112,3 +112,9 @@ std::vector<TaskbarInfo> listTaskbars() {
     }
     return bars;
 }
+
+const wchar_t* placeBeside(const RECT& monitor, const RECT& mainMonitor) {
+    if (monitor.right <= mainMonitor.left) return L"left of the main display";
+    if (monitor.left >= mainMonitor.right) return L"right of the main display";
+    return monitor.bottom <= mainMonitor.top ? L"above the main display" : L"below the main display";
+}

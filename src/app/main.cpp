@@ -176,12 +176,13 @@ constexpr wchar_t kAppClass[] = L"Sashbar.App";
 DWORD mainThread = 0;
 
 const wchar_t* statusText(LRESULT result, bool enabled) {
+    constexpr const wchar_t* off = L"Off. Windows controls the widths, and other displays follow the main one.";
     switch (result) {
-        case kAttached: return enabled ? L"Active." : L"Turned off.";
-        case kNothingToDo: return enabled ? L"No changes chosen yet." : L"Turned off.";
-        case kWaitingForBars: return L"Active, but not every taskbar was found.";
-        case kStopped: return L"Stopped, because Explorer closed twice soon after Sashbar started. Exit and reopen Sashbar to try again.";
-        default: return L"Not active.";
+        case kAttached: return enabled ? L"On. Sashbar keeps working after you close this window." : off;
+        case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
+        case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
+        case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
+        default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
     }
 }
 
@@ -272,13 +273,27 @@ private:
         Shell_NotifyIconW(NIM_SETVERSION, &icon);
     }
 
+    void updateTrayIcon(bool notify) {
+        NOTIFYICONDATAW icon = trayIcon();
+        icon.uFlags = NIF_TIP | NIF_SHOWTIP;
+        const std::wstring_view status = status_;
+        wcsncpy_s(icon.szTip, (L"Sashbar: " + std::wstring(status.substr(0, status.find(L'.')))).c_str(), _TRUNCATE);
+        if (notify) {
+            icon.uFlags |= NIF_INFO;
+            icon.dwInfoFlags = NIIF_WARNING;
+            wcscpy_s(icon.szInfoTitle, L"Your custom taskbar layout is not in use");
+            wcsncpy_s(icon.szInfo, status_.c_str(), _TRUNCATE);
+        }
+        Shell_NotifyIconW(NIM_MODIFY, &icon);
+    }
+
     void showMenu(int x, int y) {
         const HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, kCommandSettings, L"&Settings");
         if (const auto& fix = notice_.fix()) {
             AppendMenuW(menu, MF_STRING, kCommandGetUpdate, (L"&Get Sashbar " + fix->version).c_str());
         }
-        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and restore the normal taskbar");
+        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and turn off custom widths and positions");
         SetMenuDefaultItem(menu, kCommandSettings, FALSE);
         SetForegroundWindow(window_);
         TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, x, y, window_, nullptr);
@@ -305,12 +320,15 @@ private:
         if (result == kAttached) notice_.supported(attachment_.build());
         if (result == kNothingToDo) notice_.notNeeded();
         if (result == kUnsupported) notice_.blocked(attachment_.build());
-        setStatus(result == kUnsupported ? notice_.status() : statusText(result, attachment_.config().enabled));
+        setStatus(result == kUnsupported ? notice_.status() : statusText(result, attachment_.config().enabled),
+                  result != lastResult_ && result == kStopped && !settingsOpen());
+        lastResult_ = result;
     }
 
-    void setStatus(const wchar_t* status) {
+    void setStatus(const wchar_t* status, bool warn = false) {
         status_ = status;
         showStatus(status);
+        updateTrayIcon(warn);
         wprintf(L"%s\n", status);
     }
 
@@ -320,6 +338,7 @@ private:
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     std::wstring status_ = L"Starting.";
+    LRESULT lastResult_ = 0;
     int retries_ = 0;
     int settlingPasses_ = 0;
 };
@@ -360,9 +379,12 @@ void open() {
         try {
             config = loadConfig(file);
         } catch (const std::exception& error) {
-            const std::wstring text = L"The settings file could not be read, so Sashbar is starting with no changes. Saving "
-                                      L"new settings keeps the old file as a backup.\n\n" +
-                                      std::wstring(winrt::to_hstring(error.what()));
+            auto copy = file;
+            copy.replace_filename(L"config.damaged.json");
+            std::filesystem::copy_file(file, copy, std::filesystem::copy_options::overwrite_existing);
+            const std::wstring text = L"Sashbar could not read your saved widths and positions, so it is starting without them. "
+                                      L"Choose them again in the settings window.\n\nThe old file was kept as " +
+                                      copy.wstring() + L"\n\nDetails: " + std::wstring(winrt::to_hstring(error.what()));
             MessageBoxW(nullptr, text.c_str(), L"Sashbar", MB_ICONWARNING);
         }
     }
@@ -372,7 +394,7 @@ void open() {
 }
 
 void report(const wchar_t* error, bool inWindow) {
-    if (inWindow) MessageBoxW(nullptr, error, L"Sashbar", MB_ICONERROR);
+    if (inWindow) MessageBoxW(nullptr, (L"Sashbar could not start. Restart your PC, then open it again.\n\nDetails: " + std::wstring(error)).c_str(), L"Sashbar", MB_ICONERROR);
     else fwprintf(stderr, L"Error: %s\n", error);
 }
 
