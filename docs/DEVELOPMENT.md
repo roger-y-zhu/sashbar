@@ -36,7 +36,7 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 
 ## Run a development build
 
-**Saving settings and `attach` both load the DLL into Explorer. Test changes only in a disposable virtual machine.**
+**Changing a setting in the app and `attach` both load the DLL into Explorer. Test changes only in a disposable virtual machine.**
 
 | Command | Effect |
 | --- | --- |
@@ -52,7 +52,17 @@ The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`. If 
 
 The app leaves the taskbar alone on any `Taskbar.dll` build that has no tested entry in `src/core/taskbar_layout.cpp`. Each entry holds the private offsets of one build.
 
-To test a new build, add its entry with `tested` set to `false` and configure with `-DSASHBAR_CANDIDATE_BUILDS=ON`, which also runs on untested entries. Run that only inside the virtual machine, and do not release it. Set `tested` to `true` once the build passes the [prototype gates](TRACKER.md).
+To add a build, install Python, LLVM and the packages in `tools/requirements.txt`, then download it with Microsoft's public symbols and print its entry:
+
+```powershell
+python tools/taskbar_build.py fetch 10.0.26100.9974 ..\builds\9974
+python tools/taskbar_build.py layout ..\builds\9974
+python tools/taskbar_build.py compare ..\builds\tested ..\builds\9974
+```
+
+`layout` reads each offset from the build's code and stops if the code no longer has the expected shape. `compare` shows what else changed in the functions Sashbar relies on, compared with a tested build. Neither one shows that a build works.
+
+Paste the entry into the table, where `tested` is `false`. Configure with `-DSASHBAR_CANDIDATE_BUILDS=ON`, or run the Build workflow with "candidates" ticked, to also run on untested entries. Run that only inside a virtual machine, and do not release it. Set `tested` to `true` once the build passes the [prototype gates](TRACKER.md).
 
 ## Build the installer
 
@@ -77,6 +87,6 @@ Code that touches the taskbar can leave a desktop hard to use, so:
 
 ## Manual recovery
 
-1. Right-click the tray icon and choose "Exit and restore the normal taskbar", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
+1. Right-click the tray icon and choose "Exit and turn off custom widths and positions", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
 2. If the taskbar is still wrong, restart "Windows Explorer" in Task Manager, or sign out and back in. The DLL does not reload without the app.
 3. To put back the original Windows taskbar settings, choose "Restore original taskbar" in the settings window or run `sashbar restore`. You can also change them in Settings > Personalisation > Taskbar.
