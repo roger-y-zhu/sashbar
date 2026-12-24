@@ -7,17 +7,20 @@ param(
     [int]$ActiveSeconds = 15,
     [string[]]$Only,
     [string]$Report,
-    [string]$Page = (Join-Path $PSScriptRoot '..\docs\RESOURCE-USAGE.md'),
-    [string]$DataFolder = (Join-Path $PSScriptRoot '..\docs\resource-usage'),
+    [string]$Page,
+    [string]$DataFolder,
     [switch]$AllowPhysical
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 $invariant = [Globalization.CultureInfo]::InvariantCulture
+if (-not $Page) { $Page = Join-Path $PSScriptRoot '..\docs\RESOURCE-USAGE.md' }
+if (-not $DataFolder) { $DataFolder = Join-Path $PSScriptRoot '..\docs\resource-usage' }
+$recovery = Join-Path "$env:LOCALAPPDATA" 'Sashbar-measure\original-settings.json'
 $advanced = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
-$settingNames = 'TaskbarLocation', 'TaskbarGlomLevel', 'MMTaskbarGlomLevel', 'MMTaskbarMode', 'TaskbarAl', 'ShowSecondsInSystemClock'
-$stockSettings = @{ TaskbarLocation = 3; TaskbarGlomLevel = 0; MMTaskbarGlomLevel = 0; MMTaskbarMode = 0; TaskbarAl = 1; ShowSecondsInSystemClock = 0 }
+$settingNames = 'TaskbarLocation', 'TaskbarGlomLevel', 'MMTaskbarGlomLevel', 'MMTaskbarMode', 'TaskbarAl', 'ShowSecondsInSystemClock', 'MMTaskbarEnabled'
+$stockSettings = @{ TaskbarLocation = 3; TaskbarGlomLevel = 0; MMTaskbarGlomLevel = 0; MMTaskbarMode = 0; TaskbarAl = 1; ShowSecondsInSystemClock = 0; MMTaskbarEnabled = 1 }
 $phases = 'idle', 'mouse', 'windows'
 
 function New-Scenario($name, $base, $windows = @{}, $config = $null, [switch]$NeedsSecondDisplay) {
@@ -31,16 +34,16 @@ function Get-Scenarios($primary, $other) {
     $otherLeft = @{ monitors = @(@{ id = $other; edge = 'left' }) }
     New-Scenario $bottom $bottom
     New-Scenario $side $side $left
-    New-Scenario 'Never combine (Windows setting)' $bottom @{ TaskbarGlomLevel = 2; MMTaskbarGlomLevel = 2 }
+    New-Scenario 'Main display never combines (Windows setting)' $bottom @{ TaskbarGlomLevel = 2 }
+    New-Scenario 'All other displays never combine (Windows setting)' $bottom @{ MMTaskbarGlomLevel = 2 } -NeedsSecondDisplay
     New-Scenario 'Windows shown only where open (Windows setting)' $bottom @{ MMTaskbarMode = 2 } -NeedsSecondDisplay
     New-Scenario 'Icons aligned left (Windows setting)' $bottom @{ TaskbarAl = 0 }
     New-Scenario 'Clock seconds (Windows setting)' $bottom @{ ShowSecondsInSystemClock = 1 }
     New-Scenario 'Sashbar running, everything off' $bottom @{} @{}
     New-Scenario 'Other display on the left' $bottom @{} $otherLeft -NeedsSecondDisplay
-    New-Scenario 'Other display on the left, width 100' $bottom @{} @{ monitors = @(@{ id = $other; edge = 'left'; sideBarWidth = 100 }) } -NeedsSecondDisplay
+    New-Scenario 'Other display on the left and width 100' $bottom @{} @{ monitors = @(@{ id = $other; edge = 'left'; sideBarWidth = 100 }) } -NeedsSecondDisplay
     New-Scenario 'Side taskbar width 100' $side $left @{ monitors = @(@{ id = $primary; sideBarWidth = 100 }) }
     New-Scenario 'Other display never combines' $bottom @{} @{ monitors = @(@{ id = $other; combine = 'never' }) } -NeedsSecondDisplay
-    New-Scenario 'Separate layout for each set of displays' $bottom @{} @{ layoutPerSetup = $true }
     New-Scenario 'Compact clock' $side $left @{ extras = @{ compactClock = $true } }
     New-Scenario 'Weekday in the clock' $bottom @{} @{ extras = @{ weekday = $true } }
     New-Scenario 'Custom date format' $bottom @{} @{ extras = @{ dateFormat = 'ddd d MMM' } }
@@ -105,14 +108,18 @@ function Write-Page([string]$csv) {
     $lines.Add("- Explorer's memory varies between runs. With nothing changed it varied by $(Format-Value $noise) MB here, so smaller changes mean nothing.")
     $lines.Add('- CPU is the share of one processor core. **DWM** is the Windows process that puts windows on screen.')
     if ($hasGpu) {
-        $lines.Add('- GPU is the share of the graphics processor. No current setting draws anything of its own; Windows draws the taskbar.')
+        $lines.Add('- GPU is how busy each process kept its busiest graphics engine.')
     } else {
-        $lines.Add('- GPU use is left out because Windows reports no graphics counters on this machine. No current setting draws anything of its own.')
+        $lines.Add('- GPU use is left out because Windows reports no graphics counters on this machine.')
     }
     if ($about.virtual) {
         $lines.Add('- This was a virtual machine, so figures on a real PC will differ, and graphics figures most of all.')
     }
-    $lines.Add('- Starting Sashbar at sign-in adds no running cost of its own.')
+    $lines.Add('- Each row uses one value of a setting. For the mouse shortcuts only pointer movement along the main taskbar is measured, not the clicks and scrolls that run them.')
+    $lines.Add('- Not measured: starting at sign-in and separate layouts for each set of displays. They act only at sign-in or when displays change.')
+    foreach ($skip in @($about.skipped)) {
+        if ($skip) { $lines.Add("- Not measured on this machine: $skip") }
+    }
 
     $titles = @{ idle = 'Idle'; mouse = 'While the mouse moves along the taskbar'; windows = 'While windows open and close' }
     foreach ($phase in $phases) {
@@ -236,12 +243,12 @@ function Get-Counters($processId) {
     if (-not $processId) { return $null }
     $process = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess=$processId"
     if (-not $process) { return $null }
-    $gpu = @()
-    try {
-        $gpu = @(Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE 'pid[_]$processId[_]%'")
-    } catch {}
     $engines = @{}
-    foreach ($engine in $gpu) { $engines[$engine.Name] = $engine }
+    if ($script:hasGpuCounters) {
+        foreach ($engine in Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE 'pid[_]$processId[_]%'") {
+            $engines[$engine.Name] = $engine
+        }
+    }
     @{ cpu = [double]$process.PercentProcessorTime; time = [double]$process.Timestamp_Sys100NS; memory = [double]$process.PrivateBytes; gpu = $engines }
 }
 
@@ -249,15 +256,15 @@ function Get-Usage($before, $after) {
     if (-not $before -or -not $after) { return @{ MB = ''; Cpu = ''; Gpu = '' } }
     $elapsed = $after.time - $before.time
     $gpu = ''
-    if ($after.gpu.Count) {
-        $busy = 0.0
+    if ($script:hasGpuCounters) {
+        $busiest = 0.0
         foreach ($name in $after.gpu.Keys) {
-            if (-not $before.gpu.ContainsKey($name)) { continue }
-            $engine = $after.gpu[$name]
-            $earlier = $before.gpu[$name]
-            $busy += 100 * ([double]$engine.UtilizationPercentage - [double]$earlier.UtilizationPercentage) / ([double]$engine.Timestamp_Sys100NS - [double]$earlier.Timestamp_Sys100NS)
+            $earlier = 0.0
+            if ($before.gpu.ContainsKey($name)) { $earlier = [double]$before.gpu[$name].UtilizationPercentage }
+            $share = 100 * ([double]$after.gpu[$name].UtilizationPercentage - $earlier) / $elapsed
+            $busiest = [math]::Max($busiest, $share)
         }
-        $gpu = $busy.ToString('0.###', $invariant)
+        $gpu = $busiest.ToString('0.###', $invariant)
     }
     @{
         MB = ($after.memory / 1MB).ToString('0.##', $invariant)
@@ -307,17 +314,61 @@ $cycleWindow = {
     else { $script:extra = New-TestWindow "Sashbar measurement extra $step" }
 }
 
-$diagnosis = (& $Sashbar diagnose | Out-String)
-$monitors = [regex]::Matches($diagnosis, '(?m)^(?<name>\S.*?)\r?\n\s+id:\s+(?<id>.+?)\r?\n\s+screen:\s+(?<screen>.+?)\r?$')
-$primary = $monitors | Where-Object { $_.Groups['name'].Value -match '\(primary\)$' } | Select-Object -First 1
-$second = $monitors | Where-Object { $_.Groups['name'].Value -notmatch '\(primary\)$' } | Select-Object -First 1
-if (-not $primary) { throw "Could not read the displays from 'sashbar diagnose':`n$diagnosis" }
-if ($diagnosis -match 'not supported|untested') { Write-Warning 'This Windows build is not a tested one, so some settings will not take effect.' }
-$otherId = ''
-if ($second) { $otherId = $second.Groups['id'].Value } else { Write-Warning 'One display only: settings for other displays are skipped.' }
+function Get-Displays {
+    $diagnosis = (& $Sashbar diagnose | Out-String)
+    $pattern = '(?m)^(?<name>\S.*?)\r?\n\s+id:\s+(?<id>.+?)\r?\n\s+screen:\s+(?<width>\d+)x(?<height>\d+).*?, (?<scale>\d+)% scale\r?(\n\s+taskbar: (?<edge>\w+), (?<barWidth>\d+)x(?<barHeight>\d+) px)?'
+    foreach ($match in [regex]::Matches($diagnosis, $pattern)) {
+        [pscustomobject]@{
+            Id = $match.Groups['id'].Value.Trim()
+            Primary = $match.Groups['name'].Value.Trim() -match '\(primary\)$'
+            Screen = "$($match.Groups['width'].Value)x$($match.Groups['height'].Value) at $($match.Groups['scale'].Value)%"
+            Scale = [int]$match.Groups['scale'].Value / 100
+            Edge = $match.Groups['edge'].Value
+            BarWidth = [int]("0" + $match.Groups['barWidth'].Value)
+            BarHeight = [int]("0" + $match.Groups['barHeight'].Value)
+        }
+    }
+}
 
-$scenarios = @(Get-Scenarios $primary.Groups['id'].Value $otherId)
-if (-not $second) { $scenarios = @($scenarios | Where-Object { -not $_.NeedsSecondDisplay }) }
+function Assert-Applied($scenario, $status) {
+    if ($null -ne $scenario.Config) {
+        if (-not (Get-Process sashbar -ErrorAction SilentlyContinue)) { throw 'Sashbar did not stay running' }
+        $changesTaskbar = $scenario.Config.ContainsKey('monitors') -or $scenario.Config.ContainsKey('extras')
+        $expected = $(if ($changesTaskbar) { '^On\.' } else { '^Ready\.' })
+        if ($status -notmatch $expected) { throw "Sashbar reported: $status" }
+    }
+    $displays = @(Get-Displays)
+    if ($scenario.Windows['TaskbarLocation'] -eq 0 -and ($displays | Where-Object Primary).Edge -ne 'left') {
+        throw 'Windows did not move the main taskbar'
+    }
+    if ($null -eq $scenario.Config -or -not $scenario.Config.ContainsKey('monitors')) { return }
+    foreach ($entry in $scenario.Config['monitors']) {
+        $display = $displays | Where-Object Id -eq $entry.id
+        if ($entry.ContainsKey('edge') -and $display.Edge -ne $entry['edge']) { throw 'the taskbar did not move' }
+        if ($entry.ContainsKey('sideBarWidth')) {
+            $wanted = $entry['sideBarWidth']
+            if ([math]::Abs($display.BarWidth - $wanted * $display.Scale) -gt 2 -and [math]::Abs($display.BarWidth - $wanted) -gt 2) {
+                throw "the taskbar is $($display.BarWidth) pixels wide"
+            }
+        }
+    }
+}
+
+$monitors = @(Get-Displays)
+$primary = $monitors | Where-Object Primary | Select-Object -First 1
+$second = $monitors | Where-Object { -not $_.Primary } | Select-Object -First 1
+if (-not $primary) { throw "Could not read the displays from 'sashbar diagnose'" }
+if ((& $Sashbar diagnose | Out-String) -match 'not supported|untested') { Write-Warning 'This Windows build is not a tested one, so some settings will not take effect.' }
+$otherId = ''
+if ($second) { $otherId = $second.Id } else { Write-Warning 'One display only: settings for other displays are skipped.' }
+$script:hasGpuCounters = [bool](Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine -ErrorAction SilentlyContinue | Select-Object -First 1)
+$skipped = [Collections.Generic.List[string]]::new()
+
+$scenarios = @(Get-Scenarios $primary.Id $otherId)
+if (-not $second) {
+    foreach ($scenario in $scenarios | Where-Object NeedsSecondDisplay) { $skipped.Add("$($scenario.Name) (needs a second display)") }
+    $scenarios = @($scenarios | Where-Object { -not $_.NeedsSecondDisplay })
+}
 if ($Only) {
     $wanted = @($scenarios | Where-Object { $name = $_.Name; $Only | Where-Object { $name -like $_ } })
     $bases = @($wanted | ForEach-Object Base)
@@ -328,7 +379,8 @@ if ($Only) {
 $version = (Get-Item $Sashbar).VersionInfo.ProductVersion
 $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 [void](New-Item -ItemType Directory -Force $DataFolder)
-$suffix = $(if ($Only) { '-partial' })
+$partial = $Only -or $Rounds -lt 3
+$suffix = $(if ($partial) { '-partial' })
 $csv = Join-Path (Resolve-Path $DataFolder).Path "$version$suffix.csv"
 $about = [ordered]@{
     version = $version
@@ -336,79 +388,106 @@ $about = [ordered]@{
     machine = $(if ($virtual) { "a virtual machine ($($computer.Model))" } else { "a physical PC ($($computer.Model))" })
     virtual = [bool]$virtual
     windows = "$($os.CurrentBuild).$($os.UBR)"
-    displays = ($monitors | ForEach-Object { $_.Groups['screen'].Value -replace ' at [-\d]+,[-\d]+', '' }) -join '; '
+    displays = ($monitors | ForEach-Object Screen) -join '; '
     graphics = (Get-CimInstance Win32_VideoController | ForEach-Object Name) -join '; '
     cores = $computer.NumberOfLogicalProcessors
     rounds = $Rounds
     settleSeconds = $SettleSeconds
     idleSeconds = $IdleSeconds
     activeSeconds = $ActiveSeconds
+    skipped = @()
 }
 
 $originals = @{}
-$current = Get-ItemProperty $advanced
-foreach ($name in $settingNames) {
-    if ($current.PSObject.Properties[$name]) { $originals[$name] = $current.$name }
+if (Test-Path $recovery) {
+    Write-Warning "An earlier run did not finish. Its saved settings in $recovery will be restored."
+    $saved = Get-Content $recovery -Raw | ConvertFrom-Json
+} else {
+    $saved = Get-ItemProperty $advanced
 }
-$wasRunning = [bool](Get-Process sashbar -ErrorAction SilentlyContinue)
+foreach ($name in $settingNames) {
+    if ($saved.PSObject.Properties[$name]) { $originals[$name] = $saved.$name }
+}
+[void](New-Item -ItemType Directory -Force (Split-Path $recovery))
+$originals | ConvertTo-Json | Set-Content $recovery -Encoding UTF8
+$running = @(Get-CimInstance Win32_Process -Filter "Name='sashbar.exe'") | Select-Object -First 1
 $temporary = Join-Path ([IO.Path]::GetTempPath()) "sashbar-measure-$PID"
 [void](New-Item -ItemType Directory -Force $temporary)
 $results = [Collections.Generic.List[object]]::new()
 $windows = @()
+$failed = @{}
 
 try {
-    $about | ConvertTo-Json | Set-Content ([IO.Path]::ChangeExtension($csv, '.json')) -Encoding UTF8
     for ($round = 1; $round -le $Rounds; $round++) {
         foreach ($scenario in $scenarios) {
+            if ($failed.ContainsKey($scenario.Name)) { continue }
             Write-Host "Round $round of ${Rounds}: $($scenario.Name)"
-            Stop-Sashbar
-            $settings = $stockSettings.Clone()
-            foreach ($name in $scenario.Windows.Keys) { $settings[$name] = $scenario.Windows[$name] }
-            Set-WindowsSettings $settings
-            Restart-Explorer
-            $status = ''
-            if ($null -ne $scenario.Config) {
-                $config = @{ version = 1; enabled = $true; monitors = @() }
-                foreach ($key in $scenario.Config.Keys) { $config[$key] = $scenario.Config[$key] }
-                $configFile = Join-Path $temporary 'config.json'
-                [IO.File]::WriteAllText($configFile, ($config | ConvertTo-Json -Depth 6))
-                $log = Join-Path $temporary 'status.txt'
-                Start-Process $Sashbar -ArgumentList 'attach', "`"$configFile`"" -RedirectStandardOutput $log -WindowStyle Hidden
-            }
-            $windows = @(1..6 | ForEach-Object { New-TestWindow "Sashbar measurement $_" })
-            Wait-Pumping $SettleSeconds
-            if ($null -ne $scenario.Config) {
-                $status = @(Get-Content $log) | Select-Object -Last 1
-                if (-not (Get-Process sashbar -ErrorAction SilentlyContinue)) { throw "Sashbar did not stay running for '$($scenario.Name)'" }
-                if ($status -notmatch '^(On|Ready)\.') { throw "Sashbar did not apply '$($scenario.Name)': $status" }
-            }
-            $taskbars = ([regex]::Matches((& $Sashbar diagnose | Out-String), '(?m)^\s+taskbar: (.+?), thread') | ForEach-Object { $_.Groups[1].Value }) -join '; '
-            foreach ($phase in $phases) {
-                switch ($phase) {
-                    'idle' { $usage = Measure-Phase $IdleSeconds $null 100 }
-                    'mouse' { $usage = Measure-Phase $ActiveSeconds $moveMouse 20 }
-                    'windows' { $usage = Measure-Phase $ActiveSeconds $cycleWindow 500 }
+            try {
+                Stop-Sashbar
+                $settings = $stockSettings.Clone()
+                foreach ($name in $scenario.Windows.Keys) { $settings[$name] = $scenario.Windows[$name] }
+                Set-WindowsSettings $settings
+                Restart-Explorer
+                $status = ''
+                if ($null -ne $scenario.Config) {
+                    $config = @{ version = 1; enabled = $true; monitors = @() }
+                    foreach ($key in $scenario.Config.Keys) { $config[$key] = $scenario.Config[$key] }
+                    $configFile = Join-Path $temporary 'config.json'
+                    [IO.File]::WriteAllText($configFile, ($config | ConvertTo-Json -Depth 6))
+                    $log = Join-Path $temporary 'status.txt'
+                    Start-Process $Sashbar -ArgumentList 'attach', "`"$configFile`"" -RedirectStandardOutput $log -WindowStyle Hidden
                 }
-                if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
-                $results.Add([pscustomobject]@{
-                    scenario = $scenario.Name; base = $scenario.Base; round = $round; phase = $phase
-                    sashbarMB = $usage.sashbar.MB; sashbarCpu = $usage.sashbar.Cpu; sashbarGpu = $usage.sashbar.Gpu
-                    explorerMB = $usage.explorer.MB; explorerCpu = $usage.explorer.Cpu; explorerGpu = $usage.explorer.Gpu
-                    dwmMB = $usage.dwm.MB; dwmCpu = $usage.dwm.Cpu; dwmGpu = $usage.dwm.Gpu
-                    status = $status; taskbars = $taskbars
-                })
+                $windows = @(1..6 | ForEach-Object { New-TestWindow "Sashbar measurement $_" })
+                Wait-Pumping $SettleSeconds
+                if ($null -ne $scenario.Config) { $status = "$(@(Get-Content $log) | Select-Object -Last 1)" }
+                Assert-Applied $scenario $status
+                $taskbars = (Get-Displays | ForEach-Object { "$($_.Edge) $($_.BarWidth)x$($_.BarHeight)" }) -join '; '
+                $measured = foreach ($phase in $phases) {
+                    switch ($phase) {
+                        'idle' { $usage = Measure-Phase $IdleSeconds $null 100 }
+                        'mouse' { $usage = Measure-Phase $ActiveSeconds $moveMouse 20 }
+                        'windows' { $usage = Measure-Phase $ActiveSeconds $cycleWindow 500 }
+                    }
+                    if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
+                    [pscustomobject]@{
+                        scenario = $scenario.Name; base = $scenario.Base; round = $round; phase = $phase
+                        sashbarMB = $usage.sashbar.MB; sashbarCpu = $usage.sashbar.Cpu; sashbarGpu = $usage.sashbar.Gpu
+                        explorerMB = $usage.explorer.MB; explorerCpu = $usage.explorer.Cpu; explorerGpu = $usage.explorer.Gpu
+                        dwmMB = $usage.dwm.MB; dwmCpu = $usage.dwm.Cpu; dwmGpu = $usage.dwm.Gpu
+                        status = $status; taskbars = $taskbars
+                    }
+                }
+                foreach ($row in $measured) { $results.Add($row) }
                 $results | Export-Csv $csv -NoTypeInformation -Encoding UTF8
+            } catch {
+                Write-Warning "$($scenario.Name): $_"
+                $failed[$scenario.Name] = "$_"
+                $skipped.Add("$($scenario.Name) ($_)")
+            } finally {
+                $windows | ForEach-Object { $_.Dispose() }
+                if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
             }
-            $windows | ForEach-Object { $_.Dispose() }
         }
     }
+    $results | Where-Object { -not $failed.ContainsKey($_.scenario) } | Export-Csv $csv -NoTypeInformation -Encoding UTF8
+    $about.skipped = @($skipped)
+    $about | ConvertTo-Json | Set-Content ([IO.Path]::ChangeExtension($csv, '.json')) -Encoding UTF8
 } finally {
-    $windows | ForEach-Object { $_.Dispose() }
-    Stop-Sashbar
-    Set-WindowsSettings $originals
-    Restart-Explorer
-    if ($wasRunning) { Start-Process $Sashbar }
+    $restored = $false
+    try {
+        Set-WindowsSettings $originals
+        $restored = $true
+    } catch { Write-Warning "Could not restore the taskbar settings: $_" }
+    try { Stop-Sashbar } catch { Write-Warning $_ }
+    try { Restart-Explorer } catch { Write-Warning $_ }
+    if ($restored) { Remove-Item $recovery -ErrorAction SilentlyContinue }
+    if ($running) {
+        if ($running.CommandLine -match '\sattach\s+(.+)$') { Start-Process $Sashbar -ArgumentList 'attach', $Matches[1] }
+        else { Start-Process $Sashbar }
+    }
     Remove-Item $temporary -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-if (-not $Only) { Write-Page $csv }
+$missingBase = @($scenarios | Where-Object { $_.Name -eq $_.Base -and $failed.ContainsKey($_.Name) })
+if ($missingBase.Count) { throw 'A Windows-only baseline failed, so no page was written.' }
+if (-not $partial) { Write-Page $csv }

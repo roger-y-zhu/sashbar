@@ -125,6 +125,10 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 
 Upgrading from 0.1.0 keeps the settings. This was tested by replacing the program files with Explorer stopped, and by running the 0.1.0 installer over itself to check that it closes Explorer. The new installer itself has not been run: Microsoft Defender in the virtual machine quarantined the one built from this change as `Trojan:Win32/Bearfoos.A!ml`. No release goes out while its installer is flagged.
 
+## Resource usage per setting
+
+`tools/measure_resources.ps1` measures memory, processor and graphics use for each setting and writes [resource usage](RESOURCE-USAGE.md). It is part of every release. It has not been run on Windows yet.
+
 ## Optional extras
 
 All are off by default. Tested in a virtual machine on Windows build 26300.10251 with three displays. Not tested: 200% scaling and the new installer.
