@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      candidates:
+        description: Also run on untested taskbar builds, for virtual machines only
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -12,12 +17,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - run: cmake --preset default
+      - run: cmake --preset default -DSASHBAR_CANDIDATE_BUILDS=${{ inputs.candidates && 'ON' || 'OFF' }}
       - run: cmake --build --preset release --parallel
       - run: ctest --preset release
       - run: iscc installer/sashbar.iss
       - uses: actions/upload-artifact@v7
         with:
-          name: sashbar-setup
+          name: ${{ inputs.candidates && 'sashbar-setup-untested' || 'sashbar-setup' }}
           path: build/installer/*.exe
           if-no-files-found: error
