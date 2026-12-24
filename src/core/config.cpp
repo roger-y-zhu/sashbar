@@ -15,6 +15,38 @@ namespace {
 
 constexpr int kVersion = 1;
 constexpr const wchar_t* kEdgeNames[] = {L"left", L"top", L"right", L"bottom"};
+constexpr const wchar_t* kDoubleClickNames[] = {L"none", L"showDesktop", L"taskManager"};
+constexpr std::pair<const wchar_t*, bool MouseShortcuts::*> kMouseSwitches[] = {
+    {L"scrollVolume", &MouseShortcuts::scrollVolume},
+    {L"middleClickClose", &MouseShortcuts::middleClickClose},
+    {L"cycleGroup", &MouseShortcuts::cycleGroup},
+    {L"scrollSwitch", &MouseShortcuts::scrollSwitch}};
+
+MouseShortcuts parseMouse(const JsonObject& object) {
+    MouseShortcuts mouse;
+    for (const auto& [name, member] : kMouseSwitches) {
+        if (object.HasKey(name)) mouse.*member = object.GetNamedBoolean(name);
+    }
+    if (!object.HasKey(L"doubleClick")) return mouse;
+    const auto action = object.GetNamedString(L"doubleClick");
+    for (int i = 0; i < 3; ++i) {
+        if (action != kDoubleClickNames[i]) continue;
+        mouse.doubleClick = static_cast<DoubleClickAction>(i);
+        return mouse;
+    }
+    throw std::runtime_error("'doubleClick' must be none, showDesktop or taskManager");
+}
+
+JsonObject serialiseMouse(const MouseShortcuts& mouse) {
+    JsonObject object;
+    for (const auto& [name, member] : kMouseSwitches) {
+        if (mouse.*member) object.Insert(name, JsonValue::CreateBooleanValue(true));
+    }
+    if (mouse.doubleClick != DoubleClickAction::none) {
+        object.Insert(L"doubleClick", JsonValue::CreateStringValue(kDoubleClickNames[static_cast<int>(mouse.doubleClick)]));
+    }
+    return object;
+}
 
 Edge parseEdge(std::wstring_view name) {
     for (int i = 0; i < 4; ++i) {
@@ -78,6 +110,7 @@ Config parseConfig(std::string_view utf8) try {
 
     Config config;
     config.enabled = root.GetNamedBoolean(L"enabled");
+    if (root.HasKey(L"mouse")) config.mouse = parseMouse(root.GetNamedObject(L"mouse"));
     for (const auto& value : root.GetNamedArray(L"monitors")) {
         const auto object = value.GetObject();
         MonitorConfig monitor;
@@ -108,6 +141,7 @@ std::string serialiseConfig(const Config& config) {
     root.Insert(L"enabled", JsonValue::CreateBooleanValue(config.enabled));
     root.Insert(L"monitors", monitors);
     if (config.extras != Extras{}) root.Insert(L"extras", serialiseExtras(config.extras));
+    if (config.mouse.any()) root.Insert(L"mouse", serialiseMouse(config.mouse));
     return winrt::to_string(root.Stringify());
 }
 

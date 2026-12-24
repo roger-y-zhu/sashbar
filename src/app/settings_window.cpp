@@ -55,6 +55,7 @@ struct Choices {
     bool enabled = false;
     std::vector<LRESULT> windows;
     DWORD seconds = 0;
+    MouseShortcuts mouse;
     bool operator==(const Choices&) const = default;
 };
 
@@ -77,8 +78,7 @@ struct Settings {
     std::wstring statusText;
     std::wstring problem;
     std::optional<Choices> beforeRestore;
-    Extras requestedExtras;
-    bool requestedSeconds = false;
+    ExtrasChoices requested;
     bool busy = false;
     int width = 0;
     int height = 0;
@@ -343,23 +343,6 @@ void rememberForUndo(std::optional<Choices> choices) {
     SetWindowTextW(settings.restore, settings.beforeRestore ? L"&Undo restore" : L"&Restore original taskbar");
 }
 
-void applyExtras() {
-    Config config = settings.config;
-    config.extras = settings.requestedExtras;
-    if (config != settings.config) {
-        std::filesystem::create_directories(settings.configFile.parent_path());
-        saveConfig(settings.configFile, config);
-        settings.config = config;
-        showStatus(L"Applying.");
-        settings.saved(config);
-        rememberForUndo({});
-    }
-    if (changeSetting(kClockSeconds, settings.requestedSeconds ? 1 : 0)) {
-        announceSettings();
-        rememberForUndo({});
-    }
-}
-
 void applyChanges() {
     KillTimer(settings.window, kApplyTimer);
     Config config = settings.config;
@@ -386,9 +369,44 @@ void applyChanges() {
     if (configChanged || windowsChanged) rememberForUndo({});
 }
 
+void applyMouse(const MouseShortcuts& mouse) {
+    if (mouse == settings.config.mouse) return;
+    Config config = settings.config;
+    config.mouse = mouse;
+    std::filesystem::create_directories(settings.configFile.parent_path());
+    saveConfig(settings.configFile, config);
+    settings.config = config;
+    showStatus(L"Applying.");
+    settings.saved(config);
+    rememberForUndo({});
+}
+
+void applyExtras() {
+    applyMouse(settings.requested.mouse);
+    Config config = settings.config;
+    config.extras = settings.requested.extras;
+    if (config != settings.config) {
+        std::filesystem::create_directories(settings.configFile.parent_path());
+        saveConfig(settings.configFile, config);
+        settings.config = config;
+        showStatus(L"Applying.");
+        settings.saved(config);
+        rememberForUndo({});
+    }
+    if (changeSetting(kClockSeconds, settings.requested.seconds ? 1 : 0)) {
+        announceSettings();
+        rememberForUndo({});
+    }
+}
+
+ExtrasChoices extrasInUse() {
+    return {settings.config.extras, readSetting(kClockSeconds) != 0, settings.config.mouse};
+}
+
 Choices currentChoices() {
     Choices choices{isChecked(settings.enabled)};
     choices.seconds = readSetting(kClockSeconds);
+    choices.mouse = settings.config.mouse;
     for (const auto& choice : settings.windowsChoices) choices.windows.push_back(choice.shown);
     return choices;
 }
@@ -400,6 +418,7 @@ void restoreOrUndo() {
             SendMessageW(settings.windowsChoices[i].list, CB_SETCURSEL, static_cast<WPARAM>(before->windows[i]), 0);
         }
         applyChanges();
+        applyMouse(before->mouse);
         if (changeSetting(kClockSeconds, before->seconds)) announceSettings();
         rememberForUndo({});
         return;
@@ -408,6 +427,7 @@ void restoreOrUndo() {
     const Choices before = currentChoices();
     check(settings.enabled, false);
     applyChanges();
+    applyMouse({});
     if (restoreSettings()) announceSettings();
     showWindowsChoices();
     updateFields();
@@ -449,14 +469,11 @@ void close() {
 }
 
 void showExtras() {
-    Extras extras = settings.config.extras;
-    bool seconds = readSetting(kClockSeconds) != 0;
-    editExtras(settings.window, extras, seconds, [](Extras& chosen, bool& showSeconds) {
-        settings.requestedExtras = chosen;
-        settings.requestedSeconds = showSeconds;
+    run(applyChanges);
+    editExtras(settings.window, extrasInUse(), [](ExtrasChoices& choices) {
+        settings.requested = choices;
         run(applyExtras);
-        chosen = settings.config.extras;
-        showSeconds = readSetting(kClockSeconds) != 0;
+        choices = extrasInUse();
     });
 }
 

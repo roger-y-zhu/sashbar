@@ -42,6 +42,7 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 | --- | --- |
 | `sashbar` | Starts the tray icon and opens the settings window. If the app is already running, it opens that copy's window. |
 | `sashbar diagnose` | Prints monitors, taskbars and the `Taskbar.dll` build. Read-only. |
+| `sashbar diagnose buttons` | Prints each taskbar's accessibility elements, which the mouse shortcuts rely on. Read-only. The output includes window titles. |
 | `sashbar check config.json` | Validates a [configuration file](decisions/0004-configuration-format.md). Read-only. |
 | `sashbar attach config.json` | Starts the tray icon and applies this file, without opening the settings window. |
 | `sashbar startup on config.json` | Runs `attach` with this file at every sign-in. |

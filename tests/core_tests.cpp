@@ -97,6 +97,56 @@ void testMonitors() {
     for (const auto& real : listMonitors()) CHECK(real.bounds.right > real.bounds.left && real.dpi >= 96);
 }
 
+void testMouseShortcuts() {
+    Config config{true, {}};
+    CHECK(!config.mouse.any());
+    CHECK(serialiseConfig(config).find("mouse") == std::string::npos);
+    config.mouse = {true, false, true, false, DoubleClickAction::taskManager};
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    CHECK(throws([] { parseConfig(R"({"version":1,"enabled":true,"monitors":[],"mouse":{"doubleClick":"x"}})"); }));
+    CHECK(throws([] { parseConfig(R"({"version":1,"enabled":true,"monitors":[],"mouse":{"scrollVolume":1}})"); }));
+
+    MouseShortcuts both;
+    both.scrollVolume = both.scrollSwitch = true;
+    CHECK(wheelAction(both, TaskbarTarget::appButton) == WheelAction::switchWindow);
+    CHECK(wheelAction(both, TaskbarTarget::empty) == WheelAction::volume);
+    CHECK(wheelAction(both, TaskbarTarget::unknown) == WheelAction::volume);
+    both.scrollVolume = false;
+    CHECK(wheelAction(both, TaskbarTarget::other) == WheelAction::passThrough);
+    CHECK(wheelAction({}, TaskbarTarget::appButton) == WheelAction::passThrough);
+
+    CHECK(runningWindows(L"Notepad - 2 running windows") == 2);
+    CHECK(runningWindows(L"File Explorer - 1 running window pinned") == 1);
+    CHECK(runningWindows(L"Plan - 2027 - Word - 1 running window") == 1);
+    CHECK(runningWindows(L"File Explorer pinned") == 0);
+    CHECK(runningWindows(L"Sales - final pinned") == 0);
+
+    WheelSteps wheel;
+    CHECK(wheel.add(60) == 0);
+    CHECK(wheel.add(60) == 1);
+    CHECK(wheel.add(90) == 0);
+    CHECK(wheel.add(-120) == -1);
+    CHECK(wheel.add(360) == 3);
+
+    DoubleClick clicks;
+    CHECK(!clicks.click({10, 10}, 1000, 500, {4, 4}));
+    CHECK(clicks.click({11, 10}, 1200, 500, {4, 4}));
+    CHECK(!clicks.click({11, 10}, 1300, 500, {4, 4}));
+    CHECK(!clicks.click({11, 10}, 2000, 500, {4, 4}));
+    CHECK(!clicks.click({40, 10}, 2100, 500, {4, 4}));
+
+    const auto window = [](INT_PTR value) { return reinterpret_cast<HWND>(value); };
+    WindowOrder order;
+    order.update({{window(1), L"a"}, {window(2), L"b"}});
+    const auto& windows = order.update({{window(3), L"a"}, {window(2), L"b"}, {window(1), L"a"}});
+    CHECK(windows.size() == 3 && windows[0].window == window(1) && windows[1].window == window(3));
+    CHECK(nextWindow(windows, window(2), 1) == window(1));
+    CHECK(nextWindow(windows, window(1), -1) == window(2));
+    CHECK(nextWindow(windows, window(9), 1) == window(1));
+    CHECK(nextWindow({}, window(1), 1) == nullptr);
+    CHECK(order.update({{window(2), L"b"}}).size() == 1);
+}
+
 void testModuleIdentity() {
     const std::string identity = moduleIdentity(GetModuleHandleW(L"ntdll.dll"));
     CHECK(identity.size() > 32);
@@ -202,6 +252,7 @@ int main() try {
     testConfig();
     testConfigFile();
     testMonitors();
+    testMouseShortcuts();
     testModuleIdentity();
     testTaskbarLayouts();
     testCrashGuard();

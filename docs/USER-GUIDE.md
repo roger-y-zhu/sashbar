@@ -12,6 +12,20 @@ The installer is not signed, so Windows may show a "Windows protected your PC" w
 
 When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
 
+## Mouse shortcuts
+
+Select **Extras...** in the settings window and use the Mouse group. Every shortcut is off until you turn it on, and each change applies straight away. **Restore original taskbar** turns them all off.
+
+| Shortcut | What it does |
+| --- | --- |
+| Scroll on the taskbar | Changes the volume |
+| Middle-click a button | Closes that window, instead of opening another one. On a combined button it opens the list of windows so you can close one |
+| Click a combined button | Goes to the app's next window, like Ctrl + click |
+| Scroll over buttons | Switches to the next or previous window. Scrolling elsewhere on the taskbar still changes the volume, if that is on |
+| Double-click empty space | Shows the desktop or opens Task Manager |
+
+Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has not been tested with. They have no effect while a window running as administrator is in front.
+
 ## Turn it off or uninstall
 
 | To | Do this |
@@ -37,7 +51,7 @@ Widths and separate positions for other displays need a small DLL that runs insi
 
 ## Extras
 
-Select "Extras..." in the settings window. Everything there is off until you turn it on.
+Select **Extras...** in the settings window. Everything there is off until you turn it on.
 
 - **Compact clock:** smaller text and a shorter date, for narrow taskbars
 - **Seconds and weekday:** show them in the taskbar clock

@@ -10,3 +10,8 @@
 #define kExtrasDateFormat 204
 #define kExtrasTighterTray 205
 #define kExtrasHideStart 206
+#define kMouseScrollVolume 301
+#define kMouseMiddleClickClose 302
+#define kMouseCycleGroup 303
+#define kMouseScrollSwitch 304
+#define kMouseDoubleClick 305

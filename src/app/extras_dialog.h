@@ -4,7 +4,15 @@
 #include <functional>
 
 #include "core/extras.h"
+#include "core/mouse_shortcuts.h"
 
-using ExtrasChanged = std::function<void(Extras& extras, bool& seconds)>;
+struct ExtrasChoices {
+    Extras extras;
+    bool seconds = false;
+    MouseShortcuts mouse;
+    bool operator==(const ExtrasChoices&) const = default;
+};
 
-void editExtras(HWND owner, const Extras& extras, bool seconds, ExtrasChanged changed);
+using ExtrasChanged = std::function<void(ExtrasChoices&)>;
+
+void editExtras(HWND owner, const ExtrasChoices& current, ExtrasChanged changed);

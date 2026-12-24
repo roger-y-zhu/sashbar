@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/extras.h"
+#include "core/mouse_shortcuts.h"
 
 enum class Edge { left = 0, top = 1, right = 2, bottom = 3 };
 
@@ -23,6 +24,7 @@ struct Config {
     bool enabled = true;
     std::vector<MonitorConfig> monitors;
     Extras extras;
+    MouseShortcuts mouse;
     bool operator==(const Config&) const = default;
     const MonitorConfig* find(std::wstring_view monitorId) const;
 };
