@@ -41,6 +41,9 @@ void testConfig() {
     const Config config{true, {{L"ABC1234#5&1&0&UID1", Edge::left, 96}, {L"D\u00e9#2", Edge::bottom, {}}, {L"X", {}, {}}}};
     CHECK(parseConfig(serialiseConfig(config)) == config);
     CHECK(config.find(L"X") && !config.find(L"missing"));
+    const Config hiding{true, {}, true};
+    CHECK(parseConfig(serialiseConfig(hiding)) == hiding);
+    CHECK(throws([] { parseConfig(R"({"version":1,"enabled":true,"monitors":[],"autoHide":1})"); }));
 
     CHECK(!throws([] { parseConfig(monitorJson("")); }));
     CHECK(!throws([] { parseConfig(monitorJson(R"(,"sideBarWidth":48)")); }));

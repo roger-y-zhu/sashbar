@@ -20,6 +20,7 @@ struct MonitorConfig {
 struct Config {
     bool enabled = true;
     std::vector<MonitorConfig> monitors;
+    bool autoHide = false;
     bool operator==(const Config&) const = default;
     const MonitorConfig* find(std::wstring_view monitorId) const;
 };

@@ -15,6 +15,7 @@ When you install a new version while Sashbar is active, the installer may ask to
 | To | Do this |
 | --- | --- |
 | Undo all taskbar changes | Select **Restore original taskbar** in the settings window |
+| Stop the taskbar hiding | Clear **Hide the taskbar automatically**, then save |
 | Turn off the positions and widths | Clear **Use these positions and widths**, then save |
 | Close Sashbar | Right-click its tray icon and choose **Exit and restore the normal taskbar**. Settings that belong to Windows, such as combining, stay as you chose them |
 | Uninstall | Use **Settings > Apps > Installed apps**. This also restores your original Windows taskbar settings |
@@ -35,7 +36,7 @@ Widths and separate positions for other displays need a small DLL that runs insi
 
 ## Known limitations
 
-- Windows turns off auto-hide when the main taskbar is on a side, with or without Sashbar.
+- Windows itself only hides a taskbar at the bottom. **Hide the taskbar automatically** extends this to the sides and top, on every display at once, and only on a tested taskbar version with Sashbar running.
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps and the tray icons are slightly clipped.
 - Identical displays are hard to tell apart in the settings window, which marks only the main one.

@@ -52,6 +52,7 @@ Config parseConfig(std::string_view utf8) try {
 
     Config config;
     config.enabled = root.GetNamedBoolean(L"enabled");
+    if (root.HasKey(L"autoHide")) config.autoHide = root.GetNamedBoolean(L"autoHide");
     for (const auto& value : root.GetNamedArray(L"monitors")) {
         const auto object = value.GetObject();
         MonitorConfig monitor;
@@ -80,6 +81,7 @@ std::string serialiseConfig(const Config& config) {
     root.Insert(L"version", JsonValue::CreateNumberValue(kVersion));
     root.Insert(L"enabled", JsonValue::CreateBooleanValue(config.enabled));
     root.Insert(L"monitors", monitors);
+    if (config.autoHide) root.Insert(L"autoHide", JsonValue::CreateBooleanValue(true));
     return winrt::to_string(root.Stringify());
 }
 

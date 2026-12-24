@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/module_identity.h"
+#include "hook/autohide.h"
 #include "hook/edges.h"
 #include "hook/protocol.h"
 #include "hook/thickness.h"
@@ -87,6 +88,7 @@ const BarState* stateFor(HWND bar) {
 }
 
 bool applySettings() {
+    if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
     std::vector<BarWidth> widths;
     DWORD readyBars = 0;
@@ -105,12 +107,15 @@ bool applySettings() {
     keepThicknessPerBar(!edges.empty() || !widths.empty());
     overrideEdges(edges);
     overrideWidths(widths);
-    return readyBars == state.barCount;
+    const bool mainReady = !state.autoHide || isBarReady(mainBar);
+    if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
+    return mainReady && readyBars == state.barCount;
 }
 
 void detach() {
     stopWatchingApp();
     state.barCount = 0;
+    state.autoHide = 0;
     applySettings();
     RemoveWindowSubclass(mainBar, barProc, kSubclassId);
 }

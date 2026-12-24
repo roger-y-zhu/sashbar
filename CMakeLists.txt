@@ -20,9 +20,9 @@ add_library(core STATIC
   src/core/taskbar_rules.cpp
   src/core/windows_settings.cpp)
 target_include_directories(core PUBLIC src)
-target_link_libraries(core PUBLIC user32 advapi32 windowsapp)
+target_link_libraries(core PUBLIC user32 advapi32 shell32 windowsapp)
 
-add_library(hook SHARED src/hook/hook.cpp src/hook/edges.cpp src/hook/explorer_objects.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
+add_library(hook SHARED src/hook/hook.cpp src/hook/autohide.cpp src/hook/edges.cpp src/hook/explorer_objects.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
 target_link_libraries(hook PRIVATE core comctl32)
 
 add_executable(app src/app/main.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/app.manifest src/app/app.rc)

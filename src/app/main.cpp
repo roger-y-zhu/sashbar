@@ -94,7 +94,7 @@ public:
         if (stopped_) return kStopped;
 
         publish();
-        if (!attached_ && state_->barCount == 0) return kNothingToDo;
+        if (!attached_ && state_->barCount == 0 && !state_->autoHide) return kNothingToDo;
         const UINT message = RegisterWindowMessageW(kApplyMessage);
         if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
 
@@ -118,6 +118,7 @@ private:
     }
     void publish() {
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
+        next.autoHide = config_.enabled && config_.autoHide;
         for (const auto& monitor : listMonitors()) {
             const auto* settings = config_.find(monitor.id);
             if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge) || next.barCount == kMaxBars) continue;

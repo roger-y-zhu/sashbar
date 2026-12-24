@@ -21,5 +21,6 @@ struct SharedState {
     DWORD size;
     DWORD appProcessId;
     DWORD barCount;
+    DWORD autoHide;
     BarState bars[kMaxBars];
 };

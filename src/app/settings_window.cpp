@@ -44,6 +44,7 @@ struct Settings {
     HWND window{};
     HFONT font{};
     HFONT heading{};
+    HWND autoHide{};
     HWND enabled{};
     HWND startup{};
     HWND status{};
@@ -182,6 +183,9 @@ void build() {
     int y = addSections();
     const int right = kMargin + settings.width;
 
+    settings.autoHide = add(WC_BUTTONW, L"&Hide the taskbar automatically", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
+    check(settings.autoHide, isAutoHideOn());
+    y += 28;
     settings.enabled = add(WC_BUTTONW, L"&Use these positions and widths", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
     check(settings.enabled, settings.config.enabled);
     y += 28;
@@ -215,6 +219,7 @@ std::wstring textOf(HWND control) {
 
 bool readControls(Config& config) {
     config.enabled = isChecked(settings.enabled);
+    config.autoHide = isChecked(settings.autoHide);
     for (const auto& controls : settings.monitors) {
         MonitorConfig monitor{controls.id};
         const auto* const previous = settings.config.find(controls.id);
@@ -265,6 +270,7 @@ void save() {
     Config config = settings.config;
     if (!readControls(config)) return;
     apply(config);
+    changeAutoHide(config.autoHide);
     changeWindowsSettings();
     if (isChecked(settings.startup)) startWithWindows(settings.configFile);
     else stopStartingWithWindows();
@@ -273,9 +279,11 @@ void save() {
 void restore() {
     Config config = settings.config;
     config.enabled = false;
+    config.autoHide = false;
     apply(config);
     check(settings.enabled, false);
     if (restoreSettings()) announceSettings();
+    check(settings.autoHide, isAutoHideOn());
     showWindowsChoices();
 }
 
