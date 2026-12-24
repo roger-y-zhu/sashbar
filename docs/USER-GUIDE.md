@@ -3,7 +3,7 @@
 ## Install
 
 1. Download `sashbar-<version>-setup.exe` from the [releases page](https://github.com/roger-y-zhu/sashbar/releases).
-2. Run it. It installs for your account only and does not need administrator rights.
+2. Run it. It installs for your account only and does not need administrator rights. The first time, you can choose another folder on this PC; network and removable drives are not allowed. Later updates keep the folder you chose. On a shared PC, choose a folder only you can change, because Sashbar runs from it when you sign in.
 3. Choose your settings in the window that opens. Each change applies straight away. A typed width applies when you press Enter or move to another setting.
 
 To open the settings again, select the Sashbar icon near the clock, which may be among the hidden icons, or open Sashbar from the Start menu.
