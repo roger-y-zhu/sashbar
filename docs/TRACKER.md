@@ -143,6 +143,8 @@ Microsoft Defender flags some builds of the installer and not others. All result
 | `4d9569b` (0.2.0, not on main) | 51618120440 | `fe4f453b02e43225eea6cb1bbaeffea8640cd1efdc31f16584a280fa0e2b8bcc` | `Trojan:Win32/Bearfoos.A!ml` when the file was first read, 25 December, definitions 1.467.152.0; the on-demand scan just before found nothing |
 | `d6209e7` (0.2.0 on top of `ea803f7`, not on main) | 51647066804 | `73c2c1f3a4b7e19627514dc5c0e7e43b9963f91ce48ac91fa009a46bc8d9ba73` | `Trojan:Win32/Bearfoos.A!ml` on the on-demand scan, 25 December, definitions 1.467.152.0 |
 
+The `sashbar.exe` and `sashbar-hook.dll` inside the flagged `d6209e7` installer (same hashes as that CI run reported) were also tested on their own, marked as downloaded: both scanned clean and the program ran with no detection. Only the installer file was flagged. Their file properties show 0.2.0.
+
 The same source gave one flagged and two clean installers, so the detection does not follow a code change. A clean on-demand scan is not enough, so a release candidate is both scanned and launched. The flagged file was not blocked when it was only copied. A browser download with SmartScreen has not been tested. Nothing has been submitted to Microsoft. The lasting fix is code signing.
 
 Release rule: scan and launch the exact file to be published, with Defender on, current definitions and no exclusions. If it is flagged, stop. Do not rebuild until one passes.
