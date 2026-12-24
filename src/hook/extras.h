@@ -8,6 +8,7 @@
 struct BarLook {
     HWND bar;
     int seeThrough;
+    int sideWidth;
 };
 
 void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras);

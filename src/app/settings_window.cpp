@@ -17,6 +17,7 @@
 #include "app/extras_dialog.h"
 #include "app/layout_cards.h"
 #include "app/resource.h"
+#include "app/scroll_view.h"
 #include "app/see_through_dialog.h"
 #include "app/startup.h"
 #include "core/layouts.h"
@@ -49,12 +50,15 @@ constexpr int kCardWidth = 101;
 constexpr int kCardHeight = 96;
 constexpr int kCardGap = 8;
 constexpr int kHide = 16;
+constexpr int kRestart = 17;
+constexpr int kRestartWidth = 130;
+constexpr int kStatusHeight = 52;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
 constexpr UINT_PTR kMoveTimer = 2;
 constexpr UINT kMoveDelayMs = 2500;
 constexpr wchar_t kCannotMove[] = L"Windows on this PC cannot move its taskbar yet, so position, side width and side layout "
-                                  L"choices are turned off. Microsoft is adding this through Windows updates.";
+                                  L"choices are turned off. Installing the latest updates in Windows Update can add it.";
 
 struct MonitorControls {
     std::wstring id;
@@ -92,6 +96,7 @@ struct Settings {
     HWND perSetup{};
     HWND status{};
     HWND restore{};
+    HWND restart{};
     HWND mainPosition{};
     HWND focus{};
     winrt::com_ptr<IAccPropServices> accessibility;
@@ -112,8 +117,10 @@ struct Settings {
     HWND undoButton{};
     size_t targetIndex = 0;
     bool busy = false;
+    bool offerRestart = false;
     int width = 0;
     int height = 0;
+    ScrollView view;
 };
 
 Settings settings;
@@ -312,12 +319,6 @@ int addSections(const std::vector<MonitorInfo>& monitors, size_t columns, int la
     return bottom;
 }
 
-SIZE windowSize() {
-    RECT frame{0, 0, scaled(settings.width + 2 * kMargin), scaled(settings.height)};
-    AdjustWindowRectExForDpi(&frame, kStyle, FALSE, 0, GetDpiForWindow(settings.window));
-    return {frame.right - frame.left, frame.bottom - frame.top};
-}
-
 std::wstring textOf(HWND control) {
     std::wstring text(static_cast<size_t>(GetWindowTextLengthW(control)) + 1, L'\0');
     text.resize(static_cast<size_t>(GetWindowTextW(control, text.data(), static_cast<int>(text.size()))));
@@ -343,12 +344,22 @@ void refreshLayouts() {
 std::wstring currentStatus() {
     const std::wstring& status = settings.statusText;
     if (!settings.moving.ignored()) return status;
-    if (status.starts_with(L"Unavailable")) return std::wstring(kCannotMove) + L" Separate combining is off too.";
+    if (status.starts_with(L"Unavailable")) return std::wstring(kCannotMove) + L" Custom changes are off too.";
     const bool fine = status.starts_with(L"On.") || status.starts_with(L"Ready") || status.starts_with(L"Off.");
     return fine ? std::wstring(kCannotMove) : status;
 }
 
+void showRestartButton() {
+    const bool shown = (GetWindowLongPtrW(settings.restart, GWL_STYLE) & WS_VISIBLE) != 0;
+    if (shown == settings.offerRestart) return;
+    const int width = settings.offerRestart ? settings.width - kRestartWidth - 8 : settings.width;
+    SetWindowPos(settings.status, nullptr, 0, 0, scaled(width), scaled(kStatusHeight), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    if (!settings.offerRestart && GetFocus() == settings.restart) SetFocus(settings.enabled);
+    ShowWindow(settings.restart, settings.offerRestart ? SW_SHOWNA : SW_HIDE);
+}
+
 void updateStatus() {
+    showRestartButton();
     const std::wstring text = !settings.problem.empty() ? settings.problem : currentStatus();
     if (textOf(settings.status) == text) return;
     SetWindowTextW(settings.status, text.c_str());
@@ -386,7 +397,10 @@ void layOut(size_t columns) {
     settings.enabled = add(WC_BUTTONW, L"&Use custom widths, separate positions, combining and extras", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, kMargin,
                            settings.width, 22, kCheckbox);
     check(settings.enabled, settings.config.enabled);
-    settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, kMargin + 26, settings.width, 52);
+    settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, kMargin + 26, settings.width, kStatusHeight);
+    settings.restart = add(WC_BUTTONW, L"Restart &Explorer", WS_TABSTOP, kMargin + settings.width - kRestartWidth, kMargin + 30,
+                           kRestartWidth, 28, kRestart);
+    ShowWindow(settings.restart, SW_HIDE);
     if (settings.accessibility) {
         VARIANT polite{};
         polite.vt = VT_I4;
@@ -457,30 +471,25 @@ void build() {
     settings.beforeRestore.reset();
     settings.problem.clear();
     createFonts();
+    const POINT scrolled = settings.view.offset;
+    settings.view.offset = {};
     settings.displays = listMonitors();
     const size_t count = settings.displays.size();
     const auto ids = displayIds(settings.displays);
     if (settings.config.layoutPerSetup && ids != settings.ids) settings.undo.clear();
     settings.ids = ids;
     const RECT work = workArea();
-    layOut(count >= kMaxSectionsInOneColumn ? 2 : 1);
-    if (windowSize().cy > work.bottom - work.top) layOut(2);
+    const bool roomForTwo = scaled(2 * kContentWidth + kColumnGap + 2 * kMargin) < work.right - work.left;
+    layOut(roomForTwo && count >= kMaxSectionsInOneColumn ? 2 : 1);
+    if (roomForTwo && scaled(settings.height) > work.bottom - work.top) layOut(2);
     updateFields();
     updateStatus();
+    fitScrolling(settings.window, settings.view, {scaled(settings.width + 2 * kMargin), scaled(settings.height)});
+    scrollTo(settings.window, settings.view, scrolled);
     watchMove();
     settings.focus = GetNextDlgTabItem(settings.window, nullptr, FALSE);
     if (GetFocus() == settings.window) SetFocus(settings.focus);
     settings.busy = false;
-}
-
-void resize() {
-    const SIZE size = windowSize();
-    const RECT work = workArea();
-    RECT now{};
-    GetWindowRect(settings.window, &now);
-    const UINT keep = IsIconic(settings.window) ? SWP_NOMOVE : 0;
-    SetWindowPos(settings.window, nullptr, std::max(work.left, std::min(now.left, work.right - size.cx)),
-                 std::max(work.top, std::min(now.top, work.bottom - size.cy)), size.cx, size.cy, keep | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 bool readControls(Config& config, std::vector<MonitorConfig>& layout) {
@@ -505,7 +514,7 @@ bool readControls(Config& config, std::vector<MonitorConfig>& layout) {
         } else {
             settings.problem = L"Width " + text + L" was not applied (" + controls.name + L"). Enter a number from " +
                                std::to_wstring(kMinSideBarWidth) + L" to " + std::to_wstring(kMaxSideBarWidth) +
-                               L", or leave it empty for the Windows default.";
+                               L", or leave it empty.";
         }
         if (controls.combine) {
             const LRESULT selected = SendMessageW(controls.combine, CB_GETCURSEL, 0, 0);
@@ -816,7 +825,6 @@ void applySoon() { SetTimer(settings.window, kApplyTimer, kApplyDelayMs, nullptr
 void rebuild() {
     run(applyChanges);
     build();
-    resize();
 }
 
 void close() {
@@ -878,6 +886,10 @@ void handleCommand(int id, int event) {
         }
     }
     if (id == IDCANCEL) close();
+    if (id == kRestart && event == BN_CLICKED) {
+        run(applyChanges);
+        if (const HWND app = FindWindowW(L"Sashbar.App", nullptr)) PostMessageW(app, WM_COMMAND, kCommandRestartExplorer, 0);
+    }
     if (id == kRestore) run(restoreOrUndo);
     if (id == kHide && event == BN_CLICKED) run(changeHiding);
     if (id == kUndoLayout) run(undoLayout);
@@ -968,16 +980,19 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
     settings.statusText = status;
     settings.targetIndex = 0;
     settings.undo.clear();
+    settings.view = {};
     settings.accessibility = winrt::try_create_instance<IAccPropServices>(CLSID_AccPropServices);
     settings.busy = true;
     settings.window = CreateWindowExW(0, kClass, L"Sashbar settings", kStyle, CW_USEDEFAULT, CW_USEDEFAULT, 0, 0, nullptr,
                                       nullptr, instance, nullptr);
     if (!settings.window) winrt::throw_last_error();
     build();
-    const SIZE size = windowSize();
+    RECT placed{};
+    GetWindowRect(settings.window, &placed);
     const RECT work = workArea();
-    SetWindowPos(settings.window, nullptr, std::max(work.left, work.left + (work.right - work.left - size.cx) / 2),
-                 std::max(work.top, work.top + (work.bottom - work.top - size.cy) / 2), size.cx, size.cy, SWP_NOZORDER);
+    SetWindowPos(settings.window, nullptr, std::max(work.left, work.left + (work.right - work.left - (placed.right - placed.left)) / 2),
+                 std::max(work.top, work.top + (work.bottom - work.top - (placed.bottom - placed.top)) / 2), 0, 0,
+                 SWP_NOSIZE | SWP_NOZORDER);
     ShowWindow(settings.window, SW_SHOW);
     SetForegroundWindow(settings.window);
     SetFocus(GetNextDlgTabItem(settings.window, nullptr, FALSE));
@@ -985,6 +1000,11 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
 
 void showStatus(const wchar_t* status) {
     settings.statusText = status;
+    if (settings.window) updateStatus();
+}
+
+void offerExplorerRestart(bool offer) {
+    settings.offerRestart = offer;
     if (settings.window) updateStatus();
 }
 

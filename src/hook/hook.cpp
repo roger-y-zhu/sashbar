@@ -107,7 +107,7 @@ bool applySettings() {
         const BarState* settings = stateFor(bar);
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
-        looks.push_back({bar, settings->seeThrough});
+        looks.push_back({bar, settings->seeThrough, settings->width});
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
         if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});

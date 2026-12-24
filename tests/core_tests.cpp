@@ -2,14 +2,17 @@
 #include <winrt/base.h>
 
 #include <cstdio>
+#include <filesystem>
 #include <set>
 #include <stdexcept>
 #include <string>
 
 #include "core/config.h"
 #include "core/layouts.h"
+#include "core/loaded_module.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
+#include "core/scroll_math.h"
 #include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
@@ -288,6 +291,32 @@ void testTaskbarLayouts() {
     }
 }
 
+void testNarrowTray() {
+    CHECK(trayColumns(48, 3) == 1);
+    CHECK(trayColumns(63, 3) == 1);
+    CHECK(trayColumns(64, 3) == 2);
+    CHECK(trayColumns(100, 2) == 2);
+    CHECK(trayColumns(100, 5) == 3);
+    CHECK(trayColumns(159, 9) == 3);
+    CHECK(trayColumns(100, 0) == 1);
+    CHECK(networkColumns(48, 2) == 2);
+    CHECK(networkColumns(48, 3) == 2);
+    CHECK(networkColumns(72, 3) == 3);
+    CHECK(networkColumns(130, 2) == 2);
+    CHECK(networkColumns(48, 0) == 1);
+    CHECK(stackedButtonHeight(36, 1) == 44);
+    CHECK(stackedButtonHeight(32, 1) == 44);
+    CHECK(stackedButtonHeight(52 + 24, 2) == 88);
+    CHECK(stackedButtonHeight(49.6 + 24, 2) == 86);
+    CHECK(clockFontSize(100, 12, L"12/24/2026") == 12);
+    CHECK(clockFontSize(100, 10.5, L"12/24/2026") == 10.5);
+    CHECK(clockFontSize(48, 12, L"12/24/2026") == 7.5);
+    CHECK(clockFontSize(48, 12, L"Thu 12/24/2026") == 7.5);
+    CHECK(clockFontSize(48, 12, L"11:05 AM") == 12);
+    CHECK(clockFontSize(48, 12, L"Thursday-24-December") == 7);
+    CHECK(clockFontSize(69, 12, L"12/24/2026") == 11.5);
+}
+
 void testCrashGuard() {
     CrashGuard guard;
     guard.attached(0);
@@ -434,6 +463,41 @@ void testLayouts() {
 
 }
 
+void testLoadedModule() {
+    wchar_t path[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
+    const std::filesystem::path self = path;
+    const auto stamp = fileStamp(self);
+    CHECK(stamp.has_value());
+    if (!stamp) return;
+    const std::wstring name = self.filename().wstring();
+    CHECK(!hasOtherCopy(GetCurrentProcessId(), name.c_str(), *stamp));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), name.c_str(), {stamp->time + 1, stamp->size}));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), name.c_str(), {stamp->time, stamp->size + 0x1000}));
+    CHECK(!hasOtherCopy(GetCurrentProcessId(), L"not-loaded.dll", {}));
+    CHECK(!fileStamp(self.parent_path() / L"not-there.dll"));
+}
+
+void testScrollMath() {
+    const SIZE frame{16, 39};
+    const SIZE bars{17, 17};
+    const Fit roomy = fitWindow({400, 300}, frame, {1280, 752}, bars);
+    CHECK(!roomy.horizontal && !roomy.vertical && roomy.window.cx == 416 && roomy.window.cy == 339);
+    const Fit tall = fitWindow({400, 900}, frame, {1280, 752}, bars);
+    CHECK(!tall.horizontal && tall.vertical && tall.window.cx == 433 && tall.window.cy == 752);
+    const Fit wide = fitWindow({1300, 300}, frame, {1280, 752}, bars);
+    CHECK(wide.horizontal && !wide.vertical && wide.window.cx == 1280 && wide.window.cy == 356);
+    const Fit both = fitWindow({1300, 700}, frame, {1280, 752}, bars);
+    CHECK(both.horizontal && both.vertical && both.window.cx == 1280 && both.window.cy == 752);
+    CHECK(clampScroll(-5, 100, 300) == 0);
+    CHECK(clampScroll(500, 100, 300) == 200);
+    CHECK(clampScroll(50, 400, 300) == 0);
+    CHECK(revealScroll(0, 100, 150, 170, 300) == 70);
+    CHECK(revealScroll(150, 100, 20, 40, 300) == 20);
+    CHECK(revealScroll(10, 100, 20, 40, 300) == 10);
+    CHECK(revealScroll(0, 100, 150, 300, 300) == 150);
+}
+
 int main() try {
     winrt::init_apartment();
     testConfig();
@@ -443,7 +507,10 @@ int main() try {
     testMonitors();
     testMouseShortcuts();
     testModuleIdentity();
+    testLoadedModule();
+    testScrollMath();
     testTaskbarLayouts();
+    testNarrowTray();
     testCrashGuard();
     testExtras();
     testMoveCheck();

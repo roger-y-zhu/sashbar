@@ -12,7 +12,8 @@ MinVersion=10.0.22000
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 DefaultDirName={autopf}\Sashbar
-DisableDirPage=yes
+DisableDirPage=auto
+DirExistsWarning=no
 DisableProgramGroupPage=yes
 WizardStyle=modern
 SetupIconFile=..\src\app\app.ico
@@ -37,6 +38,59 @@ Filename: "{app}\sashbar.exe"; Description: "Open Sashbar and choose settings"; 
 const
   WM_COMMAND = $0111;
   ExitCommand = 101;
+  DriveRemovable = 2;
+  DriveRemote = 4;
+
+function GetDriveType(Root: String): Integer;
+  external 'GetDriveTypeW@kernel32.dll stdcall';
+
+function FolderProblem(Dir: String): String;
+var
+  Base, Probe: String;
+  Tries: Integer;
+begin
+  Result := '';
+  if Copy(Dir, 1, 2) = '\\' then begin
+    Result := 'Sashbar cannot be installed on a network location. Choose a folder on this PC.';
+    exit;
+  end;
+  case GetDriveType(ExtractFileDrive(Dir) + '\') of
+    DriveRemovable, DriveRemote: begin
+      Result := 'Sashbar cannot be installed on a network or removable drive. Choose a folder on this PC.';
+      exit;
+    end;
+  end;
+  if FileExists(AddBackslash(Dir) + 'LICENSE.txt') and not FileExists(AddBackslash(Dir) + 'sashbar.exe')
+    and not FileExists(AddBackslash(Dir) + 'unins000.exe') then begin
+    Result := 'That folder holds another program''s LICENSE.txt, which installing would replace. Choose a different folder.';
+    exit;
+  end;
+  Base := Dir;
+  Tries := 0;
+  while (not DirExists(Base)) and (Tries < 64) do begin
+    Base := RemoveBackslash(ExtractFileDir(Base));
+    Tries := Tries + 1;
+  end;
+  Probe := AddBackslash(Base) + 'sashbar-write-test';
+  if DirExists(Base) and CreateDir(Probe) then
+    RemoveDir(Probe)
+  else
+    Result := 'Sashbar cannot write to that folder. Choose a folder you can write to, such as one in your user profile.';
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Problem: String;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then begin
+    Problem := FolderProblem(WizardDirValue);
+    if Problem <> '' then begin
+      SuppressibleMsgBox(Problem, mbError, MB_OK, IDOK);
+      Result := False;
+    end;
+  end;
+end;
 
 function StopSashbar(): Boolean;
 var
@@ -54,17 +108,22 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if not StopSashbar() then
-    Result := 'Sashbar is still running. Right-click its tray icon, choose Exit, then try again.';
+  Result := FolderProblem(ExpandConstant('{app}'));
+  if Result = '' then
+    if not StopSashbar() then
+      Result := 'Sashbar is still running. Right-click its tray icon, choose Exit, then try again.';
 end;
 
 procedure MoveLoadedLibraryAway();
 var
-  Library_: String;
+  Library_, Renamed: String;
 begin
   Library_ := ExpandConstant('{app}\sashbar-hook.dll');
-  if not DeleteFile(Library_) then
-    RenameFile(Library_, GenerateUniqueName(GetEnv('TEMP'), '.dll'));
+  if DeleteFile(Library_) or not FileExists(Library_) then exit;
+  Renamed := GenerateUniqueName(ExpandConstant('{app}'), '.dll');
+  if not RenameFile(Library_, Renamed) then exit;
+  RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\RunOnce', ExtractFileName(Renamed),
+    'cmd.exe /d /c del /f /q "' + Renamed + '"');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

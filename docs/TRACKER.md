@@ -39,7 +39,7 @@ Run these only in a disposable virtual machine. Results are from 2026-12-23, on 
 | Gate | Pass mark | Result |
 | --- | --- | --- |
 | Position | Left on one monitor and bottom on the other, after sign-out and monitor reconnect | Passed, including 3 of 3 rounds of sign out, restart and automatic sign-in. Signing back in without a restart is untested |
-| Width | Stable from 80 to 160 with labels, including when the bar is full | Passed at 80, 100 and 120, and at 200. Full bar tested at 100. At 80, "Search" wraps and the tray icons are slightly clipped |
+| Width | Stable from 80 to 160 with labels, including when the bar is full | Passed at 80, 100 and 120, and at 200. Full bar tested at 100. At 80, "Search" wraps and the tray icons are slightly clipped. Since 2026-12-24 the tray stacks to fit: at 125% and 200% it is whole from 80 up, and at 48 the network and speaker icons each lose a few pixels on the right (known small flaw). The battery percentage is untested |
 | Recovery | 50 forced Explorer restarts with no crash loop | Passed, 50 of 50 with no crash |
 | Restore | Turning it off, or killing the app, returns the original layout | Passed |
 | Unknown build | An unrecognised `Taskbar.dll` leaves the normal taskbar untouched | Passed, simulated by removing the build from the tested list |
@@ -123,7 +123,27 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 - [x] A display with its own edge and its own combining keeps both
 - [x] Positions per display still work, because the code that intercepts them moved
 
-Upgrading from 0.1.0 keeps the settings. This was tested by replacing the program files with Explorer stopped, and by running the 0.1.0 installer over itself to check that it closes Explorer. The new installer itself has not been run: Microsoft Defender in the virtual machine quarantined the one built from this change as `Trojan:Win32/Bearfoos.A!ml`. No release goes out while its installer is flagged.
+Upgrading from 0.1.0 keeps the settings. This was tested by replacing the program files with Explorer stopped, and by running the 0.1.0 installer over itself to check that it closes Explorer. Later installers from `main` have been run in the virtual machine. See the Defender section below.
+
+## Microsoft Defender on test builds
+
+Microsoft Defender flags some builds of the installer and not others. All results below are from one test virtual machine on 24 December 2026, with engine 1.1.26110.10, definitions 1.467.151.0, cloud protection on and no exclusions.
+
+| Source | CI run | Installer SHA-256 | Result |
+| --- | --- | --- | --- |
+| `847ee16` | 51592111630 | `0789fd505e7e297c7183f9562377b732613544ff88915a5c2c9178e6260e4764` | `Trojan:Win32/Bearfoos.A!ml`, on scan and at launch, repeatably |
+| `847ee16`, rebuilt | 51595934856 | `b79b13f0445bca87b5f422cdc37c13b0ff18a92e832e7218d3f8bc02eb836da5` | Clean |
+| `847ee16`, rebuilt again | 51596328406 | `abfb799c3b4b5d3d197163df5e1012a6de20f468353c87b2f7ddb79329167264` | Clean |
+| `29299a5` | 51591944280 | `32798ee5d1dc23dae57a831ccd93dee94cf8db011bc46a4b63439e8ad4804f40` | Clean |
+| `66970c9` | 51590296313 | `e88aaddb87fb052eb409f0825c1fb6e4d70c8d1e46409344ed5c8ec58148b673` | Clean |
+| `f853cd6` | 51594818398 | `54de9554df926dada2fabdfdadaf93a8ee33b5f6e10ccba119d4373125df7023` | Clean |
+| 0.1.0 release | | `e15308ff8c77bfd846db311bde82c4fcbd0d2c5eb05d68c35fbcacaee10e7081` | Clean |
+| `1a476b5` | 51599974724 | `21da53426c0476edf5d51b9e0d9f961dced27992be83ba8ae7ef46686136551e` | `Trojan:Win32/Bearfoos.A!ml` at launch; the on-demand scan found nothing |
+| `2b250cb` | 51600610130 | `7361b1563e7f5b6522f9895b4b599014a69772af788aa24e438d3854c03555f4` | Clean on scan and launch |
+
+The same source gave one flagged and two clean installers, so the detection does not follow a code change. A clean on-demand scan is not enough, so a release candidate is both scanned and launched. The flagged file was not blocked when it was only copied. A browser download with SmartScreen has not been tested. Nothing has been submitted to Microsoft. The lasting fix is code signing.
+
+Release rule: scan and launch the exact file to be published, with Defender on, current definitions and no exclusions. If it is flagged, stop. Do not rebuild until one passes.
 
 ## Resource usage per setting
 
