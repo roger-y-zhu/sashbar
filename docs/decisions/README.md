@@ -14,5 +14,4 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0008](0008-per-user-installer.md) | Use a per-user installer | Accepted |
 | [0009](0009-apply-settings-straight-away.md) | Apply settings straight away | Accepted |
 | [0010](0010-layouts-per-display-setup.md) | Layouts for each set of displays | Accepted |
-| [0011](0011-check-github-only-when-switched-off.md) | Check GitHub for a fix only when features are switched off | Accepted |
 | [0013](0013-use-the-polyform-noncommercial-licence.md) | Use the PolyForm Noncommercial licence | Accepted |

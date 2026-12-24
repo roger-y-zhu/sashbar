@@ -12,7 +12,6 @@
 #include "core/monitors.h"
 #include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
-#include "core/update_notice.h"
 #include "core/windows_settings.h"
 
 namespace {
@@ -264,58 +263,6 @@ void testTaskbarLayouts() {
     }
 }
 
-std::string releaseJson(const std::string& tag, const std::string& body, const std::string& draft = "false",
-                        const std::string& host = "https://github.com/roger-y-zhu/sashbar/releases/tag/") {
-    return R"({"tag_name":")" + tag + R"(","draft":)" + draft + R"(,"prerelease":true,"html_url":")" + host + tag +
-           R"(","body":)" + body + "}";
-}
-
-void testUpdateNotice() {
-    CHECK(parseVersion(L"v0.2.0") == (Version{0, 2, 0}));
-    CHECK(parseVersion(L"10.0.1") == (Version{10, 0, 1}));
-    for (const wchar_t* bad : {L"", L"v1.2", L"1.2.3-beta", L"latest"}) CHECK(!parseVersion(bad));
-
-    const Version current{0, 2, 0};
-    const std::string lists = R"("Notes.\r\n\r\nTaskbar build: ABC1\r\n")";
-    const auto find = [&](const std::string& releases) { return findFix("[" + releases + "]", current, "ABC1"); };
-
-    const auto fix = find(releaseJson("v0.4.0", lists) + "," + releaseJson("v0.10.0", lists) + "," +
-                          releaseJson("v0.3.0", lists));
-    CHECK(fix && fix->version == L"0.10.0");
-    CHECK(fix && fix->page == L"https://github.com/roger-y-zhu/sashbar/releases/tag/v0.10.0");
-    CHECK(find(releaseJson("v0.3.0", R"("- Taskbar build: ABC1")")));
-    CHECK(!find(releaseJson("v0.2.0", lists)));
-    CHECK(!find(releaseJson("v0.1.0", lists)));
-    CHECK(!find(releaseJson("v0.3.0", lists, "true")));
-    CHECK(!find(releaseJson("v0.3.0", R"("Taskbar build: ABC12")")));
-    CHECK(!find(releaseJson("v0.3.0", R"("Not yet: ABC1")")));
-    CHECK(!find(releaseJson("v0.3.0", R"("Not yet supported: Taskbar build: ABC1")")));
-    CHECK(!find(releaseJson("v0.3.0", R"("Taskbar build: ABC1 is not supported yet")")));
-    CHECK(find(releaseJson("v0.3.0", R"("Builds:\r\n* Taskbar build: ABC1 \r\n")")));
-    CHECK(!find(releaseJson("v0.3.0", "null")));
-    CHECK(!find(releaseJson("v0.3.0", lists, "false", "https://example.com/")));
-    CHECK(!findFix("[" + releaseJson("v0.3.0", lists) + "]", current, ""));
-    for (const char* bad : {"", "{}", "[1]", R"({"message":"rate limited"})"}) CHECK(!findFix(bad, current, "ABC1"));
-
-    const std::wstring path = L"Software\\SashbarNoticeTests" + std::to_wstring(GetCurrentProcessId());
-    HKEY user = nullptr;
-    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &user,
-                          nullptr) == ERROR_SUCCESS);
-    if (!user) return;
-    HKEY notices = nullptr;
-    RegCreateKeyExW(user, L"Software\\Sashbar\\Notices", 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &notices,
-                    nullptr);
-    RegCloseKey(notices);
-    CHECK(readNoticeHistory(user) == NoticeHistory{});
-    const NoticeHistory history{"ABC1", "DEF2", L"0.3.0", L"https://github.com/roger-y-zhu/sashbar/releases/tag/v0.3.0"};
-    writeNoticeHistory(history, user);
-    CHECK(readNoticeHistory(user) == history);
-    writeNoticeHistory({}, user);
-    CHECK(readNoticeHistory(user) == NoticeHistory{});
-    RegCloseKey(user);
-    RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
-}
-
 void testCrashGuard() {
     CrashGuard guard;
     guard.attached(0);
@@ -446,7 +393,6 @@ int main() try {
     testMouseShortcuts();
     testModuleIdentity();
     testTaskbarLayouts();
-    testUpdateNotice();
     testCrashGuard();
     testExtras();
     testWindowsSettings();

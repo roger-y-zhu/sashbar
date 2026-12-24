@@ -56,7 +56,6 @@ In a separate set of 10 restarts, one check found both bars still 48 pixels wide
 - [x] Add automatic startup
 - [x] Shorten the time before the layout applies after signing in
 - [x] Add configuration backup and rollback
-- [ ] Tell people when a Windows update switches off custom widths, and when a release fixes it. Built, not yet tried on a desktop
 - [x] Test on different display configurations, in a virtual machine
 - [ ] Test on everyday PCs
 
