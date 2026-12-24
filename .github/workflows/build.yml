@@ -26,10 +26,9 @@ jobs:
       - run: cmake --build --preset release --parallel
       - run: ctest --preset release
       - run: iscc ${{ inputs.candidates && '/Fsashbar-untested-setup' || '' }} installer/sashbar.iss
-      - name: Record tool versions and hashes
+      - name: Record compiler version and hashes
         run: |
           Get-Content build/CMakeFiles/*/CMakeCXXCompiler.cmake | Select-String 'CMAKE_CXX_COMPILER_VERSION '
-          "Inno Setup " + (Get-Command iscc).Source + " " + (Get-Item (Join-Path (Split-Path (Get-Command iscc).Source) ISCC.exe) -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
           Get-ChildItem build/Release/sashbar.exe, build/Release/sashbar-hook.dll, build/installer/*.exe | ForEach-Object {
             "::notice title=SHA-256 $($_.Name)::$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())"
           }
