@@ -56,7 +56,6 @@ In a separate set of 10 restarts, one check found both bars still 48 pixels wide
 - [x] Add automatic startup
 - [x] Shorten the time before the layout applies after signing in
 - [x] Add configuration backup and rollback
-- [ ] Tell people when a Windows update switches off custom widths, and when a release fixes it. Built, not yet tried on a desktop
 - [x] Test on different display configurations, in a virtual machine
 - [ ] Test on everyday PCs
 
@@ -94,8 +93,10 @@ On 2026-12-24 the build table change was checked on Windows 11 26300.10251 (`Tas
 
 ## After 0.1.0
 
-- [ ] One-click layouts: built, awaiting a test on Windows
-- [ ] Layouts for each set of displays: built, awaiting a test on Windows with displays connected and disconnected ([decision 0010](decisions/0010-layouts-per-display-setup.md))
+- [x] One-click layouts: all four layouts and Undo, on the main and on another display
+- [x] Layouts for each set of displays: a display disconnected and reconnected, separate main taskbar positions, Restore, and turning the option off ([decision 0010](decisions/0010-layouts-per-display-setup.md))
+
+Both were tested on Windows 11 build 26300.10251 with three virtual displays at 125%. A monitor that is slow to wake was not tested.
 
 ## Features
 
@@ -114,13 +115,15 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 | Multi-monitor | Buttons on all taskbars, on the main taskbar and the window's own, or only on the window's own |
 | Floating taskbar | A compact bar with configurable position, size and margins |
 
-**After 0.1.0:** separate combining for each display other than the main one is built and passes the build and automated tests. It is not yet tested on a Windows taskbar. To test in the virtual machine, with three monitors:
+**After 0.1.0:** separate combining for each display other than the main one. Tested on Windows 11 build 26300.10251 in a virtual machine with three monitors (main 1920x1200 on the left, then 1920x1200 and 1280x800) at 125% scaling:
 
-- [ ] Each other display takes its own choice, including buttons already open
-- [ ] "Same as other displays", turning Sashbar off and exiting all return to the Windows setting
-- [ ] The choices survive changing the Windows setting, an Explorer restart and reconnecting a display
-- [ ] A display with its own edge and its own combining keeps both
-- [ ] Positions per display still work, because the code that intercepts them moved
+- [x] Each other display takes its own choice, including buttons already open
+- [x] "Same as other displays", turning Sashbar off and exiting all return to the Windows setting
+- [x] The choices survive changing the Windows setting, an Explorer restart and reconnecting a display
+- [x] A display with its own edge and its own combining keeps both
+- [x] Positions per display still work, because the code that intercepts them moved
+
+Upgrading from 0.1.0 keeps the settings. This was tested by replacing the program files with Explorer stopped, and by running the 0.1.0 installer over itself to check that it closes Explorer. The new installer itself has not been run: Microsoft Defender in the virtual machine quarantined the one built from this change as `Trojan:Win32/Bearfoos.A!ml`. No release goes out while its installer is flagged.
 
 ## Optional extras
 

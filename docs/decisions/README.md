@@ -5,7 +5,7 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | Number | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-start-private-under-a-provisional-name.md) | Start private, under a provisional name | Name superseded by 0005 |
-| [0002](0002-use-the-mit-licence.md) | Use the MIT licence | Accepted |
+| [0002](0002-use-the-mit-licence.md) | Use the MIT licence | Superseded by 0013 |
 | [0003](0003-language-and-architecture.md) | Language and architecture | Accepted |
 | [0004](0004-configuration-format.md) | Configuration format | Accepted |
 | [0005](0005-name-the-project-sashbar.md) | Name the project Sashbar | Accepted |
@@ -14,5 +14,5 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0008](0008-per-user-installer.md) | Use a per-user installer | Accepted |
 | [0009](0009-apply-settings-straight-away.md) | Apply settings straight away | Accepted |
 | [0010](0010-layouts-per-display-setup.md) | Layouts for each set of displays | Accepted |
-| [0011](0011-check-github-only-when-switched-off.md) | Check GitHub for a fix only when features are switched off | Accepted |
 | [0012](0012-auto-hide-on-every-edge.md) | Lift Windows' bottom-only limit on auto-hide | Proposed |
+| [0013](0013-use-the-polyform-noncommercial-licence.md) | Use the PolyForm Noncommercial licence | Accepted |

@@ -37,7 +37,7 @@ Record any choice that is costly to reverse as a [decision record](docs/decision
 
 ## Licensing
 
-Contributions are accepted under the [MIT licence](LICENSE).
+Contributions are accepted under the [PolyForm Noncommercial License 1.0.0](LICENSE).
 
 Only submit code you have the right to license this way. Do not copy code from projects under other licences without raising it first. Windhawk, ExplorerPatcher and TranslucentTB are GPL-licensed, so their code cannot be copied into this repository. Windhawk mods are licensed individually, so check each one.
 

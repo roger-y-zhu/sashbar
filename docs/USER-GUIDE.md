@@ -87,8 +87,6 @@ Select **Extras...** in the settings window. Everything there is off until you t
 
 Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, separate positions, combining and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
 
-Sashbar shows a notification when this happens. While those features are off, and only then, it asks GitHub whether a newer release supports your taskbar: when it starts, then about once a day. If one does, it tells you, and **Get Sashbar** in the tray menu opens the download page. Nothing is downloaded or installed for you. GitHub sees your IP address, as it does when you visit the releases page.
-
 ## Known limitations
 
 - Windows itself only hides a taskbar at the bottom. **Hide the taskbar automatically on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, separate positions, combining and extras** selected.

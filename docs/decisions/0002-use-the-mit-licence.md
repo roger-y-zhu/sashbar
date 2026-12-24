@@ -1,6 +1,6 @@
 # 0002: Use the MIT licence
 
-Status: Accepted, 2026-12-23
+Status: Superseded by [0013](0013-use-the-polyform-noncommercial-licence.md). Accepted 2026-12-23
 
 ## Context
 

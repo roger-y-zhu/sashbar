@@ -16,7 +16,3 @@
 #define kMouseCycleGroup 303
 #define kMouseScrollSwitch 304
 #define kMouseDoubleClick 305
-#define kCommandGetUpdate 103
-#define kTrayIconId 1
-#define kUpdateTimer 3
-#define kReleasesMessage (WM_APP + 1)

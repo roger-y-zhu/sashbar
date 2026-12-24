@@ -43,8 +43,6 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 | `sashbar` | Starts the tray icon and opens the settings window. If the app is already running, it opens that copy's window. |
 | `sashbar diagnose` | Prints monitors, taskbars and the `Taskbar.dll` build. Read-only. |
 | `sashbar diagnose buttons` | Prints each taskbar's accessibility elements, which the mouse shortcuts rely on. Read-only. The output includes window titles. |
-| `sashbar builds` | Prints a line for each tested taskbar build, for the release notes. Read-only. |
-| `sashbar update-check` | Asks GitHub whether a newer release supports the installed taskbar. Read-only. |
 | `sashbar check config.json` | Validates a [configuration file](decisions/0004-configuration-format.md). Read-only. |
 | `sashbar attach config.json` | Starts the tray icon and applies this file, without opening the settings window. |
 | `sashbar startup on config.json` | Runs `attach` with this file at every sign-in. |
@@ -78,7 +76,7 @@ Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build `release`, then
 1. Set the version in `CMakeLists.txt`. If `src/hook/protocol.h` changed, also change `kStateName` in it.
 2. Merge to `main` and download the `sashbar-setup` artifact from that build.
 3. In a virtual machine, test installing, upgrading from the previous release, the layout, and uninstalling.
-4. Publish that same file with `gh release create`. Mark it as a pre-release until the project leaves preview. Put the output of `sashbar builds` in the release notes, one line each. Installed copies read these lines to tell people that the release supports their taskbar.
+4. Publish that same file with `gh release create`. Mark it as a pre-release until the project leaves preview.
 
 ## Safety rules
 
