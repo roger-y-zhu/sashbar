@@ -138,8 +138,10 @@ Microsoft Defender flags some builds of the installer and not others. All result
 | `66970c9` | 51590296313 | `e88aaddb87fb052eb409f0825c1fb6e4d70c8d1e46409344ed5c8ec58148b673` | Clean |
 | `f853cd6` | 51594818398 | `54de9554df926dada2fabdfdadaf93a8ee33b5f6e10ccba119d4373125df7023` | Clean |
 | 0.1.0 release | | `e15308ff8c77bfd846db311bde82c4fcbd0d2c5eb05d68c35fbcacaee10e7081` | Clean |
+| `1a476b5` | 51599974724 | `21da53426c0476edf5d51b9e0d9f961dced27992be83ba8ae7ef46686136551e` | `Trojan:Win32/Bearfoos.A!ml` at launch; the on-demand scan found nothing |
+| `2b250cb` | 51600610130 | `7361b1563e7f5b6522f9895b4b599014a69772af788aa24e438d3854c03555f4` | Clean on scan and launch |
 
-The same source gave one flagged and two clean installers, so the detection does not follow a code change. The flagged file was not blocked when it was only copied. A browser download with SmartScreen has not been tested. Nothing has been submitted to Microsoft. The lasting fix is code signing.
+The same source gave one flagged and two clean installers, so the detection does not follow a code change. A clean on-demand scan is not enough, so a release candidate is both scanned and launched. The flagged file was not blocked when it was only copied. A browser download with SmartScreen has not been tested. Nothing has been submitted to Microsoft. The lasting fix is code signing.
 
 Release rule: scan and launch the exact file to be published, with Defender on, current definitions and no exclusions. If it is flagged, stop. Do not rebuild until one passes.
 
