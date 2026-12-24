@@ -300,7 +300,6 @@ int addSections(const std::vector<MonitorInfo>& monitors, size_t columns, int la
     const bool others = monitors.size() > 1;
     const size_t sections = monitors.size() + (others ? 1 : 0);
     const RECT mainBounds = mainBoundsOf(monitors);
-    settings.width = static_cast<int>(columns) * (kContentWidth + kColumnGap) - kColumnGap;
     if (monitors.size() == 1 && columns > 1) {
         const int bottom = addMonitor(monitors[0], false, mainBounds, kMargin + kContentWidth + kColumnGap, layoutsTop);
         showWindowsChoices();
@@ -562,12 +561,22 @@ void apply(const Config& config) {
     settings.saved(config);
 }
 
+void commit(const Config& config) {
+    store(config);
+    apply(config);
+}
+
+void forgetUndo() {
+    rememberForUndo({});
+    settings.undo.clear();
+    refreshLayouts();
+}
+
 void chooseHiding(bool hide) {
     if (settings.config.autoHide == hide) return;
     Config config = settings.config;
     config.autoHide = hide;
-    store(config);
-    apply(config);
+    commit(config);
 }
 
 void rememberSetup(Config& config, const std::vector<MonitorConfig>& layout, bool layoutChanged) {
@@ -603,28 +612,14 @@ void applyChanges() {
         if (startup) startWithWindows(settings.configFile);
         else stopStartingWithWindows();
     }
-    if (configChanged || windowsChanged) {
-        rememberForUndo({});
-        settings.undo.clear();
-        refreshLayouts();
-    }
-}
-
-void forgetUndo() {
-    rememberForUndo({});
-    settings.undo.clear();
-    refreshLayouts();
+    if (configChanged || windowsChanged) forgetUndo();
 }
 
 void applyMouse(const MouseShortcuts& mouse) {
     if (mouse == settings.config.mouse) return;
     Config config = settings.config;
     config.mouse = mouse;
-    std::filesystem::create_directories(settings.configFile.parent_path());
-    saveConfig(settings.configFile, config);
-    settings.config = config;
-    showStatus(L"Applying.");
-    settings.saved(config);
+    commit(config);
     forgetUndo();
 }
 
@@ -633,11 +628,7 @@ void applyExtras() {
     Config config = settings.config;
     config.extras = settings.requested.extras;
     if (config != settings.config) {
-        std::filesystem::create_directories(settings.configFile.parent_path());
-        saveConfig(settings.configFile, config);
-        settings.config = config;
-        showStatus(L"Applying.");
-        settings.saved(config);
+        commit(config);
         forgetUndo();
     }
     if (changeSetting(kClockSeconds, settings.requested.seconds ? 1 : 0)) {
@@ -748,13 +739,7 @@ void showMonitorControls() {
 }
 
 void applyLayoutChange(const LayoutChange& change) {
-    if (change.config != settings.config) {
-        std::filesystem::create_directories(settings.configFile.parent_path());
-        saveConfig(settings.configFile, change.config);
-        settings.config = change.config;
-        showStatus(L"Applying.");
-        settings.saved(change.config);
-    }
+    if (change.config != settings.config) commit(change.config);
     bool changed = false;
     for (const auto& [setting, value] : change.settings) changed |= changeSetting(setting, value);
     if (changed) {
@@ -849,12 +834,7 @@ void applyLook(const DisplayLook& look) {
     if (entry == shown.monitors.end()) entry = shown.monitors.insert(entry, MonitorConfig{look.id});
     entry->seeThrough = look.strength > 0 ? std::optional(look.strength) : std::nullopt;
     entry->solidWhenMaximised = look.solidWhenMaximised;
-    const Config config = configAfter({shown, {}});
-    std::filesystem::create_directories(settings.configFile.parent_path());
-    saveConfig(settings.configFile, config);
-    settings.config = config;
-    showStatus(L"Applying.");
-    settings.saved(config);
+    commit(configAfter({shown, {}}));
     forgetUndo();
 }
 
@@ -888,7 +868,7 @@ void handleCommand(int id, int event) {
     if (id == IDCANCEL) close();
     if (id == kRestart && event == BN_CLICKED) {
         run(applyChanges);
-        if (const HWND app = FindWindowW(L"Sashbar.App", nullptr)) PostMessageW(app, WM_COMMAND, kCommandRestartExplorer, 0);
+        if (const HWND app = FindWindowW(kAppClass, nullptr)) PostMessageW(app, WM_COMMAND, kCommandRestartExplorer, 0);
     }
     if (id == kRestore) run(restoreOrUndo);
     if (id == kHide && event == BN_CLICKED) run(changeHiding);

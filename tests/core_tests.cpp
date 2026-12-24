@@ -13,6 +13,8 @@
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/scroll_math.h"
+#include "core/shared_state.h"
+#include "core/startup_task.h"
 #include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
@@ -385,6 +387,32 @@ void testMoveCheck() {
     CHECK(!slow.ignored());
 }
 
+void testPlannedState() {
+    const HMONITOR primary = reinterpret_cast<HMONITOR>(1);
+    const HMONITOR other = reinterpret_cast<HMONITOR>(2);
+    const std::vector<MonitorInfo> monitors{{L"A", L"", L"\\\\.\\DISPLAY1", primary, {0, 0, 1920, 1080}, 96, true},
+                                            {L"B", L"", L"\\\\.\\DISPLAY2", other, {1920, 0, 3840, 1080}, 96, false}};
+    const std::vector<TaskbarInfo> bars{{nullptr, primary}, {nullptr, other}};
+    Config config{true, {{L"A", Edge::left, 96}, {L"B", Edge::top, {}}}};
+
+    const SharedState both = planState(config, monitors, bars, {}, false, L"dd/MM/yyyy");
+    CHECK(both.size == sizeof(SharedState) && both.barCount == 2 && !both.autoHide);
+    CHECK(both.bars[0].edge == kKeepEdge && both.bars[0].width == 96);
+    CHECK(both.bars[1].edge == static_cast<int>(Edge::top) && both.bars[1].width == kKeepWidth);
+    CHECK(std::wstring_view(both.bars[1].device) == L"\\\\.\\DISPLAY2");
+
+    config.enabled = false;
+    CHECK(planState(config, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
+    CHECK(planState(Config{}, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
+}
+
+void testStartupTask() {
+    const std::wstring xml = startupTaskXml(L"PC\\R&D", L"C:\\a<b>\\sashbar.exe", L"C:\\c&d\\config.json");
+    CHECK(xml.find(L"<UserId>PC\\R&amp;D</UserId>") != std::wstring::npos);
+    CHECK(xml.find(L"<Command>C:\\a&lt;b&gt;\\sashbar.exe</Command>") != std::wstring::npos);
+    CHECK(xml.find(L"<Arguments>attach \"C:\\c&amp;d\\config.json\"</Arguments>") != std::wstring::npos);
+}
+
 void testWindowsSettings() {
     const std::wstring path = L"Software\\SashbarTests" + std::to_wstring(GetCurrentProcessId());
     const HKEY user = createSandbox(path);
@@ -514,6 +542,8 @@ int main() try {
     testCrashGuard();
     testExtras();
     testMoveCheck();
+    testPlannedState();
+    testStartupTask();
     testWindowsSettings();
     testLayouts();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);
