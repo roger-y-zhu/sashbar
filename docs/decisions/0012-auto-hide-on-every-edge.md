@@ -16,7 +16,7 @@ Windows 11 26H2 hides a taskbar automatically only when the main taskbar is at t
 
 ## Decision
 
-While **Hide the taskbar automatically** is on, the DLL writes the switch's cached value as off and turns Windows' auto-hide on. It puts the value back when the option is cleared, Sashbar exits or the app ends. The rule in [0003](0003-language-and-architecture.md) still applies: an untested `Taskbar.dll` is left alone.
+While **Hide the taskbar automatically on every display** and custom widths and positions are on, the DLL writes the switch's cached value as off and turns Windows' auto-hide on. It puts the value back when the option is cleared, Sashbar exits or the app ends. The rule in [0003](0003-language-and-architecture.md) still applies: an untested `Taskbar.dll` is left alone.
 
 ## Consequences
 

@@ -12,4 +12,5 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0006](0006-start-with-a-sign-in-task.md) | Start with a sign-in task | Accepted |
 | [0007](0007-change-windows-own-settings.md) | Change Windows' own settings where they exist | Accepted |
 | [0008](0008-per-user-installer.md) | Use a per-user installer | Accepted |
+| [0009](0009-apply-settings-straight-away.md) | Apply settings straight away | Accepted |
 | [0012](0012-auto-hide-on-every-edge.md) | Lift Windows' bottom-only limit on auto-hide | Proposed |
