@@ -459,7 +459,12 @@ void rememberSetup(Config& config, const std::vector<MonitorConfig>& layout, boo
     if (main == settings.windowsChoices.end()) return;
     const LRESULT selected = SendMessageW(main->list, CB_GETCURSEL, 0, 0);
     if (!turnedOn && !layoutChanged && selected == main->shown) return;
-    config.remember(settings.ids, selected >= 0 ? std::optional(static_cast<Edge>(selected)) : std::nullopt, layout);
+    std::optional<Edge> mainEdge;
+    if (selected >= 0) mainEdge = static_cast<Edge>(selected);
+    if (const Setup* const setup = settings.config.setupFor(settings.ids); setup && selected == main->shown) {
+        mainEdge = setup->mainEdge;
+    }
+    config.remember(settings.ids, mainEdge, layout);
 }
 
 void applyChanges() {
@@ -537,8 +542,9 @@ std::optional<LayoutChange> planFor(int layout) {
 bool inUse(const LayoutChange& change) { return isInEffect(change, settings.config.effective(settings.ids)); }
 
 Config configAfter(const LayoutChange& change) {
-    if (!change.config.layoutPerSetup) return change.config;
-    DWORD mainEdge = readSetting(kMainPosition);
+    if (!change.config.layoutPerSetup || settings.ids.empty()) return change.config;
+    const Setup* const setup = settings.config.setupFor(settings.ids);
+    DWORD mainEdge = setup && setup->mainEdge ? static_cast<DWORD>(*setup->mainEdge) : readSetting(kMainPosition);
     for (const auto& [setting, value] : change.settings) {
         if (setting.name == kMainPosition.name) mainEdge = value;
     }
