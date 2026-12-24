@@ -394,11 +394,15 @@ Choices currentChoices() {
     return choices;
 }
 
+void setWindowsHiding(bool hide) {
+    if (!hide || readSetting(kMainPosition) == static_cast<DWORD>(Edge::bottom)) changeAutoHide(hide);
+}
+
 void changeHiding() {
     const bool hide = isChecked(settings.autoHide);
     applyChanges();
     chooseHiding(hide);
-    changeAutoHide(hide);
+    setWindowsHiding(hide);
     showAutoHide();
     rememberForUndo({});
 }
@@ -411,7 +415,7 @@ void restoreOrUndo() {
         }
         applyChanges();
         chooseHiding(before->autoHide);
-        changeAutoHide(before->hiding);
+        setWindowsHiding(before->hiding);
         showAutoHide();
         rememberForUndo({});
         return;

@@ -282,7 +282,7 @@ private:
         } else {
             KillTimer(window_, kApplyTimer);
         }
-        if (result == kAttached) keepHiding();
+        if (result == kAttached || result == kWaitingForBars) keepHiding();
         status_ = statusText(result, attachment_.config().enabled);
         showStatus(status_);
         updateTrayIcon(result != lastResult_ && (result == kStopped || result == kUnsupported) && !settingsOpen());
@@ -292,7 +292,11 @@ private:
 
     void keepHiding() {
         const Config& config = attachment_.config();
-        if (!config.enabled || !config.autoHide || hidingIn_ == attachment_.explorer()) return;
+        if (!config.enabled || !config.autoHide) {
+            hidingIn_ = 0;
+            return;
+        }
+        if (hidingIn_ == attachment_.explorer()) return;
         hidingIn_ = attachment_.explorer();
         try {
             changeAutoHide(true);

@@ -72,7 +72,7 @@ bool changeAutoHide(bool on, HKEY user) {
 
 bool restoreSettings(HKEY user) {
     bool restored = false;
-    if (hasOriginal(user, kAutoHide)) {
+    if (hasOriginal(user, kAutoHide) && FindWindowW(L"Shell_TrayWnd", nullptr)) {
         setAutoHide(read(user, kOriginalsKey, kAutoHide.name, 0) != 0);
         check(RegDeleteKeyValueW(user, kOriginalsKey, kAutoHide.name));
         restored = true;

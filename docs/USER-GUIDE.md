@@ -19,7 +19,7 @@ When you install a new version while Sashbar is active, the installer may ask to
 | Undo all taskbar changes | Select **Restore original taskbar** in the settings window. **Undo restore** brings your settings back while the window is open |
 | Stop the taskbar hiding | Clear **Hide the taskbar automatically on every display** |
 | Turn off the positions and widths | Clear **Use custom widths and separate positions** |
-| Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths and positions**. Settings that belong to Windows, such as combining, stay as you chose them |
+| Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths and positions**. Settings that belong to Windows, such as combining and hiding a bottom taskbar, stay as you chose them |
 | Uninstall | Use **Settings > Apps > Installed apps**. This also restores your original Windows taskbar settings |
 
 Uninstalling keeps your Sashbar settings in `%LOCALAPPDATA%\Sashbar`, in case you install it again. Delete that folder if you do not want them. It can also leave a small `.dll` file in your temporary folder, which is safe to delete after you next sign in.
