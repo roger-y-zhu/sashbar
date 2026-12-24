@@ -90,7 +90,7 @@ Not tested: long-term use and restarting on a physical PC, signing out and back 
 
 ## After 0.1.0
 
-- [ ] Layouts for each set of displays: built, awaiting a test on Windows with displays connected and disconnected ([decision 0009](decisions/0009-layouts-per-display-setup.md))
+- [ ] Layouts for each set of displays: built, awaiting a test on Windows with displays connected and disconnected ([decision 0010](decisions/0010-layouts-per-display-setup.md))
 
 ## Features
 
