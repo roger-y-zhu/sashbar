@@ -109,7 +109,9 @@ void hold(const Change& change) {
         change.property, [held](const DependencyObject& element, const DependencyProperty& property) {
             try {
                 if (held->writing) return;
-                held->fromWindows = element.ReadLocalValue(property);
+                const IInspectable local = element.ReadLocalValue(property);
+                const auto* number = std::get_if<double>(&held->value);
+                if (!number || winrt::unbox_value_or<double>(local, -1.0) != *number) held->fromWindows = local;
                 update(*held, element);
             } catch (...) {
                 held->writing = false;
