@@ -114,22 +114,22 @@ function Write-Page([string]$csv) {
     $lines.Add('')
     $lines.Add('- **Sashbar** is its own process. **Explorer** is the Windows process that draws the taskbar, where part of Sashbar also runs.')
     $lines.Add('- Memory is private memory in MB. **Explorer change** compares with Windows alone, with the taskbar on the same edge.')
-    $lines.Add("- Explorer's memory varies between runs. With nothing changed it varied by $(Format-Value $noise) MB here, so smaller changes mean nothing.")
+    $lines.Add("- Explorer's memory varies between runs. With nothing changed it varied by $(Format-Value $noise) MB here, so a difference of that size or smaller may be chance.")
     $lines.Add('- CPU is the share of one processor core. **DWM** is the Windows process that puts windows on screen.')
     if ($hasGpu) {
         $lines.Add('- GPU is how busy each process kept its busiest graphics engine. It covers everything that process draws, including the work of Windows itself, so compare each row with its baseline.')
         if ($about.virtual) {
-            $lines.Add("- The graphics here were virtual ($($about.graphics)). These GPU figures show how this virtual machine draws and are not what a real graphics card would use.")
+            $lines.Add("- The graphics here were virtual ($($about.graphics)). The GPU figures describe this virtual machine only.")
         }
     } else {
         $lines.Add('- GPU use is left out because Windows reports no graphics counters on this machine.')
     }
     if ($about.virtual) {
-        $lines.Add('- This was a virtual machine, so figures on a real PC will differ, and graphics figures most of all.')
+        $lines.Add('- This was a virtual machine. A real PC has not been measured.')
     }
-    $lines.Add('- Each row uses one value of a setting. For the mouse shortcuts only pointer movement along the main taskbar is measured, not the clicks and scrolls that run them.')
-    $lines.Add('- Auto-hide rows say whether the taskbar was hidden or revealed while measured. They are compared with a taskbar that is always shown.')
-    $lines.Add('- Not measured: starting at sign-in and separate layouts for each set of displays. They act only at sign-in or when displays change.')
+    $lines.Add('- Each row uses one example value, and some rows combine two settings, as their names say. For the mouse shortcuts only pointer movement along the main taskbar is measured, not the clicks and scrolls that run them.')
+    $lines.Add('- Text in brackets says what the screen was doing during that measurement. Auto-hide rows are compared with a taskbar that is always shown.')
+    $lines.Add('- Not measured: starting at sign-in and separate layouts for each set of displays. They act when Sashbar starts or when displays change.')
     foreach ($skip in @($about.skipped)) {
         if ($skip) { $lines.Add("- Not measured on this machine: $skip") }
     }
@@ -368,6 +368,9 @@ $moveMouse = {
     param($step)
     $bar = Get-MainBar
     $script:steps++
+    $position = [Windows.Forms.Cursor]::Position
+    if ($position -ne $script:position) { $script:movedSteps++ }
+    $script:position = $position
     if (-not $bar.Shown) {
         [void][Native]::SetCursorPos($bar.X, $bar.Y)
         [Native]::mouse_event(1, $bar.PushX, $bar.PushY, 0, [UIntPtr]::Zero)
@@ -383,6 +386,15 @@ $moveMouse = {
 $script:extra = $null
 $script:steps = 0
 $script:shownSteps = 0
+$script:movedSteps = 0
+$script:position = $null
+$script:revealed = 0
+$script:during = $null
+$watchHidden = {
+    param($step)
+    if ((Get-MainBar).Shown) { $script:revealed++ }
+    if ($script:during) { & $script:during $step }
+}
 $cycleWindow = {
     param($step)
     if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
@@ -542,7 +554,9 @@ try {
                         Wait-Pumping 2 $moveMouse 20
                         $script:steps = 0
                         $script:shownSteps = 0
+                        $script:movedSteps = 0
                         $usage = Measure-Phase $ActiveSeconds $moveMouse 20
+                        if ($script:movedSteps -lt 0.8 * $script:steps) { throw 'the pointer did not move' }
                         if ($script:shownSteps -lt 0.9 * $script:steps) { throw 'the pointer did not keep the taskbar revealed' }
                         if ($hiding) { $state = 'revealed' }
                     } else {
@@ -551,9 +565,18 @@ try {
                             if ((Get-MainBar).Shown) { throw 'the taskbar did not hide' }
                             $state = 'hidden'
                         }
-                        if ($phase -eq 'idle') { $usage = Measure-Phase $IdleSeconds $null 100 }
-                        else { $usage = Measure-Phase $ActiveSeconds $cycleWindow 500 }
-                        if ($hiding -and (Get-MainBar).Shown) { throw 'the taskbar did not stay hidden' }
+                        if ($phase -eq 'idle') { $seconds = $IdleSeconds; $script:during = $null; $every = 100 }
+                        else { $seconds = $ActiveSeconds; $script:during = $cycleWindow; $every = 500 }
+                        if ($hiding) {
+                            $script:revealed = 0
+                            $usage = Measure-Phase $seconds $watchHidden $every
+                            if ($script:revealed) { throw 'the taskbar did not stay hidden' }
+                        } else {
+                            $usage = Measure-Phase $seconds $script:during $every
+                        }
+                    }
+                    if ($scenario.Name -like '*solid behind a maximised window') {
+                        $state = $(if ($phase -eq 'windows') { 'some windows maximised' } else { 'no window maximised' })
                     }
                     if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
                     Move-MouseAway
@@ -570,7 +593,9 @@ try {
             } catch {
                 Write-Warning "$($scenario.Name): $_"
                 $failed[$scenario.Name] = "$_"
-                $skipped.Add("$($scenario.Name) ($_)")
+                $reason = 'the measurement failed'
+                if ($_.FullyQualifiedErrorId -eq $_.Exception.Message) { $reason = $_.Exception.Message }
+                $skipped.Add("$($scenario.Name) ($reason)")
             } finally {
                 $windows | ForEach-Object { $_.Dispose() }
                 if ($script:extra) { $script:extra.Dispose(); $script:extra = $null }
@@ -587,18 +612,22 @@ try {
         $restored = $true
     } catch { Write-Warning "Could not restore the taskbar settings: $_" }
     try { Stop-Sashbar } catch { Write-Warning $_ }
-    try { Restart-Explorer } catch { Write-Warning $_ }
+    try { Restart-Explorer } catch { $restored = $false; Write-Warning $_ }
     try {
         Set-AutoHide $originals.AutoHide
+        Start-Sleep -Seconds 1
+        if (-not (Get-ShellProcessId) -or (Get-AutoHide) -ne $originals.AutoHide) { throw 'auto-hide did not change back' }
         if (-not $originals.AutoHideRecord) { Remove-ItemProperty $sashbarOriginals -Name AutoHide -ErrorAction SilentlyContinue }
     } catch {
         $restored = $false
         Write-Warning "Could not restore auto-hide: $_"
     }
     if ($restored) { Remove-Item $recovery -ErrorAction SilentlyContinue }
+    else { Write-Warning "Not everything was put back. The original settings are kept in $recovery for the next run." }
     if ($running) {
-        if ($running.CommandLine -match '\sattach\s+(.+)$') { Start-Process $Sashbar -ArgumentList 'attach', $Matches[1] }
-        else { Start-Process $Sashbar }
+        $path = $(if ($running.ExecutablePath) { $running.ExecutablePath } else { $Sashbar })
+        if ($running.CommandLine -match '\sattach\s+(.+)$') { Start-Process $path -ArgumentList 'attach', $Matches[1] }
+        else { Start-Process $path }
     }
     Remove-Item $temporary -Recurse -Force -ErrorAction SilentlyContinue
 }
