@@ -10,4 +10,5 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
                   std::function<void(const Config&)> saved);
 void showStatus(const wchar_t* status);
 void refreshSettings();
+bool settingsOpen();
 bool isSettingsMessage(MSG& message);

@@ -113,11 +113,12 @@ const MonitorConfig* Config::find(std::wstring_view monitorId, const std::vector
     return findIn(setup ? setup->monitors : monitors, monitorId);
 }
 
-void Config::remember(const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge) {
+void Config::remember(const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge,
+                      const std::vector<MonitorConfig>& layout) {
     if (!layoutPerSetup || displays.empty()) return;
     Setup next{displays, mainEdge, {}};
     for (const auto& id : displays) {
-        if (const auto* monitor = findIn(monitors, id)) next.monitors.push_back(*monitor);
+        if (const auto* monitor = findIn(layout, id)) next.monitors.push_back(*monitor);
     }
     std::erase_if(setups, [&](const Setup& setup) { return setup.displays == displays; });
     setups.push_back(std::move(next));

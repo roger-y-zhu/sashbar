@@ -30,3 +30,4 @@ std::vector<std::wstring> displayIds(const std::vector<MonitorInfo>& monitors);
 
 std::wstring monitorIdFromPath(std::wstring_view devicePath);
 Edge edgeOf(const RECT& bar, const RECT& monitor);
+const wchar_t* placeBeside(const RECT& monitor, const RECT& mainMonitor);

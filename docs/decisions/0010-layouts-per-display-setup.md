@@ -23,14 +23,14 @@ Add an option, off by default, to remember a layout for each set of connected di
 ```
 
 - A setup is identified by the monitor ids connected together. Which one is the main display does not matter.
-- Saving in the settings window records the current setup: each display's edge and width, and the main taskbar's position.
-- A set of displays that has not been saved uses the top-level `monitors`, as before, and keeps the current main taskbar position.
-- Sashbar switches two seconds after the last display change, and when it starts. It changes the main position only when a saved setup applies and the positions are turned on.
+- Turning the option on, or changing a position or width while it is on, records the current setup: each display's edge and width, and the main taskbar's position.
+- A set of displays that has not been recorded uses the top-level `monitors`, as before, and keeps the current main taskbar position.
+- Sashbar switches two seconds after the last display change, and when it starts. It changes the main position only when a recorded setup applies and the positions are turned on.
 - With the option off, behaviour and the saved file are the same as before. Turning it off keeps the saved setups.
 
 ## Consequences
 
-- The main position changed in Windows Settings is replaced by the saved one the next time that setup is connected.
+- The main position changed in Windows Settings is replaced by the recorded one the next time that setup is connected.
 - The original position is saved before the first change, so restore and uninstall undo it.
 - Combining and "Show windows on" stay the same in every setup.
 - A dock or port that gives a monitor a new id makes a new setup.

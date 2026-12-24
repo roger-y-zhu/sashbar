@@ -62,14 +62,14 @@ void testSetups() {
 
     Config config{true, {{L"LAPTOP", Edge::top, 96}}};
     const std::string before = serialiseConfig(config);
-    config.remember(docked, Edge::left);
+    config.remember(docked, Edge::left, config.monitors);
     CHECK(config.setups.empty());
     CHECK(serialiseConfig(config) == before);
 
     config.layoutPerSetup = true;
-    config.remember(docked, Edge::left);
+    config.remember(docked, Edge::left, config.monitors);
     config.monitors = {{L"LAPTOP", {}, 200}};
-    config.remember(undocked, Edge::bottom);
+    config.remember(undocked, Edge::bottom, config.monitors);
 
     CHECK(config.setupFor(docked) && config.setupFor(docked)->mainEdge == Edge::left);
     CHECK(config.setupFor(undocked) && config.setupFor(undocked)->mainEdge == Edge::bottom);
@@ -79,7 +79,7 @@ void testSetups() {
     CHECK(config.find(L"LAPTOP", unseen)->sideBarWidth == 200);
     CHECK(parseConfig(serialiseConfig(config)) == config);
 
-    config.remember(docked, Edge::right);
+    config.remember(docked, Edge::right, {{L"LAPTOP", Edge::top, 96}});
     CHECK(config.setups.size() == 2 && config.setupFor(docked)->mainEdge == Edge::right);
 
     config.layoutPerSetup = false;
@@ -136,6 +136,12 @@ void testMonitors() {
     CHECK(edgeOf({-1920, 0, 0, 48}, monitor) == Edge::top);
     CHECK(edgeOf({-1920, 1032, 0, 1080}, monitor) == Edge::bottom);
     CHECK(edgeOf({-1920, 1078, 0, 1126}, monitor) == Edge::bottom);
+
+    const RECT main{0, 0, 1920, 1080};
+    CHECK(placeBeside({-1080, -400, 0, 1520}, main) == std::wstring_view(L"left of the main display"));
+    CHECK(placeBeside({1920, 300, 3840, 1380}, main) == std::wstring_view(L"right of the main display"));
+    CHECK(placeBeside({300, -1080, 2220, 0}, main) == std::wstring_view(L"above the main display"));
+    CHECK(placeBeside({0, 1080, 1920, 2160}, main) == std::wstring_view(L"below the main display"));
 
     for (const auto& real : listMonitors()) CHECK(real.bounds.right > real.bounds.left && real.dpi >= 96);
 }

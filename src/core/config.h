@@ -32,7 +32,8 @@ struct Config {
     bool operator==(const Config&) const = default;
     const Setup* setupFor(const std::vector<std::wstring>& displays) const;
     const MonitorConfig* find(std::wstring_view monitorId, const std::vector<std::wstring>& displays = {}) const;
-    void remember(const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge);
+    void remember(const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge,
+                  const std::vector<MonitorConfig>& layout);
 };
 
 Config parseConfig(std::string_view utf8);
