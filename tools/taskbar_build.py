@@ -157,6 +157,8 @@ class Build:
         found = set()
         for function in self.find(r"implementation::TaskbarModel::TaskbarModel\("):
             lines = self.listing(function)
+            if f"lea rcx, [rbx + {INTERFACE_OFFSET:#x}]" not in lines:
+                raise KeyError("TaskbarSettings is no longer handed out at the expected offset")
             for at, line in enumerate(lines):
                 if line.startswith("call ") and "implementation::TaskbarSettings::TaskbarSettings(" in line:
                     for later in lines[at + 1 : at + 16]:
@@ -178,6 +180,12 @@ class Build:
         if released != TASK_LIST_RELEASED:
             raise KeyError(f"CTaskListWnd releases other members than before: {sorted(map(hex, released))}")
         return TASK_LIST_MODEL
+
+    def check_interface_offset(self):
+        for function in self.find(r"produce<.*implementation::TaskbarSettings.*::add_Changed\("):
+            adjusted = rf"lea r\w+, \[rcx - {INTERFACE_OFFSET:#x}\]"
+            if not any(re.fullmatch(adjusted, line) for line in self.listing(function)):
+                raise KeyError("the TaskbarSettings interface is no longer at the expected offset")
 
     def check_second_event(self, first):
         wanted = {f"lea rcx, [rbx + {first + INTERFACE_OFFSET + step:#x}]" for step in (0, EVENT_SIZE)}
@@ -204,6 +212,7 @@ class Build:
         if len(host_slots) != 1:
             raise KeyError("GetTaskbarHost is in a different slot in the two bands")
         self.check_registry_caller()
+        self.check_interface_offset()
         first_event = self.offsets(r"produce<.*implementation::TaskbarSettings.*::add_Changed\(", r"lea rcx, \[(?:rbx|r9) \+ (0x[0-9a-f]+)\]")
         self.check_second_event(first_event)
         return {

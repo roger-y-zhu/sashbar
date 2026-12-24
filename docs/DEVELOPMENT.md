@@ -52,7 +52,7 @@ The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`. If 
 
 The app leaves the taskbar alone on any `Taskbar.dll` build that has no tested entry in `src/core/taskbar_layout.cpp`. Each entry holds the private offsets of one build.
 
-Windows 11 24H2, 25H2 and 26H2 share one `Taskbar.dll` per monthly update, so each update is a new build. Entries start with 10.0.26100.9444 (September 2026), the first of those updates with the movable taskbar. 26H1 (10.0.28000) is left out because it ships only on new hardware and we have nothing to test it on. Versions before 24H2 have no movable taskbar.
+Windows 11 24H2, 25H2 and 26H2 share one `Taskbar.dll` per monthly update, so each update is a new build. Entries start with 10.0.26100.9444 (September 2026), the first of those updates with the movable taskbar. 26H1 (10.0.28000) is left out because it ships only on new hardware and we have nothing to test it on. Versions before 24H2 have no movable taskbar. The optional preview 10.0.26100.9818 (October 2026) is left out because 9974 replaced it.
 
 To add a build, install Python, LLVM and the packages in `tools/requirements.txt`, then download it with Microsoft's public symbols and print its entry:
 
