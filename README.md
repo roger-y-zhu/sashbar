@@ -19,7 +19,7 @@ With labels on, the Windows side taskbar is always 160 wide. At 100 it takes 37.
 - Saves your original Windows taskbar settings and puts them back with one button.
 - Can start when you sign in.
 
-It keeps the normal Windows taskbar and adjusts it. When idle in testing, it used no measurable processor time and about 2 MB of private memory.
+It keeps the normal Windows taskbar and adjusts it. When idle in testing, it used no measurable processor time and about 2 MB of private memory. See [what each setting costs](docs/RESOURCE-USAGE.md).
 
 ![The Sashbar settings window](docs/images/settings.png)
 
