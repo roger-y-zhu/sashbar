@@ -117,6 +117,7 @@ void testTaskbarLayouts() {
         CHECK(layout.getTaskbarHostSlot % sizeof(void*) == 0);
         CHECK(layout.trayUiVtable && layout.getMinSize && layout.updateSecondarySize);
         CHECK(layout.siteVtables[0] && layout.siteVtables[1]);
+        CHECK(layout.taskBandFlags);
     }
 }
 

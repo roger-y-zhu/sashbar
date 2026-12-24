@@ -31,7 +31,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Widths and separate positions for other displays need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate positions for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
+Widths, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate settings for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
 
 ## Known limitations
 

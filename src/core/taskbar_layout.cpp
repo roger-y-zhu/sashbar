@@ -25,6 +25,7 @@ constexpr TaskbarLayout kLayouts[] = {
         .modelSettings = 0x48,
         .settingsLocationItem = 0x178,
         .settingsChangedEvents = {0x88, 0xA0},
+        .taskBandFlags = 0x68,
     },
 };
 

@@ -9,3 +9,4 @@ struct BarEdge {
 };
 
 void overrideEdges(std::span<const BarEdge> edges);
+void reloadSettings(HWND bar);
