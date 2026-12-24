@@ -7,6 +7,7 @@
 #include <string>
 
 #include "core/config.h"
+#include "core/layouts.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/taskbar_layout.h"
@@ -137,20 +138,23 @@ void testCrashGuard() {
     CHECK(recovered.explorerExited(202'000));
 }
 
-void testWindowsSettings() {
-    const std::wstring path = L"Software\\SashbarTests" + std::to_wstring(GetCurrentProcessId());
+HKEY createSandbox(const std::wstring& path) {
     HKEY user = nullptr;
     CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &user,
                           nullptr) == ERROR_SUCCESS);
+    if (!user) return nullptr;
+    for (const wchar_t* key : {L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"Software\\Sashbar\\Original"}) {
+        HKEY created = nullptr;
+        RegCreateKeyExW(user, key, 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &created, nullptr);
+        RegCloseKey(created);
+    }
+    return user;
+}
+
+void testWindowsSettings() {
+    const std::wstring path = L"Software\\SashbarTests" + std::to_wstring(GetCurrentProcessId());
+    const HKEY user = createSandbox(path);
     if (!user) return;
-    HKEY explorer = nullptr;
-    RegCreateKeyExW(user, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", 0, nullptr,
-                    REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &explorer, nullptr);
-    RegCloseKey(explorer);
-    HKEY originals = nullptr;
-    RegCreateKeyExW(user, L"Software\\Sashbar\\Original", 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr,
-                    &originals, nullptr);
-    RegCloseKey(originals);
 
     CHECK(!restoreSettings(user));
     CHECK(readSetting(kMainPosition, user) == kMainPosition.fallback);
@@ -177,6 +181,43 @@ void testWindowsSettings() {
     RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
 }
 
+void testLayouts() {
+    const Config empty{false, {}};
+    const LayoutChange main = planLayout(kLayouts[0], empty, {L"A", true, false});
+    CHECK(main.config == (Config{true, {{L"A", {}, 56}}}));
+    CHECK(main.settings.size() == 2);
+    CHECK(planLayout(kLayouts[2], empty, {L"A", true, false}).config.monitors.empty());
+    CHECK(planLayout(kLayouts[2], empty, {L"A", true, false}).settings.size() == 3);
+
+    const Config before{true, {{L"B", Edge::right, 120, Combine::never}, {L"C", Edge::top, {}}}};
+    const LayoutChange only = planLayout(kLayouts[0], before, {L"B", false, true});
+    CHECK(only.config == (Config{true, {{L"B", Edge::left, 56}, {L"C", Edge::top, {}}}}));
+    CHECK(only.settings.size() == 1 && only.settings[0].value == 0);
+    const LayoutChange several = planLayout(kLayouts[3], before, {L"B", false, false});
+    CHECK(several.config == (Config{true, {{L"B", Edge::bottom, {}, Combine::always}, {L"C", Edge::top, {}}}}));
+    CHECK(several.settings.empty());
+    CHECK(planLayout(kLayouts[2], before, {L"B", false, false}).config.monitors[0].sideBarWidth == 120);
+
+    const std::wstring path = L"Software\\SashbarLayoutTests" + std::to_wstring(GetCurrentProcessId());
+    const HKEY user = createSandbox(path);
+    if (!user) return;
+    const LayoutChange standard = planLayout(kLayouts[3], empty, {L"A", true, false});
+    const LayoutChange titles = planLayout(kLayouts[1], empty, {L"A", true, false});
+    CHECK(!isInEffect(titles, empty, user));
+    const LayoutChange reverse = reverseOf(titles, empty, user);
+    CHECK(reverse.config == empty);
+    for (const auto& [setting, value] : titles.settings) changeSetting(setting, value, user);
+    CHECK(isInEffect(titles, titles.config, user));
+    CHECK(!isInEffect(standard, titles.config, user));
+    for (const auto& [setting, value] : reverse.settings) changeSetting(setting, value, user);
+    CHECK(isInEffect(reverse, empty, user));
+    CHECK(changeSetting(kAlignment, 0, user));
+    CHECK(restoreSettings(user));
+    CHECK(readSetting(kAlignment, user) == 1);
+    RegCloseKey(user);
+    RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
+}
+
 }
 
 int main() try {
@@ -188,6 +229,7 @@ int main() try {
     testTaskbarLayouts();
     testCrashGuard();
     testWindowsSettings();
+    testLayouts();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);
     return failures != 0;
 } catch (const std::exception& error) {

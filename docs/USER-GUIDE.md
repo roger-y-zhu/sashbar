@@ -10,6 +10,19 @@ The installer is not signed, so Windows may show a "Windows protected your PC" w
 
 When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
 
+## One-click layouts
+
+The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once, and **Undo layout** puts the previous settings back until you save or close the window.
+
+| Layout | Position | Width | Buttons |
+| --- | --- | --- | --- |
+| Slim icons | Left | 56 | Always combined |
+| Side with titles | Left | 170 | Never combined |
+| Bottom with labels | Bottom | Unchanged | Never combined |
+| Windows standard | Bottom | Windows default | Always combined |
+
+On the main display, **Bottom with labels** also aligns the taskbar buttons to the left, and **Windows standard** centres them.
+
 ## Turn it off or uninstall
 
 | To | Do this |

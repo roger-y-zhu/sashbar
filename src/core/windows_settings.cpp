@@ -49,7 +49,7 @@ bool changeSetting(const WindowsSetting& setting, DWORD value, HKEY user) {
 
 bool restoreSettings(HKEY user) {
     bool restored = false;
-    for (const auto& setting : {kMainPosition, kMainCombining, kOtherCombining, kWindowsShownOn}) {
+    for (const auto& setting : {kMainPosition, kMainCombining, kOtherCombining, kWindowsShownOn, kAlignment}) {
         if (!hasOriginal(user, setting)) continue;
         const DWORD original = read(user, kOriginalsKey, setting.name, kNotSet);
         if (original != kNotSet) {
