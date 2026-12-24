@@ -9,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "app/resource.h"
 #include "app/settings_window.h"
@@ -118,8 +119,10 @@ private:
     }
     void publish() {
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
-        for (const auto& monitor : listMonitors()) {
-            const auto* settings = config_.find(monitor.id);
+        const auto monitors = listMonitors();
+        const auto displays = displayIds(monitors);
+        for (const auto& monitor : monitors) {
+            const auto* settings = config_.find(monitor.id, displays);
             if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge) || next.barCount == kMaxBars) continue;
             BarState& bar = next.bars[next.barCount++];
             wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
@@ -141,6 +144,8 @@ private:
 };
 
 constexpr UINT_PTR kApplyTimer = 1;
+constexpr UINT_PTR kSwitchTimer = 2;
+constexpr UINT kSwitchDelayMs = 2000;
 constexpr UINT kRetryMs = 250;
 constexpr int kMaxRetries = 480;
 constexpr UINT kSettleMs = 1000;
@@ -177,6 +182,7 @@ public:
         if (!window_) winrt::throw_last_error();
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         addTrayIcon();
+        followSetup();
         applySoon();
     }
     ~App() {
@@ -191,6 +197,7 @@ public:
     void openSettings() {
         showSettings(attachment_.config(), configFile_, status_, [this](const Config& config) {
             attachment_.setConfig(config);
+            displays_ = displayIds(listMonitors());
             applySoon();
         });
     }
@@ -199,7 +206,16 @@ private:
     LRESULT handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (message == taskbarCreated_) addTrayIcon();
         if (message == WM_DISPLAYCHANGE) settlingPasses_ = kPassesAfterDisplayChange;
+        if (message == WM_DISPLAYCHANGE && attachment_.config().layoutPerSetup) {
+            SetTimer(window_, kSwitchTimer, kSwitchDelayMs, nullptr);
+        }
         if (message == taskbarCreated_ || message == WM_DISPLAYCHANGE) applySoon();
+        if (message == WM_TIMER && wParam == kSwitchTimer) {
+            KillTimer(window_, kSwitchTimer);
+            followSetup();
+            applySoon();
+            return 0;
+        }
         if (message == WM_TIMER && wParam == kApplyTimer) {
             apply();
             return 0;
@@ -248,6 +264,20 @@ private:
         DestroyMenu(menu);
     }
 
+    void followSetup() try {
+        const auto displays = displayIds(listMonitors());
+        if (displays.empty() || displays == displays_) return;
+        displays_ = displays;
+        const Config& config = attachment_.config();
+        const Setup* const setup = config.enabled ? config.setupFor(displays) : nullptr;
+        if (setup && setup->mainEdge && changeSetting(kMainPosition, static_cast<DWORD>(*setup->mainEdge))) {
+            announceSettings();
+        }
+        refreshSettings();
+    } catch (const std::exception& error) {
+        fprintf(stderr, "Error: %s\n", error.what());
+    }
+
     void applySoon() {
         retries_ = kMaxRetries;
         SetTimer(window_, kApplyTimer, 0, nullptr);
@@ -272,6 +302,7 @@ private:
 
     Attachment attachment_;
     std::filesystem::path configFile_;
+    std::vector<std::wstring> displays_;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     const wchar_t* status_ = L"Starting.";

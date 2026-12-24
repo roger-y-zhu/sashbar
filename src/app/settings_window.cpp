@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,9 +47,11 @@ struct Settings {
     HFONT heading{};
     HWND enabled{};
     HWND startup{};
+    HWND perSetup{};
     HWND status{};
     std::vector<MonitorControls> monitors;
     std::vector<WindowsChoice> windowsChoices;
+    std::vector<std::wstring> displays;
     Config config;
     std::filesystem::path configFile;
     std::function<void(const Config&)> saved;
@@ -106,7 +109,7 @@ void addCombining(const WindowsSetting& setting, int x, int y) {
 }
 
 int addMonitor(const MonitorInfo& monitor, int x, int y) {
-    const auto* const current = settings.config.find(monitor.id);
+    const auto* const current = settings.config.find(monitor.id, settings.displays);
     const RECT& bounds = monitor.bounds;
     MonitorControls controls{monitor.id, monitor.name.empty() ? L"Display" : monitor.name};
     addHeading(controls.name + (monitor.primary ? L" (main display), " : L", ") +
@@ -155,6 +158,7 @@ int addOtherDisplays(int x, int y) {
 
 int addSections() {
     const auto monitors = listMonitors();
+    settings.displays = displayIds(monitors);
     const bool others = monitors.size() > 1;
     const size_t sections = monitors.size() + (others ? 1 : 0);
     const size_t columns = sections > kMaxSectionsInOneColumn ? 2 : 1;
@@ -184,6 +188,10 @@ void build() {
 
     settings.enabled = add(WC_BUTTONW, L"&Use these positions and widths", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
     check(settings.enabled, settings.config.enabled);
+    y += 28;
+    settings.perSetup = add(WC_BUTTONW, L"Remember a separate layout for each set of &displays",
+                            WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
+    check(settings.perSetup, settings.config.layoutPerSetup);
     y += 28;
     settings.startup = add(WC_BUTTONW, L"Start when I sign &in", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
     check(settings.startup, startsWithWindows());
@@ -215,9 +223,10 @@ std::wstring textOf(HWND control) {
 
 bool readControls(Config& config) {
     config.enabled = isChecked(settings.enabled);
+    config.layoutPerSetup = isChecked(settings.perSetup);
     for (const auto& controls : settings.monitors) {
         MonitorConfig monitor{controls.id};
-        const auto* const previous = settings.config.find(controls.id);
+        const auto* const previous = settings.config.find(controls.id, settings.displays);
         if (controls.edge) {
             const LRESULT selected = SendMessageW(controls.edge, CB_GETCURSEL, 0, 0);
             if (selected > 0) monitor.edge = static_cast<Edge>(selected - 1);
@@ -261,9 +270,19 @@ void changeWindowsSettings() {
     showWindowsChoices();
 }
 
+std::optional<Edge> chosenMainEdge() {
+    for (const auto& choice : settings.windowsChoices) {
+        if (choice.setting.name != kMainPosition.name) continue;
+        const LRESULT selected = SendMessageW(choice.list, CB_GETCURSEL, 0, 0);
+        if (selected >= 0) return static_cast<Edge>(selected);
+    }
+    return std::nullopt;
+}
+
 void save() {
     Config config = settings.config;
     if (!readControls(config)) return;
+    config.remember(settings.displays, chosenMainEdge());
     apply(config);
     changeWindowsSettings();
     if (isChecked(settings.startup)) startWithWindows(settings.configFile);
@@ -356,6 +375,12 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
 void showStatus(const wchar_t* status) {
     settings.statusText = status;
     if (settings.window) SetWindowTextW(settings.status, status);
+}
+
+void refreshSettings() {
+    if (!settings.window) return;
+    build();
+    resize();
 }
 
 bool isSettingsMessage(MSG& message) { return settings.window && IsDialogMessageW(settings.window, &message); }

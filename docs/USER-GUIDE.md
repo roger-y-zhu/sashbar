@@ -10,6 +10,14 @@ The installer is not signed, so Windows may show a "Windows protected your PC" w
 
 When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
 
+## Different layouts when docked and undocked
+
+1. Tick **Remember a separate layout for each set of displays**.
+2. Choose your layout and select **Save**.
+3. Connect or disconnect your displays, choose the layout for this arrangement and select **Save** again.
+
+Sashbar switches about two seconds after your displays change. It remembers each display's position and width, and the main taskbar's position. An arrangement you have not saved uses each display's last saved settings. The option is off unless you turn it on.
+
 ## Turn it off or uninstall
 
 | To | Do this |

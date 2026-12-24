@@ -55,6 +55,57 @@ void testConfig() {
     }
 }
 
+void testSetups() {
+    const std::vector<std::wstring> docked{L"LAPTOP", L"SCREEN"};
+    const std::vector<std::wstring> undocked{L"LAPTOP"};
+    const std::vector<std::wstring> unseen{L"LAPTOP", L"PROJECTOR"};
+
+    Config config{true, {{L"LAPTOP", Edge::top, 96}}};
+    const std::string before = serialiseConfig(config);
+    config.remember(docked, Edge::left);
+    CHECK(config.setups.empty());
+    CHECK(serialiseConfig(config) == before);
+
+    config.layoutPerSetup = true;
+    config.remember(docked, Edge::left);
+    config.monitors = {{L"LAPTOP", {}, 200}};
+    config.remember(undocked, Edge::bottom);
+
+    CHECK(config.setupFor(docked) && config.setupFor(docked)->mainEdge == Edge::left);
+    CHECK(config.setupFor(undocked) && config.setupFor(undocked)->mainEdge == Edge::bottom);
+    CHECK(!config.setupFor(unseen) && !config.setupFor({}));
+    CHECK(config.find(L"LAPTOP", docked)->sideBarWidth == 96);
+    CHECK(config.find(L"LAPTOP", undocked)->sideBarWidth == 200);
+    CHECK(config.find(L"LAPTOP", unseen)->sideBarWidth == 200);
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+
+    config.remember(docked, Edge::right);
+    CHECK(config.setups.size() == 2 && config.setupFor(docked)->mainEdge == Edge::right);
+
+    config.layoutPerSetup = false;
+    CHECK(!config.setupFor(docked));
+    CHECK(config.find(L"LAPTOP", docked)->sideBarWidth == 200);
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+
+    const auto withSetups = [](const std::string& setups) {
+        return R"({"version":1,"enabled":true,"monitors":[],"layoutPerSetup":true,"setups":[)" + setups + "]}";
+    };
+    CHECK(parseConfig(withSetups(R"({"displays":["B","A"],"monitors":[]})")).setupFor({L"A", L"B"}));
+    for (const char* bad : {R"({"displays":[],"monitors":[]})", R"({"displays":[""],"monitors":[]})",
+                            R"({"displays":["A","A"],"monitors":[]})", R"({"displays":["A"]})",
+                            R"({"displays":["A"],"mainEdge":"middle","monitors":[]})",
+                            R"({"displays":["A","B"],"monitors":[]},{"displays":["B","A"],"monitors":[]})"}) {
+        CHECK(throws([&] { parseConfig(withSetups(bad)); }));
+    }
+
+    std::vector<MonitorInfo> monitors(2);
+    monitors[0].id = L"B";
+    monitors[1].id = L"A";
+    CHECK((displayIds(monitors) == std::vector<std::wstring>{L"A", L"B"}));
+    monitors[1].id.clear();
+    CHECK(displayIds(monitors).empty());
+}
+
 void testConfigFile() {
     const auto folder = std::filesystem::temp_directory_path() / ("core_tests_" + std::to_string(GetCurrentProcessId()));
     std::filesystem::create_directory(folder);
@@ -161,6 +212,7 @@ void testWindowsSettings() {
 int main() try {
     winrt::init_apartment();
     testConfig();
+    testSetups();
     testConfigFile();
     testMonitors();
     testModuleIdentity();
