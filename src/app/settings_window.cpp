@@ -169,7 +169,7 @@ int addLayouts(size_t columns, int y) {
     y += 26;
     const auto& displays = settings.displays;
     if (settings.targetIndex >= displays.size()) settings.targetIndex = 0;
-    const bool beside = columns > 1;
+    const bool beside = columns > 1 && displays.size() > 1;
     const int sideX = beside ? kMargin + kContentWidth + kColumnGap : kMargin;
     int sideY = y;
     settings.target = nullptr;
@@ -255,11 +255,16 @@ int addOtherDisplays(int x, int y) {
     return y + kRow + 12;
 }
 
-int addSections(const std::vector<MonitorInfo>& monitors, size_t columns, int y) {
+int addSections(const std::vector<MonitorInfo>& monitors, size_t columns, int layoutsTop, int y) {
     const bool others = monitors.size() > 1;
     const size_t sections = monitors.size() + (others ? 1 : 0);
     const RECT mainBounds = mainBoundsOf(monitors);
     settings.width = static_cast<int>(columns) * (kContentWidth + kColumnGap) - kColumnGap;
+    if (monitors.size() == 1 && columns > 1) {
+        const int bottom = addMonitor(monitors[0], false, mainBounds, kMargin + kContentWidth + kColumnGap, layoutsTop);
+        showWindowsChoices();
+        return std::max(bottom, y);
+    }
     int top = y;
     int bottom = top;
     for (size_t i = 0; i < sections; ++i) {
@@ -288,16 +293,26 @@ std::wstring textOf(HWND control) {
     return text;
 }
 
+std::optional<LayoutChange> planFor(int layout);
+
+void refreshLayouts() {
+    for (int i = 0; i < kLayoutCount; ++i) {
+        const HWND card = GetDlgItem(settings.window, kFirstLayout + i);
+        const auto change = planFor(i);
+        std::wstring name = kLayouts[i].name;
+        if (change && isInEffect(*change, settings.config)) name += L", in use";
+        if (textOf(card) != name) SetWindowTextW(card, name.c_str());
+        InvalidateRect(card, nullptr, TRUE);
+    }
+    if (settings.undo.empty() && GetFocus() == settings.undoButton) SetFocus(GetDlgItem(settings.window, kFirstLayout));
+    EnableWindow(settings.undoButton, !settings.undo.empty());
+}
+
 void updateStatus() {
     const std::wstring& text = settings.problem.empty() ? settings.statusText : settings.problem;
     if (textOf(settings.status) == text) return;
     SetWindowTextW(settings.status, text.c_str());
     NotifyWinEvent(EVENT_OBJECT_LIVEREGIONCHANGED, settings.status, OBJID_CLIENT, CHILDID_SELF);
-}
-
-void refreshLayouts() {
-    for (int i = 0; i < kLayoutCount; ++i) InvalidateRect(GetDlgItem(settings.window, kFirstLayout + i), nullptr, TRUE);
-    EnableWindow(settings.undoButton, !settings.undo.empty());
 }
 
 void updateFields() {
@@ -332,7 +347,8 @@ void layOut(size_t columns) {
         settings.accessibility->SetHwndProp(settings.status, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, LiveSetting_Property_GUID, polite);
     }
 
-    int y = addSections(monitors, columns, addLayouts(columns, kMargin + 88));
+    const int layoutsBottom = addLayouts(columns, kMargin + 88);
+    int y = addSections(monitors, columns, kMargin + 88, layoutsBottom);
     settings.startup = add(WC_BUTTONW, L"&Start when I sign in, so custom widths and positions return", WS_TABSTOP | BS_AUTOCHECKBOX,
                            kMargin, y, settings.width, 22, kCheckbox);
     check(settings.startup, startsWithWindows());
@@ -351,14 +367,13 @@ RECT workArea() {
 void build() {
     settings.busy = true;
     settings.beforeRestore.reset();
-    settings.undo.clear();
     settings.problem.clear();
     createFonts();
     settings.displays = listMonitors();
     const size_t count = settings.displays.size();
     const RECT work = workArea();
     layOut(count >= kMaxSectionsInOneColumn ? 2 : 1);
-    if (count > 1 && windowSize().cy > work.bottom - work.top) layOut(2);
+    if (windowSize().cy > work.bottom - work.top) layOut(2);
     updateFields();
     settings.focus = GetNextDlgTabItem(settings.window, nullptr, FALSE);
     if (GetFocus() == settings.window) SetFocus(settings.focus);
@@ -462,6 +477,8 @@ void restoreOrUndo() {
             SendMessageW(settings.windowsChoices[i].list, CB_SETCURSEL, static_cast<WPARAM>(before->windows[i]), 0);
         }
         applyChanges();
+        rememberForUndo({});
+        updateFields();
         return;
     }
     applyChanges();
@@ -478,7 +495,12 @@ void restoreOrUndo() {
 std::optional<LayoutChange> planFor(int layout) {
     if (settings.targetIndex >= settings.displays.size()) return std::nullopt;
     const MonitorInfo& monitor = settings.displays[settings.targetIndex];
-    return planLayout(kLayouts[layout], settings.config, {monitor.id, monitor.primary, settings.displays.size() == 2});
+    LayoutTarget target{monitor.id, monitor.primary, settings.displays.size() == 2,
+                        static_cast<Edge>(readSetting(kMainPosition))};
+    for (const auto& other : settings.displays) {
+        if (!other.primary) target.secondaries.push_back(other.id);
+    }
+    return planLayout(kLayouts[layout], settings.config, target);
 }
 
 void showMonitorControls() {
@@ -529,11 +551,13 @@ void pickLayout(int layout) {
 
 void undoLayout() {
     applyChanges();
-    if (settings.undo.empty()) return;
+    if (settings.undo.empty()) {
+        refreshLayouts();
+        return;
+    }
     const LayoutChange change = std::move(settings.undo.back());
     settings.undo.pop_back();
     applyLayoutChange(change);
-    if (settings.undo.empty()) SetFocus(GetDlgItem(settings.window, kFirstLayout));
 }
 
 void drawCard(const DRAWITEMSTRUCT& item) {
@@ -579,7 +603,14 @@ void close() {
 }
 
 void handleCommand(int id, int event) {
-    if (id == IDOK) run(applyChanges);
+    if (id == IDOK) {
+        const int focused = GetDlgCtrlID(GetFocus());
+        if (focused == kUndoLayout || (focused >= kFirstLayout && focused < kFirstLayout + kLayoutCount)) {
+            SendMessageW(GetFocus(), BM_CLICK, 0, 0);
+        } else {
+            run(applyChanges);
+        }
+    }
     if (id == IDCANCEL) close();
     if (id == kRestore) run(restoreOrUndo);
     if (id == kUndoLayout) run(undoLayout);
@@ -666,6 +697,7 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
     settings.saved = std::move(saved);
     settings.statusText = status;
     settings.targetIndex = 0;
+    settings.undo.clear();
     settings.accessibility = winrt::try_create_instance<IAccPropServices>(CLSID_AccPropServices);
     settings.busy = true;
     settings.window = CreateWindowExW(0, kClass, L"Sashbar settings", kStyle, CW_USEDEFAULT, CW_USEDEFAULT, 0, 0, nullptr,

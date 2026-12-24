@@ -41,6 +41,8 @@ struct LayoutTarget {
     std::wstring_view id;
     bool primary;
     bool onlySecondary;
+    Edge mainEdge = Edge::bottom;
+    std::vector<std::wstring> secondaries = {};
 };
 
 LayoutChange planLayout(const Layout& layout, Config config, const LayoutTarget& target);

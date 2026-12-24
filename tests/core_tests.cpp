@@ -190,10 +190,19 @@ void testWindowsSettings() {
 void testLayouts() {
     const Config empty{false, {}};
     const LayoutChange main = planLayout(kLayouts[0], empty, {L"A", true, false});
-    CHECK(main.config == (Config{true, {}}));
+    CHECK(main.config == (Config{false, {}}));
     CHECK(main.settings.size() == 2);
     CHECK(planLayout(kLayouts[2], empty, {L"A", true, false}).config.monitors.empty());
     CHECK(planLayout(kLayouts[2], empty, {L"A", true, false}).settings.size() == 3);
+
+    CHECK(planLayout(kLayouts[1], empty, {L"A", true, false}).config == (Config{true, {{L"A", {}, 170}}}));
+    CHECK(planLayout(kLayouts[0], empty, {L"A", true, false, Edge::bottom, {L"B"}}).config == empty);
+    const Config following{true, {{L"B", {}, 120}, {L"C", Edge::top, {}}}};
+    CHECK(planLayout(kLayouts[0], following, {L"A", true, false, Edge::bottom, {L"B", L"C", L"D"}}).config ==
+          (Config{true, {{L"B", Edge::bottom, 120}, {L"C", Edge::top, {}}, {L"D", Edge::bottom, {}}}}));
+    CHECK(planLayout(kLayouts[2], following, {L"A", true, false, Edge::bottom, {L"B"}}).config == following);
+    const Config blank{true, {{L"A", {}, {}}}};
+    CHECK(planLayout(kLayouts[3], blank, {L"A", true, false}).config == blank);
 
     const Config before{true, {{L"B", Edge::right, 120, Combine::never}, {L"C", Edge::top, {}}}};
     const LayoutChange only = planLayout(kLayouts[0], before, {L"B", false, true});

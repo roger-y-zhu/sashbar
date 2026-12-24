@@ -14,7 +14,7 @@ When you install a new version while Sashbar is active, the installer may ask to
 
 ## One-click layouts
 
-The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once, and **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
+The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once. Other displays stay where they are. A layout that needs custom widths or positions also turns **Use custom widths, separate positions and combining** back on, together with your saved settings for every display. **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
 
 | Layout | Position | Width | Buttons |
 | --- | --- | --- | --- |
