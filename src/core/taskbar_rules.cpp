@@ -42,7 +42,8 @@ double clockFontSize(int barWidth, double preferred, std::wstring_view text) {
 }
 
 bool CrashGuard::explorerExited(ULONGLONG now) {
-    const bool quick = attachedAt_ && now - *attachedAt_ < kWindowMs;
+    if (!attachedAt_) return quickExits_ < 2;
+    const bool quick = now - *attachedAt_ < kWindowMs;
     attachedAt_.reset();
     quickExits_ = quick ? quickExits_ + 1 : 0;
     return quickExits_ < 2;

@@ -11,4 +11,4 @@ struct ModuleStamp {
 };
 
 std::optional<ModuleStamp> fileStamp(const std::filesystem::path& file);
-bool hasOtherCopy(DWORD processId, const wchar_t* moduleName, ModuleStamp mine);
+bool hasOtherCopy(DWORD processId, const std::filesystem::path& myFile, ModuleStamp mine);

@@ -130,6 +130,10 @@ std::vector<TaskbarInfo> listTaskbars() {
     return bars;
 }
 
+bool showsHiding(bool chosen, bool windowsHides, const std::vector<TaskbarInfo>& bars) {
+    return chosen || (windowsHides && std::ranges::all_of(bars, [](const auto& bar) { return bar.edge == Edge::bottom; }));
+}
+
 const wchar_t* placeBeside(const RECT& monitor, const RECT& mainMonitor) {
     if (monitor.right <= mainMonitor.left) return L"left of the main display";
     if (monitor.left >= mainMonitor.right) return L"right of the main display";

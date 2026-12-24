@@ -324,6 +324,11 @@ bool holdRestore(Config& config) {
     return held;
 }
 
+bool turnOff(Config& config) {
+    const bool held = holdRestore(config);
+    return std::exchange(config.enabled, false) || held;
+}
+
 void holdRestore(const std::filesystem::path& path) {
     if (!std::filesystem::exists(path)) return;
     Config config = loadConfig(path);

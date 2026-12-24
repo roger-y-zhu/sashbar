@@ -6,7 +6,8 @@
 #include "core/extras.h"
 
 SharedState planState(const Config& config, const std::vector<MonitorInfo>& monitors, const std::vector<TaskbarInfo>& bars,
-                      const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate) {
+                      const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
+                      bool onAllDisplays) {
     SharedState next{sizeof(SharedState)};
     next.autoHide = config.enabled && config.autoHide;
     const Extras& extras = config.extras;
@@ -27,7 +28,8 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
         const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine ||
                                 ((extras.changesExplorer() || (settings && settings->seeThrough)) && hasBar);
-        if (!config.enabled || !changesBar || next.barCount == kMaxBars) continue;
+        const bool barExpected = hasBar || monitor.primary || onAllDisplays;
+        if (!config.enabled || !changesBar || !barExpected || next.barCount == kMaxBars) continue;
         BarState& bar = next.bars[next.barCount++];
         wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
         bar.edge = edge;

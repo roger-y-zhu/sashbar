@@ -44,12 +44,16 @@ std::optional<ModuleStamp> fileStamp(const std::filesystem::path& file) {
     return stamp;
 }
 
-bool hasOtherCopy(DWORD processId, const wchar_t* moduleName, ModuleStamp mine) {
+bool hasOtherCopy(DWORD processId, const std::filesystem::path& myFile, ModuleStamp mine) {
+    const std::wstring moduleName = myFile.filename().wstring();
     const auto snapshot = moduleSnapshot(processId);
     if (!snapshot) return false;
     MODULEENTRY32W entry{sizeof(entry)};
     for (BOOL found = Module32FirstW(snapshot.get(), &entry); found; found = Module32NextW(snapshot.get(), &entry)) {
-        if (_wcsicmp(entry.szModule, moduleName) != 0) continue;
+        if (_wcsicmp(entry.szModule, moduleName.c_str()) != 0) continue;
+        std::error_code error;
+        const bool wholePath = wcslen(entry.szExePath) < MAX_PATH - 1;
+        if (wholePath && !std::filesystem::equivalent(entry.szExePath, myFile, error)) return true;
         BYTE headers[kHeaderBytes];
         SIZE_T read = 0;
         if (!Toolhelp32ReadProcessMemory(processId, entry.modBaseAddr, headers, sizeof(headers), &read)) continue;
