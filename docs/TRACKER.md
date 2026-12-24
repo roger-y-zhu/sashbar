@@ -151,7 +151,7 @@ Release rule: scan and launch the exact file to be published, with Defender on, 
 
 ## Resource usage per setting
 
-`tools/measure_resources.ps1` measures memory, processor and graphics use for each setting and writes [resource usage](RESOURCE-USAGE.md). It is part of every release. It has not been run on Windows yet.
+`tools/measure_resources.ps1` measures memory, processor and graphics use for each setting and writes [resource usage](RESOURCE-USAGE.md). It is part of every release. The first full run was on 2026-12-25, on main at ea803f7 in a virtual machine, and took about three and a half hours. Idle cost is about 2 MB and no measurable processor time. With middle-click close, click to cycle or scroll to switch on, Sashbar used 2.4% to 2.7% of one core while the pointer moved along the main taskbar; the other settings stayed at 0.4% or less.
 
 ## Stability run
 
