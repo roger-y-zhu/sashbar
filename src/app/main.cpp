@@ -252,7 +252,8 @@ private:
         }
         if ((message == WM_TIMER && (wParam == LookWatch::kChangedTimer || wParam == LookWatch::kPollTimer)) ||
             message == WM_SETTINGCHANGE) {
-            if (looks_.refresh()) applySoon();
+            const bool windowsOnly = message == WM_TIMER && wParam == LookWatch::kChangedTimer;
+            if (windowsOnly ? looks_.refreshMaximised() : looks_.refresh()) applySoon();
             if (message == WM_TIMER) return 0;
         }
         if (message == WM_TIMER && wParam == kApplyTimer) {

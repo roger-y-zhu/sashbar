@@ -22,9 +22,12 @@ public:
 
     void watch(HWND window, bool looks, bool maximised);
     bool refresh();
+    bool refreshMaximised();
     const LookConditions& conditions() const { return conditions_; }
 
 private:
+    bool update(LookConditions now);
+
     HWND window_{};
     bool looks_ = false;
     std::vector<HWINEVENTHOOK> hooks_;

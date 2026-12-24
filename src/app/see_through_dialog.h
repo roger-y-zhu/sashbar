@@ -13,6 +13,6 @@ struct DisplayLook {
     bool operator==(const DisplayLook&) const = default;
 };
 
-using LookChanged = std::function<void(const DisplayLook&)>;
+using LookChanged = std::function<void(DisplayLook&)>;
 
 void editSeeThrough(HWND owner, std::vector<DisplayLook> displays, LookChanged changed);
