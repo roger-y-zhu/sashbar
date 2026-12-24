@@ -54,7 +54,7 @@ The app leaves the taskbar alone on any `Taskbar.dll` build that is not listed i
 
 ## Build the installer
 
-Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build `release`, then run `iscc installer/sashbar.iss`. The result is in `build/installer`. GitHub Actions does the same on every push to `main` and keeps the installer as the `sashbar-setup` artifact.
+Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build `release`, then run `iscc installer/sashbar.iss`. The result is in `build/installer`. GitHub Actions does the same on every push to `main` or a work branch and keeps the installer as the `sashbar-setup` artifact.
 
 ## Release
 
