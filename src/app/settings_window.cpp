@@ -348,7 +348,7 @@ void refreshLayouts() {
 std::wstring currentStatus() {
     const std::wstring& status = settings.statusText;
     if (!settings.moving.ignored()) return status;
-    if (status.starts_with(L"Unavailable")) return std::wstring(kCannotMove) + L" Separate combining is off too.";
+    if (status.starts_with(L"Unavailable")) return std::wstring(kCannotMove) + L" Custom changes are off too.";
     const bool fine = status.starts_with(L"On.") || status.starts_with(L"Ready") || status.starts_with(L"Off.");
     return fine ? std::wstring(kCannotMove) : status;
 }
@@ -523,7 +523,7 @@ bool readControls(Config& config, std::vector<MonitorConfig>& layout) {
         } else {
             settings.problem = L"Width " + text + L" was not applied (" + controls.name + L"). Enter a number from " +
                                std::to_wstring(kMinSideBarWidth) + L" to " + std::to_wstring(kMaxSideBarWidth) +
-                               L", or leave it empty for the Windows default.";
+                               L", or leave it empty.";
         }
         if (controls.combine) {
             const LRESULT selected = SendMessageW(controls.combine, CB_GETCURSEL, 0, 0);

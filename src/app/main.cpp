@@ -213,8 +213,8 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
         case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
         case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
         case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
-        case kUnsupported: return L"Unavailable. Custom widths, separate positions, separate combining, see-through, mouse shortcuts, hiding on the sides or top and some extras have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support them.";
-        case kOtherVersionLoaded: return L"Not on yet. Explorer still has another Sashbar version loaded. Restarting it turns your settings on and closes open folder windows.";
+        case kUnsupported: return L"Unavailable. Sashbar is not tested with this Windows version, so custom widths and its other changes are off. Update Windows and Sashbar.";
+        case kOtherVersionLoaded: return L"Not on yet. Another Sashbar version is still loaded. Restart Explorer in Sashbar's settings; folder windows will close.";
         default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
     }
 }
