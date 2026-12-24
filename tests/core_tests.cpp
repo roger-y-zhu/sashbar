@@ -200,6 +200,13 @@ void testMonitors() {
     CHECK(placeBeside({300, -1080, 2220, 0}, main) == std::wstring_view(L"above the main display"));
     CHECK(placeBeside({0, 1080, 1920, 2160}, main) == std::wstring_view(L"below the main display"));
 
+    const std::vector<TaskbarInfo> atBottom{{nullptr, nullptr, {}, Edge::bottom}};
+    const std::vector<TaskbarInfo> oneAside{{nullptr, nullptr, {}, Edge::bottom}, {nullptr, nullptr, {}, Edge::left}};
+    CHECK(showsHiding(true, false, oneAside));
+    CHECK(showsHiding(false, true, atBottom));
+    CHECK(!showsHiding(false, true, oneAside));
+    CHECK(!showsHiding(false, false, atBottom));
+
     for (const auto& real : listMonitors()) CHECK(real.bounds.right > real.bounds.left && real.dpi >= 96);
 }
 
@@ -333,6 +340,14 @@ void testCrashGuard() {
     CHECK(recovered.explorerExited(200'000));
     recovered.attached(201'000);
     CHECK(recovered.explorerExited(202'000));
+
+    CrashGuard repeated;
+    repeated.attached(0);
+    CHECK(repeated.explorerExited(10'000));
+    CHECK(repeated.explorerExited(10'250));
+    repeated.attached(11'000);
+    CHECK(!repeated.explorerExited(20'000));
+    CHECK(!repeated.explorerExited(20'250));
 }
 
 void testExtras() {
@@ -360,6 +375,14 @@ HKEY createSandbox(const std::wstring& path) {
         RegCloseKey(created);
     }
     return user;
+}
+
+void testTurnOff() {
+    Config config;
+    CHECK(turnOff(config) && !config.enabled);
+    CHECK(!turnOff(config));
+    config.autoHide = true;
+    CHECK(turnOff(config) && !config.autoHide);
 }
 
 void testMoveCheck() {
@@ -406,6 +429,11 @@ void testPlannedState() {
     combining.monitors[1].combine = Combine::never;
     const SharedState combined = planState(combining, monitors, bars, {}, false, L"dd/MM/yyyy");
     CHECK(combined.barCount == 1 && combined.bars[0].combine == static_cast<int>(Combine::never));
+
+    CHECK(planState(config, monitors, {{nullptr, primary}}, {}, false, L"dd/MM/yyyy").barCount == 2);
+    CHECK(planState(config, monitors, {{nullptr, primary}}, {}, false, L"dd/MM/yyyy", false).barCount == 1);
+    CHECK(planState(config, monitors, bars, {}, false, L"dd/MM/yyyy", false).barCount == 2);
+    CHECK(planState(combining, monitors, {{nullptr, primary}}, {}, false, L"dd/MM/yyyy", false).barCount == 0);
 
     Config tidy;
     tidy.extras.hideStart = true;
@@ -509,10 +537,10 @@ void testLoadedModule() {
     const auto stamp = fileStamp(self);
     CHECK(stamp.has_value());
     if (!stamp) return;
-    const std::wstring name = self.filename().wstring();
-    CHECK(!hasOtherCopy(GetCurrentProcessId(), name.c_str(), *stamp));
-    CHECK(hasOtherCopy(GetCurrentProcessId(), name.c_str(), {stamp->time + 1, stamp->size}));
-    CHECK(hasOtherCopy(GetCurrentProcessId(), name.c_str(), {stamp->time, stamp->size + 0x1000}));
+    CHECK(!hasOtherCopy(GetCurrentProcessId(), self, *stamp));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), self, {stamp->time + 1, stamp->size}));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), self, {stamp->time, stamp->size + 0x1000}));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), self.parent_path() / L"elsewhere" / self.filename(), *stamp));
     CHECK(!hasOtherCopy(GetCurrentProcessId(), L"not-loaded.dll", {}));
     CHECK(!fileStamp(self.parent_path() / L"not-there.dll"));
 }
@@ -553,6 +581,7 @@ int main() try {
     testCrashGuard();
     testExtras();
     testMoveCheck();
+    testTurnOff();
     testPlannedState();
     testStartupTask();
     testWindowsSettings();

@@ -57,6 +57,7 @@ Config loadConfig(const std::filesystem::path& path);
 void saveConfig(const std::filesystem::path& path, const Config& config);
 
 bool holdRestore(Config& config);
+bool turnOff(Config& config);
 void holdRestore(const std::filesystem::path& path);
 
 const wchar_t* edgeName(Edge edge);
