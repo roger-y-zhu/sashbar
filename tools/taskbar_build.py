@@ -21,6 +21,7 @@ AMD64 = 0x8664
 INTERFACE_OFFSET = 0x10
 EVENT_SIZE = 0x18
 TASK_LIST_MODEL = 0x230
+TASK_LIST_RELEASED = {0x230, 0x238}
 
 TRAY_VTABLE = "const TrayUI::`vftable'{for `ITrayComponentHost'}"
 SITE_VTABLES = [
@@ -172,9 +173,15 @@ class Build:
                 member = re.fullmatch(r"lea rcx, \[rbx \+ (0x2[0-9a-f]{2})\]", line)
                 if member:
                     released.add(int(member[1], 16))
-        if TASK_LIST_MODEL not in released:
-            raise KeyError("CTaskListWnd no longer releases a member where the model was")
+        if released != TASK_LIST_RELEASED:
+            raise KeyError(f"CTaskListWnd releases other members than before: {sorted(map(hex, released))}")
         return TASK_LIST_MODEL
+
+    def check_second_event(self, first):
+        wanted = {f"lea rcx, [rbx + {first + INTERFACE_OFFSET + step:#x}]" for step in (0, EVENT_SIZE)}
+        for function in self.find(r"implementation::TaskbarSettings::~TaskbarSettings\("):
+            if not wanted.issubset(self.listing(function)):
+                raise KeyError("TaskbarSettings no longer releases both events where they were expected")
 
     def check_registry_caller(self):
         lines = self.listing(self.find(r"CSecondaryTray::_LoadSettings\(")[0])
@@ -196,6 +203,7 @@ class Build:
             raise KeyError("GetTaskbarHost is in a different slot in the two bands")
         self.check_registry_caller()
         first_event = self.offsets(r"produce<.*implementation::TaskbarSettings.*::add_Changed\(", r"lea rcx, \[(?:rbx|r9) \+ (0x[0-9a-f]+)\]")
+        self.check_second_event(first_event)
         return {
             "trayUiVtable": tray,
             "getMinSizeSlot": self.slot_of(tray, get_min_size),

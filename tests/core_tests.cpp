@@ -118,6 +118,7 @@ void testTaskbarLayouts() {
     std::set<std::string_view> identities;
     for (const auto& layout : knownLayouts()) {
         CHECK(identities.insert(layout.identity).second);
+        CHECK(layout.tested == (layout.identity == "786A3A161D8FA48D74B7D7EE48508A9D1"));
         CHECK(layout.getMinSizeSlot % sizeof(void*) == 0 && layout.updateSecondarySizeSlot % sizeof(void*) == 0);
         CHECK(layout.getTaskbarHostSlot % sizeof(void*) == 0);
         CHECK(layout.trayUiVtable && layout.getMinSize && layout.updateSecondarySize);
