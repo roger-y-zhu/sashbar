@@ -5,6 +5,7 @@
 
 struct TaskbarLayout {
     std::string_view identity;
+    std::string_view version;
     bool tested;
 
     size_t trayUiVtable;
