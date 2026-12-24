@@ -4,6 +4,8 @@
 #define kCommandSettings 100
 #define kCommandExit 101
 #define kCommandRestore 102
+#define kCommandRestartExplorer 103
+#define kCommandExplorerRestarted 104
 #define kExtrasDialog 200
 #define kExtrasCompactClock 201
 #define kExtrasSeconds 202

@@ -12,6 +12,8 @@ The installer is not signed, so Windows may show a "Windows protected your PC" w
 
 When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
 
+Uninstalling and then installing a different version can leave the old one loaded in Windows Explorer. Sashbar then says so and offers **Restart Explorer**, which closes open folder windows.
+
 ## Mouse shortcuts
 
 Select **Extras...** in the settings window and use the Mouse group. Every shortcut is off until you turn it on, and each change applies straight away. **Restore original taskbar** turns them all off.

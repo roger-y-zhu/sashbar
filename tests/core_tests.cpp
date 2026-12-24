@@ -2,12 +2,14 @@
 #include <winrt/base.h>
 
 #include <cstdio>
+#include <filesystem>
 #include <set>
 #include <stdexcept>
 #include <string>
 
 #include "core/config.h"
 #include "core/layouts.h"
+#include "core/loaded_module.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/taskbar_layout.h"
@@ -434,6 +436,21 @@ void testLayouts() {
 
 }
 
+void testLoadedModule() {
+    wchar_t path[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
+    const std::filesystem::path self = path;
+    const auto stamp = fileStamp(self);
+    CHECK(stamp.has_value());
+    if (!stamp) return;
+    const std::wstring name = self.filename().wstring();
+    CHECK(!hasOtherCopy(GetCurrentProcessId(), name.c_str(), *stamp));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), name.c_str(), {stamp->time + 1, stamp->size}));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), name.c_str(), {stamp->time, stamp->size + 0x1000}));
+    CHECK(!hasOtherCopy(GetCurrentProcessId(), L"not-loaded.dll", {}));
+    CHECK(!fileStamp(self.parent_path() / L"not-there.dll"));
+}
+
 int main() try {
     winrt::init_apartment();
     testConfig();
@@ -443,6 +460,7 @@ int main() try {
     testMonitors();
     testMouseShortcuts();
     testModuleIdentity();
+    testLoadedModule();
     testTaskbarLayouts();
     testCrashGuard();
     testExtras();

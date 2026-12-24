@@ -49,6 +49,9 @@ constexpr int kCardWidth = 101;
 constexpr int kCardHeight = 96;
 constexpr int kCardGap = 8;
 constexpr int kHide = 16;
+constexpr int kRestart = 17;
+constexpr int kRestartWidth = 130;
+constexpr int kStatusHeight = 52;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
 constexpr UINT_PTR kMoveTimer = 2;
@@ -92,6 +95,7 @@ struct Settings {
     HWND perSetup{};
     HWND status{};
     HWND restore{};
+    HWND restart{};
     HWND mainPosition{};
     HWND focus{};
     winrt::com_ptr<IAccPropServices> accessibility;
@@ -112,6 +116,7 @@ struct Settings {
     HWND undoButton{};
     size_t targetIndex = 0;
     bool busy = false;
+    bool offerRestart = false;
     int width = 0;
     int height = 0;
 };
@@ -348,7 +353,17 @@ std::wstring currentStatus() {
     return fine ? std::wstring(kCannotMove) : status;
 }
 
+void showRestartButton() {
+    const bool shown = (GetWindowLongPtrW(settings.restart, GWL_STYLE) & WS_VISIBLE) != 0;
+    if (shown == settings.offerRestart) return;
+    const int width = settings.offerRestart ? settings.width - kRestartWidth - 8 : settings.width;
+    SetWindowPos(settings.status, nullptr, 0, 0, scaled(width), scaled(kStatusHeight), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    if (!settings.offerRestart && GetFocus() == settings.restart) SetFocus(settings.enabled);
+    ShowWindow(settings.restart, settings.offerRestart ? SW_SHOWNA : SW_HIDE);
+}
+
 void updateStatus() {
+    showRestartButton();
     const std::wstring text = !settings.problem.empty() ? settings.problem : currentStatus();
     if (textOf(settings.status) == text) return;
     SetWindowTextW(settings.status, text.c_str());
@@ -386,7 +401,10 @@ void layOut(size_t columns) {
     settings.enabled = add(WC_BUTTONW, L"&Use custom widths, separate positions, combining and extras", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, kMargin,
                            settings.width, 22, kCheckbox);
     check(settings.enabled, settings.config.enabled);
-    settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, kMargin + 26, settings.width, 52);
+    settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, kMargin + 26, settings.width, kStatusHeight);
+    settings.restart = add(WC_BUTTONW, L"Restart &Explorer", WS_TABSTOP, kMargin + settings.width - kRestartWidth, kMargin + 30,
+                           kRestartWidth, 28, kRestart);
+    ShowWindow(settings.restart, SW_HIDE);
     if (settings.accessibility) {
         VARIANT polite{};
         polite.vt = VT_I4;
@@ -878,6 +896,10 @@ void handleCommand(int id, int event) {
         }
     }
     if (id == IDCANCEL) close();
+    if (id == kRestart && event == BN_CLICKED) {
+        run(applyChanges);
+        if (const HWND app = FindWindowW(L"Sashbar.App", nullptr)) PostMessageW(app, WM_COMMAND, kCommandRestartExplorer, 0);
+    }
     if (id == kRestore) run(restoreOrUndo);
     if (id == kHide && event == BN_CLICKED) run(changeHiding);
     if (id == kUndoLayout) run(undoLayout);
@@ -985,6 +1007,11 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
 
 void showStatus(const wchar_t* status) {
     settings.statusText = status;
+    if (settings.window) updateStatus();
+}
+
+void offerExplorerRestart(bool offer) {
+    settings.offerRestart = offer;
     if (settings.window) updateStatus();
 }
 
