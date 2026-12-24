@@ -10,6 +10,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "app/mouse_input.h"
 #include "app/resource.h"
@@ -126,6 +127,8 @@ private:
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
         const Extras& extras = config_.extras;
         const auto bars = listTaskbars();
+        const auto monitors = listMonitors();
+        const auto displays = displayIds(monitors);
         wchar_t shortDate[80]{};
         GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, shortDate, ARRAYSIZE(shortDate));
         if (config_.enabled) {
@@ -136,8 +139,8 @@ private:
             wcsncpy_s(next.extras.dateFormat, clockDateFormat(wide, shortDate).c_str(), _TRUNCATE);
             wcsncpy_s(next.extras.sideDateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
         }
-        for (const auto& monitor : listMonitors()) {
-            const auto* settings = config_.find(monitor.id);
+        for (const auto& monitor : monitors) {
+            const auto* settings = config_.find(monitor.id, displays);
             const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
             const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
             const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
@@ -166,6 +169,9 @@ private:
 };
 
 constexpr UINT_PTR kApplyTimer = 1;
+constexpr UINT_PTR kSwitchTimer = 2;
+constexpr UINT kSwitchDelayMs = 2000;
+constexpr int kMaxSwitchRetries = 15;
 constexpr UINT kRetryMs = 250;
 constexpr int kMaxRetries = 480;
 constexpr UINT kSettleMs = 1000;
@@ -204,6 +210,7 @@ public:
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         addTrayIcon();
         setMouseShortcuts();
+        if (!followSetup()) switchSoon(kSwitchDelayMs);
         applySoon();
     }
     ~App() {
@@ -217,8 +224,14 @@ public:
 
     void openSettings() {
         showSettings(attachment_.config(), configFile_, status_, [this](const Config& config) {
+            const Config& old = attachment_.config();
+            const bool activated = config.layoutPerSetup && config.enabled && !(old.layoutPerSetup && old.enabled);
             attachment_.setConfig(config);
             setMouseShortcuts();
+            if (activated) {
+                displays_.clear();
+                switchSoon(0);
+            }
             applySoon();
         });
     }
@@ -227,7 +240,13 @@ private:
     LRESULT handle(UINT message, WPARAM wParam, LPARAM lParam) {
         if (message == taskbarCreated_) addTrayIcon();
         if (message == WM_DISPLAYCHANGE) settlingPasses_ = kPassesAfterDisplayChange;
+        if (message == WM_DISPLAYCHANGE && attachment_.config().layoutPerSetup) switchSoon(kSwitchDelayMs);
         if (message == taskbarCreated_ || message == WM_DISPLAYCHANGE) applySoon();
+        if (message == WM_TIMER && wParam == kSwitchTimer) {
+            KillTimer(window_, kSwitchTimer);
+            if (!followSetup() && switchRetries_-- > 0) SetTimer(window_, kSwitchTimer, kSwitchDelayMs, nullptr);
+            return 0;
+        }
         if (message == WM_TIMER && wParam == kApplyTimer) {
             apply();
             return 0;
@@ -235,6 +254,7 @@ private:
         if (message == WM_COMMAND) {
             if (LOWORD(wParam) == kCommandSettings) openSettings();
             if (LOWORD(wParam) == kCommandExit) PostQuitMessage(0);
+            if (LOWORD(wParam) == kCommandRestore) stopFollowingSetups();
             return 0;
         }
         if (message == kTrayMessage) {
@@ -295,6 +315,42 @@ private:
         mouse_.set(supported_ && config.enabled ? config.mouse : MouseShortcuts{});
     }
 
+    void stopFollowingSetups() try {
+        Config config = attachment_.config();
+        if (!holdRestore(config)) return;
+        discardSettings();
+        attachment_.setConfig(config);
+        setMouseShortcuts();
+        applySoon();
+        saveConfig(configFile_, config);
+    } catch (const std::exception& error) {
+        fprintf(stderr, "Error: %s\n", error.what());
+    }
+
+    void switchSoon(UINT delay) {
+        switchRetries_ = kMaxSwitchRetries;
+        SetTimer(window_, kSwitchTimer, delay, nullptr);
+    }
+
+    bool followSetup() try {
+        const Config& config = attachment_.config();
+        if (!config.layoutPerSetup || !config.enabled) return true;
+        const auto displays = displayIds(listMonitors());
+        if (displays.empty()) return false;
+        if (displays == displays_) return true;
+        const Setup* const setup = config.setupFor(displays);
+        const bool moved = setup && setup->mainEdge && changeSetting(kMainPosition, static_cast<DWORD>(*setup->mainEdge));
+        displays_ = displays;
+        if (moved) {
+            announceSettings();
+            refreshSettings();
+        }
+        return true;
+    } catch (const std::exception& error) {
+        fprintf(stderr, "Error: %s\n", error.what());
+        return false;
+    }
+
     void applySoon() {
         retries_ = kMaxRetries;
         SetTimer(window_, kApplyTimer, 0, nullptr);
@@ -324,6 +380,8 @@ private:
     MouseInput mouse_;
     const bool supported_ = findLayout(installedTaskbarIdentity()) != nullptr;
     std::filesystem::path configFile_;
+    std::vector<std::wstring> displays_;
+    int switchRetries_ = 0;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     const wchar_t* status_ = L"Starting.";
@@ -408,6 +466,14 @@ int wmain(int argc, wchar_t** argv) try {
         wprintf(L"Sashbar will not start when you sign in.\n");
     } else if (command == L"restore" && argc == 2) {
         stopStartingWithWindows();
+        if (const HWND running = FindWindowW(kAppClass, nullptr)) {
+            SendMessageTimeoutW(running, WM_COMMAND, kCommandRestore, 0, SMTO_ABORTIFHUNG, 5000, nullptr);
+        }
+        try {
+            holdRestore(defaultConfigFile());
+        } catch (const std::exception& error) {
+            fwprintf(stderr, L"The settings file was not changed: %hs\n", error.what());
+        }
         if (restoreSettings()) announceSettings();
         wprintf(L"The original Windows taskbar settings are back, and Sashbar will not start when you sign in.\n");
     } else {

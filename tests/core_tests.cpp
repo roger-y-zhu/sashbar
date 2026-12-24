@@ -7,6 +7,7 @@
 #include <string>
 
 #include "core/config.h"
+#include "core/layouts.h"
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/taskbar_layout.h"
@@ -58,6 +59,72 @@ void testConfig() {
     }
 }
 
+void testSetups() {
+    const std::vector<std::wstring> docked{L"LAPTOP", L"SCREEN"};
+    const std::vector<std::wstring> undocked{L"LAPTOP"};
+    const std::vector<std::wstring> unseen{L"LAPTOP", L"PROJECTOR"};
+
+    Config config{true, {{L"LAPTOP", Edge::top, 96}}};
+    const std::string before = serialiseConfig(config);
+    config.remember(docked, Edge::left, config.monitors);
+    CHECK(config.setups.empty());
+    CHECK(serialiseConfig(config) == before);
+
+    config.layoutPerSetup = true;
+    config.remember(docked, Edge::left, config.monitors);
+    config.monitors = {{L"LAPTOP", {}, 200}};
+    config.remember(undocked, Edge::bottom, config.monitors);
+
+    CHECK(config.setupFor(docked) && config.setupFor(docked)->mainEdge == Edge::left);
+    CHECK(config.setupFor(undocked) && config.setupFor(undocked)->mainEdge == Edge::bottom);
+    CHECK(!config.setupFor(unseen) && !config.setupFor({}));
+    CHECK(config.find(L"LAPTOP", docked)->sideBarWidth == 96);
+    CHECK(config.find(L"LAPTOP", undocked)->sideBarWidth == 200);
+    CHECK(config.find(L"LAPTOP", unseen)->sideBarWidth == 200);
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+
+    config.remember(docked, Edge::right, {{L"LAPTOP", Edge::top, 96}});
+    CHECK(config.setups.size() == 2 && config.setupFor(docked)->mainEdge == Edge::right);
+
+    config.layoutPerSetup = false;
+    CHECK(!config.setupFor(docked));
+    CHECK(config.find(L"LAPTOP", docked)->sideBarWidth == 200);
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+
+    const auto withSetups = [](const std::string& setups) {
+        return R"({"version":1,"enabled":true,"monitors":[],"layoutPerSetup":true,"setups":[)" + setups + "]}";
+    };
+    CHECK(parseConfig(withSetups(R"({"displays":["B","A"],"monitors":[]})")).setupFor({L"A", L"B"}));
+    for (const char* bad : {R"({"displays":[],"monitors":[]})", R"({"displays":[""],"monitors":[]})",
+                            R"({"displays":["A","A"],"monitors":[]})", R"({"displays":["A"]})",
+                            R"({"displays":["A"],"mainEdge":"middle","monitors":[]})",
+                            R"({"displays":["A","B"],"monitors":[]},{"displays":["B","A"],"monitors":[]})"}) {
+        CHECK(throws([&] { parseConfig(withSetups(bad)); }));
+    }
+
+    Config desk{true, {{L"LAPTOP", {}, 200}}, true, {{docked, Edge::left, {{L"LAPTOP", {}, 96}}}}};
+    const Config shown = desk.effective(docked);
+    CHECK(shown.find(L"LAPTOP")->sideBarWidth == 96);
+    CHECK(desk.effective(unseen) == desk);
+    Config untouched = desk;
+    untouched.adopt(shown, docked, Edge::left);
+    CHECK(untouched == desk);
+    Config picked = shown;
+    picked.monitors = {{L"SCREEN", Edge::bottom, {}, Combine::never}};
+    desk.adopt(picked, docked, Edge::right);
+    CHECK(desk.find(L"SCREEN", docked)->combine == Combine::never);
+    CHECK(!desk.find(L"LAPTOP", docked) && !desk.find(L"LAPTOP"));
+    CHECK(desk.setups.size() == 1 && desk.setupFor(docked)->mainEdge == Edge::right);
+    CHECK(parseConfig(serialiseConfig(desk)) == desk);
+
+    std::vector<MonitorInfo> monitors(2);
+    monitors[0].id = L"B";
+    monitors[1].id = L"A";
+    CHECK((displayIds(monitors) == std::vector<std::wstring>{L"A", L"B"}));
+    monitors[1].id.clear();
+    CHECK(displayIds(monitors).empty());
+}
+
 void testConfigFile() {
     const auto folder = std::filesystem::temp_directory_path() / ("core_tests_" + std::to_string(GetCurrentProcessId()));
     std::filesystem::create_directory(folder);
@@ -74,6 +141,17 @@ void testConfigFile() {
     CHECK(throws([&] { saveConfig(path, Config{true, {{L"A", {}, 9999}}}); }));
     CHECK(loadConfig(path) == second);
     CHECK(!std::filesystem::exists(folder / "config.json.tmp"));
+    const Config following{true, {{L"A", {}, 96}}, true, {{{L"A"}, Edge::left, {{L"A", {}, 96}}}}};
+    saveConfig(path, following);
+    holdRestore(path);
+    const Config held = loadConfig(path);
+    CHECK(!held.enabled && held.setups == following.setups && held.monitors == following.monitors);
+
+    saveConfig(path, first);
+    holdRestore(path);
+    CHECK(loadConfig(path) == first);
+    CHECK(!throws([&] { holdRestore(folder / "missing.json"); }));
+    CHECK(!std::filesystem::exists(folder / "missing.json"));
     std::filesystem::remove_all(folder);
 }
 
@@ -215,20 +293,23 @@ void testExtras() {
     CHECK(parseConfig(serialiseConfig(config)) == config);
 }
 
-void testWindowsSettings() {
-    const std::wstring path = L"Software\\SashbarTests" + std::to_wstring(GetCurrentProcessId());
+HKEY createSandbox(const std::wstring& path) {
     HKEY user = nullptr;
     CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &user,
                           nullptr) == ERROR_SUCCESS);
+    if (!user) return nullptr;
+    for (const wchar_t* key : {L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"Software\\Sashbar\\Original"}) {
+        HKEY created = nullptr;
+        RegCreateKeyExW(user, key, 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &created, nullptr);
+        RegCloseKey(created);
+    }
+    return user;
+}
+
+void testWindowsSettings() {
+    const std::wstring path = L"Software\\SashbarTests" + std::to_wstring(GetCurrentProcessId());
+    const HKEY user = createSandbox(path);
     if (!user) return;
-    HKEY explorer = nullptr;
-    RegCreateKeyExW(user, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", 0, nullptr,
-                    REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr, &explorer, nullptr);
-    RegCloseKey(explorer);
-    HKEY originals = nullptr;
-    RegCreateKeyExW(user, L"Software\\Sashbar\\Original", 0, nullptr, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, nullptr,
-                    &originals, nullptr);
-    RegCloseKey(originals);
 
     CHECK(!restoreSettings(user));
     CHECK(readSetting(kMainPosition, user) == kMainPosition.fallback);
@@ -255,11 +336,58 @@ void testWindowsSettings() {
     RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
 }
 
+void testLayouts() {
+    const Config empty{false, {}};
+    const LayoutChange main = planLayout(kLayouts[0], empty, {L"A", true, false});
+    CHECK(main.config == (Config{false, {}}));
+    CHECK(main.settings.size() == 2);
+    CHECK(planLayout(kLayouts[2], empty, {L"A", true, false}).config.monitors.empty());
+    CHECK(planLayout(kLayouts[2], empty, {L"A", true, false}).settings.size() == 3);
+
+    CHECK(planLayout(kLayouts[1], empty, {L"A", true, false}).config == (Config{true, {{L"A", {}, 170}}}));
+    CHECK(planLayout(kLayouts[0], empty, {L"A", true, false, Edge::bottom, {L"B"}}).config == empty);
+    const Config following{true, {{L"B", {}, 120}, {L"C", Edge::top, {}}}};
+    CHECK(planLayout(kLayouts[0], following, {L"A", true, false, Edge::bottom, {L"B", L"C", L"D"}}).config ==
+          (Config{true, {{L"B", Edge::bottom, 120}, {L"C", Edge::top, {}}, {L"D", Edge::bottom, {}}}}));
+    CHECK(planLayout(kLayouts[2], following, {L"A", true, false, Edge::bottom, {L"B"}}).config == following);
+    const Config blank{true, {{L"A", {}, {}}}};
+    CHECK(planLayout(kLayouts[3], blank, {L"A", true, false}).config == blank);
+
+    const Config before{true, {{L"B", Edge::right, 120, Combine::never}, {L"C", Edge::top, {}}}};
+    const LayoutChange only = planLayout(kLayouts[0], before, {L"B", false, true});
+    CHECK(only.config == (Config{true, {{L"B", Edge::left, {}}, {L"C", Edge::top, {}}}}));
+    CHECK(only.settings.size() == 1 && only.settings[0].value == 0);
+    const LayoutChange several = planLayout(kLayouts[3], before, {L"B", false, false});
+    CHECK(several.config == (Config{true, {{L"B", Edge::bottom, {}, Combine::always}, {L"C", Edge::top, {}}}}));
+    CHECK(several.settings.empty());
+    CHECK(planLayout(kLayouts[2], before, {L"B", false, false}).config.monitors[0].sideBarWidth == 120);
+
+    const std::wstring path = L"Software\\SashbarLayoutTests" + std::to_wstring(GetCurrentProcessId());
+    const HKEY user = createSandbox(path);
+    if (!user) return;
+    const LayoutChange standard = planLayout(kLayouts[3], empty, {L"A", true, false});
+    const LayoutChange titles = planLayout(kLayouts[1], empty, {L"A", true, false});
+    CHECK(!isInEffect(titles, empty, user));
+    const LayoutChange reverse = reverseOf(titles, empty, user);
+    CHECK(reverse.config == empty);
+    for (const auto& [setting, value] : titles.settings) changeSetting(setting, value, user);
+    CHECK(isInEffect(titles, titles.config, user));
+    CHECK(!isInEffect(standard, titles.config, user));
+    for (const auto& [setting, value] : reverse.settings) changeSetting(setting, value, user);
+    CHECK(isInEffect(reverse, empty, user));
+    CHECK(changeSetting(kAlignment, 0, user));
+    CHECK(restoreSettings(user));
+    CHECK(readSetting(kAlignment, user) == 1);
+    RegCloseKey(user);
+    RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
+}
+
 }
 
 int main() try {
     winrt::init_apartment();
     testConfig();
+    testSetups();
     testConfigFile();
     testMonitors();
     testMouseShortcuts();
@@ -268,6 +396,7 @@ int main() try {
     testCrashGuard();
     testExtras();
     testWindowsSettings();
+    testLayouts();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);
     return failures != 0;
 } catch (const std::exception& error) {

@@ -89,6 +89,11 @@ Not tested: long-term use and restarting on a physical PC, signing out and back 
 - [x] Publish 0.1.0 as a pre-release
 - [x] Make the repository public
 
+## After 0.1.0
+
+- [ ] One-click layouts: built, awaiting a test on Windows
+- [ ] Layouts for each set of displays: built, awaiting a test on Windows with displays connected and disconnected ([decision 0010](decisions/0010-layouts-per-display-setup.md))
+
 ## Features
 
 **MVP:** taskbar edge per monitor, side bar width, a small settings window for these and the related Windows settings, a tray icon, automatic start, backup and one-click restore.
