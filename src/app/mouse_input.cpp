@@ -247,6 +247,7 @@ public:
         std::vector<std::pair<HWND, bool>> windows;
         for (const auto& window : appWindows()) windows.emplace_back(window.window, IsIconic(window.window) != FALSE);
         send({mouseInput(primaryDown()), mouseInput(primaryUp())});
+        if (hit.windows > 1) return;
         const ULONGLONG deadline = GetTickCount64() + kClickResultMs;
         while (GetTickCount64() < deadline) {
             Sleep(25);
