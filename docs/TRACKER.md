@@ -92,7 +92,7 @@ Not tested: long-term use and restarting on a physical PC, signing out and back 
 
 **MVP:** taskbar edge per monitor, side bar width, a small settings window for these and the related Windows settings, a tray icon, automatic start, backup and one-click restore.
 
-**Not in the MVP:** floating bars, auto-hide on side bars (being tested, see [decision 0009](decisions/0009-auto-hide-on-every-edge.md)), icon sizes, margins, ARM64, Windows 10, and Windows 11 builds without the native side taskbar.
+**Not in the MVP:** floating bars, auto-hide on side bars (being tested, see [decision 0012](decisions/0012-auto-hide-on-every-edge.md)), icon sizes, margins, ARM64, Windows 10, and Windows 11 builds without the native side taskbar.
 
 The full list of ideas is below. Listing a feature here does not commit the project to it.
 

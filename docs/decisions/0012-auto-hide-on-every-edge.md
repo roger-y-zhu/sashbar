@@ -1,4 +1,4 @@
-# 0009: Lift Windows' bottom-only limit on auto-hide
+# 0012: Lift Windows' bottom-only limit on auto-hide
 
 Status: Proposed, 2026-12-24. Not yet run on Windows.
 
