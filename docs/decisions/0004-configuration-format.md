@@ -16,17 +16,18 @@ Store one JSON file and read it with the JSON support built into Windows:
   "enabled": true,
   "monitors": [
     { "id": "ABC1234#5&1&0&UID1", "edge": "left", "sideBarWidth": 96 },
-    { "id": "XYZ5678#5&1&0&UID2", "edge": "bottom" }
+    { "id": "XYZ5678#5&1&0&UID2", "edge": "bottom", "combine": "never" }
   ]
 }
 ```
 
 - `id` is the monitor part of its Windows device path, the same form Explorer uses. It tells identical monitors apart, but changes if a monitor moves to another port.
 - `edge` is `left`, `top`, `right` or `bottom`. `sideBarWidth` is a whole number from 48 to 400, before display scaling.
-- Leaving out `edge` or `sideBarWidth` leaves that part to Windows.
+- `combine` is `always`, `whenFull` or `never`. It applies to displays other than the main one.
+- Leaving out `edge`, `sideBarWidth` or `combine` leaves that part to Windows.
 - An invalid file or unknown `version` is rejected as a whole, with a message. Nothing is guessed.
 - Saving replaces the file atomically and keeps the previous version as `.bak`.
-- Settings that Windows already stores, such as combining and labels, are not copied here. The one exception is the main taskbar position inside a remembered setup ([decision 0010](0010-layouts-per-display-setup.md)).
+- Settings that Windows already stores, such as the main display's combining, are not copied here. The one exception is the main taskbar position inside a remembered setup ([decision 0010](0010-layouts-per-display-setup.md)).
 
 ## Consequences
 

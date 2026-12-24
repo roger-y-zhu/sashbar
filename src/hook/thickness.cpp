@@ -9,13 +9,6 @@
 
 namespace {
 
-constexpr size_t kTrayUiVtable = 0x1E3A30;
-constexpr size_t kGetMinSizeSlot = 0x168;
-constexpr size_t kUpdateSecondarySizeSlot = 0x3F8;
-constexpr size_t kGetMinSize = 0x86C60;
-constexpr size_t kUpdateSecondarySize = 0xFF410;
-constexpr size_t kSharedThickness = 0x330;
-
 using GetMinSize = void (*)(void*, HMONITOR, SIZE*);
 using UpdateSecondarySize = void (*)(void*, int, HMONITOR);
 
@@ -28,12 +21,12 @@ constexpr int kNotReported = -1;
 std::byte* taskbarModule() { return reinterpret_cast<std::byte*>(GetModuleHandleW(L"taskbar.dll")); }
 
 void getMinSize(void* tray, HMONITOR monitor, SIZE* size) {
-    int& shared = field<int>(tray, kSharedThickness);
+    int& shared = field<int>(tray, layout->sharedThickness);
     const int previous = shared;
     if (const auto own = thicknesses.find(monitor); own != thicknesses.end() && own->second != kNotReported) {
         shared = own->second;
     }
-    reinterpret_cast<GetMinSize>(taskbarModule() + kGetMinSize)(tray, monitor, size);
+    reinterpret_cast<GetMinSize>(taskbarModule() + layout->getMinSize)(tray, monitor, size);
     shared = previous;
 }
 
@@ -45,28 +38,28 @@ void restoreWhenEqual() {
 }
 
 void updateSecondarySize(void* tray, int thickness, HMONITOR monitor) {
-    int& shared = field<int>(tray, kSharedThickness);
+    int& shared = field<int>(tray, layout->sharedThickness);
     for (auto& [bar, own] : thicknesses) {
         if (own == kNotReported) own = shared;
     }
     if (const auto own = thicknesses.find(monitor); own != thicknesses.end()) shared = own->second;
     thicknesses[monitor] = thickness;
-    reinterpret_cast<UpdateSecondarySize>(taskbarModule() + kUpdateSecondarySize)(tray, thickness, monitor);
+    reinterpret_cast<UpdateSecondarySize>(taskbarModule() + layout->updateSecondarySize)(tray, thickness, monitor);
     if (releasing) restoreWhenEqual();
 }
 
 bool replaceMethod(size_t slotOffset, void* from, void* to) {
-    void** const slot = reinterpret_cast<void**>(taskbarModule() + kTrayUiVtable + slotOffset);
+    void** const slot = reinterpret_cast<void**>(taskbarModule() + layout->trayUiVtable + slotOffset);
     return *slot == to || (*slot == from && writePointer(slot, to));
 }
 
 bool replaceMethods(bool replace) {
-    void* const theirs[] = {taskbarModule() + kGetMinSize, taskbarModule() + kUpdateSecondarySize};
+    void* const theirs[] = {taskbarModule() + layout->getMinSize, taskbarModule() + layout->updateSecondarySize};
     void* const ours[] = {reinterpret_cast<void*>(&getMinSize), reinterpret_cast<void*>(&updateSecondarySize)};
     const auto& from = replace ? theirs : ours;
     const auto& to = replace ? ours : theirs;
-    const bool done = replaceMethod(kGetMinSizeSlot, from[0], to[0]) &&
-                      replaceMethod(kUpdateSecondarySizeSlot, from[1], to[1]);
+    const bool done = replaceMethod(layout->getMinSizeSlot, from[0], to[0]) &&
+                      replaceMethod(layout->updateSecondarySizeSlot, from[1], to[1]);
     if (done) replaced = replace;
     return done;
 }

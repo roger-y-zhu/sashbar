@@ -16,12 +16,20 @@ namespace {
 
 constexpr int kVersion = 1;
 constexpr const wchar_t* kEdgeNames[] = {L"left", L"top", L"right", L"bottom"};
+constexpr const wchar_t* kCombineNames[] = {L"always", L"whenFull", L"never"};
 
 Edge parseEdge(std::wstring_view name) {
     for (int i = 0; i < 4; ++i) {
         if (name == kEdgeNames[i]) return static_cast<Edge>(i);
     }
     throw std::runtime_error("'edge' must be left, top, right or bottom");
+}
+
+Combine parseCombine(std::wstring_view name) {
+    for (int i = 0; i < 3; ++i) {
+        if (name == kCombineNames[i]) return static_cast<Combine>(i);
+    }
+    throw std::runtime_error("'combine' must be always, whenFull or never");
 }
 
 int parseWidth(double value) {
@@ -43,6 +51,22 @@ const MonitorConfig* findIn(const std::vector<MonitorConfig>& monitors, std::wst
     return nullptr;
 }
 
+MonitorConfig entryOf(const std::vector<MonitorConfig>& monitors, const std::wstring& id) {
+    const auto* const found = findIn(monitors, id);
+    return found ? *found : MonitorConfig{id};
+}
+
+void put(std::vector<MonitorConfig>& monitors, const MonitorConfig& entry) {
+    const auto found = std::ranges::find(monitors, entry.id, &MonitorConfig::id);
+    if (entry == MonitorConfig{entry.id}) {
+        if (found != monitors.end()) monitors.erase(found);
+    } else if (found != monitors.end()) {
+        *found = entry;
+    } else {
+        monitors.push_back(entry);
+    }
+}
+
 std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
     std::vector<MonitorConfig> monitors;
     for (const auto& value : array) {
@@ -53,6 +77,7 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
         if (findIn(monitors, monitor.id)) throw std::runtime_error("a monitor is listed twice");
         if (object.HasKey(L"edge")) monitor.edge = parseEdge(object.GetNamedString(L"edge"));
         if (object.HasKey(L"sideBarWidth")) monitor.sideBarWidth = parseWidth(object.GetNamedNumber(L"sideBarWidth"));
+        if (object.HasKey(L"combine")) monitor.combine = parseCombine(object.GetNamedString(L"combine"));
         monitors.push_back(std::move(monitor));
     }
     return monitors;
@@ -65,6 +90,9 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
         object.Insert(L"id", JsonValue::CreateStringValue(monitor.id));
         if (monitor.edge) object.Insert(L"edge", JsonValue::CreateStringValue(edgeName(*monitor.edge)));
         if (monitor.sideBarWidth) object.Insert(L"sideBarWidth", JsonValue::CreateNumberValue(*monitor.sideBarWidth));
+        if (monitor.combine) {
+            object.Insert(L"combine", JsonValue::CreateStringValue(kCombineNames[static_cast<int>(*monitor.combine)]));
+        }
         array.Append(object);
     }
     return array;
@@ -117,11 +145,28 @@ void Config::remember(const std::vector<std::wstring>& displays, std::optional<E
                       const std::vector<MonitorConfig>& layout) {
     if (!layoutPerSetup || displays.empty()) return;
     Setup next{displays, mainEdge, {}};
-    for (const auto& id : displays) {
-        if (const auto* monitor = findIn(layout, id)) next.monitors.push_back(*monitor);
+    for (const auto& id : displays) put(next.monitors, entryOf(layout, id));
+    const auto found = std::ranges::find(setups, displays, &Setup::displays);
+    if (found != setups.end()) *found = std::move(next);
+    else setups.push_back(std::move(next));
+}
+
+Config Config::effective(const std::vector<std::wstring>& displays) const {
+    Config result = *this;
+    if (const Setup* const setup = setupFor(displays)) {
+        for (const auto& id : displays) put(result.monitors, entryOf(setup->monitors, id));
     }
-    std::erase_if(setups, [&](const Setup& setup) { return setup.displays == displays; });
-    setups.push_back(std::move(next));
+    return result;
+}
+
+void Config::adopt(const Config& changed, const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge) {
+    const Config shown = effective(displays);
+    enabled = changed.enabled;
+    for (const auto& id : displays) {
+        const MonitorConfig entry = entryOf(changed.monitors, id);
+        if (entry != entryOf(shown.monitors, id)) put(monitors, entry);
+    }
+    remember(displays, mainEdge, changed.monitors);
 }
 
 Config parseConfig(std::string_view utf8) try {

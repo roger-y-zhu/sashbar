@@ -91,6 +91,7 @@ Not tested: long-term use and restarting on a physical PC, signing out and back 
 
 ## After 0.1.0
 
+- [ ] One-click layouts: built, awaiting a test on Windows
 - [ ] Layouts for each set of displays: built, awaiting a test on Windows with displays connected and disconnected ([decision 0010](decisions/0010-layouts-per-display-setup.md))
 
 ## Features
@@ -109,6 +110,14 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 | Visibility | Auto-hide and show or hide, per monitor |
 | Multi-monitor | Buttons on all taskbars, on the main taskbar and the window's own, or only on the window's own |
 | Floating taskbar | A compact bar with configurable position, size and margins |
+
+**After 0.1.0:** separate combining for each display other than the main one is built and passes the build and automated tests. It is not yet tested on a Windows taskbar. To test in the virtual machine, with three monitors:
+
+- [ ] Each other display takes its own choice, including buttons already open
+- [ ] "Same as other displays", turning Sashbar off and exiting all return to the Windows setting
+- [ ] The choices survive changing the Windows setting, an Explorer restart and reconnecting a display
+- [ ] A display with its own edge and its own combining keeps both
+- [ ] Positions per display still work, because the code that intercepts them moved
 
 ## Open questions
 

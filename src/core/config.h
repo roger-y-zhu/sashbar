@@ -7,6 +7,8 @@
 
 enum class Edge { left = 0, top = 1, right = 2, bottom = 3 };
 
+enum class Combine { always = 0, whenFull = 1, never = 2 };
+
 inline constexpr int kMinSideBarWidth = 48;
 inline constexpr int kMaxSideBarWidth = 400;
 
@@ -14,6 +16,7 @@ struct MonitorConfig {
     std::wstring id;
     std::optional<Edge> edge;
     std::optional<int> sideBarWidth;
+    std::optional<Combine> combine;
     bool operator==(const MonitorConfig&) const = default;
 };
 
@@ -34,6 +37,8 @@ struct Config {
     const MonitorConfig* find(std::wstring_view monitorId, const std::vector<std::wstring>& displays = {}) const;
     void remember(const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge,
                   const std::vector<MonitorConfig>& layout);
+    Config effective(const std::vector<std::wstring>& displays) const;
+    void adopt(const Config& changed, const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge);
 };
 
 Config parseConfig(std::string_view utf8);
