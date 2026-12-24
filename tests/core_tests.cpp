@@ -122,6 +122,8 @@ void testMouseShortcuts() {
     CHECK(runningWindows(L"Sales - final pinned") == 0);
     CHECK(runningWindows(L"Report - 2024 pinned") == 0);
     CHECK(runningWindows(L"Notepad - 12 running windows") == 12);
+    CHECK(appNameOf(L"Plan - 2027 - Word - 1 running window pinned") == L"Plan - 2027 - Word");
+    CHECK(appNameOf(L"File Explorer pinned").empty());
 
     WheelSteps wheel;
     CHECK(wheel.add(60) == 0);

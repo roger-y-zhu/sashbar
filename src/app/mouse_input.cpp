@@ -27,7 +27,7 @@ namespace {
 
 constexpr ULONG_PTR kOwnInput = 0x53617368;
 constexpr ULONGLONG kHitLifetimeMs = 300;
-constexpr ULONGLONG kClickResultMs = 500;
+constexpr ULONGLONG kJumpListWaitMs = 1000;
 constexpr DWORD kDragStartLimitMs = 1500;
 constexpr ULONG_PTR kTouchSignature = 0xFF515700;
 constexpr ULONG_PTR kTouchSignatureMask = 0xFFFFFF00;
@@ -50,6 +50,7 @@ struct Hit {
     TaskbarTarget target = TaskbarTarget::unknown;
     int windows = 0;
     RECT area{};
+    std::wstring name;
 };
 
 std::wstring classOf(HWND window) {
@@ -100,6 +101,8 @@ INPUT moveTo(POINT point) {
 bool buttonsSwapped() { return GetSystemMetrics(SM_SWAPBUTTON) != 0; }
 DWORD primaryDown() { return buttonsSwapped() ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN; }
 DWORD primaryUp() { return buttonsSwapped() ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP; }
+DWORD secondaryDown() { return buttonsSwapped() ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_RIGHTDOWN; }
+DWORD secondaryUp() { return buttonsSwapped() ? MOUSEEVENTF_LEFTUP : MOUSEEVENTF_RIGHTUP; }
 
 std::wstring textOf(BSTR text) {
     std::wstring result = text ? text : L"";
@@ -124,7 +127,8 @@ public:
                 result.target = TaskbarTarget::appButton;
                 BSTR name = nullptr;
                 element->get_CurrentName(&name);
-                result.windows = runningWindows(textOf(name));
+                result.name = textOf(name);
+                result.windows = runningWindows(result.name);
                 element->get_CurrentBoundingRectangle(&result.area);
                 return result;
             }
@@ -142,6 +146,18 @@ public:
         }
         if (element) result.target = TaskbarTarget::empty;
         return result;
+    }
+
+    bool closeFromJumpList(HWND jumpList, const std::wstring& app) const {
+        winrt::com_ptr<IUIAutomationElement> root;
+        if (!automation_ || FAILED(automation_->ElementFromHandle(jumpList, root.put())) || !root) return false;
+        if (named(root.get(), app).empty()) return false;
+        const auto close = named(root.get(), L"Close window");
+        if (close.size() != 1) return false;
+        winrt::com_ptr<IUnknown> pattern;
+        if (FAILED(close.front()->GetCurrentPattern(UIA_InvokePatternId, pattern.put())) || !pattern) return false;
+        const auto invoke = pattern.try_as<IUIAutomationInvokePattern>();
+        return invoke && GetForegroundWindow() == jumpList && SUCCEEDED(invoke->Invoke());
     }
 
     void print(IUIAutomationElement* element, int depth) const {
@@ -166,6 +182,26 @@ public:
     }
 
 private:
+    std::vector<winrt::com_ptr<IUIAutomationElement>> named(IUIAutomationElement* root, const std::wstring& name) const {
+        std::vector<winrt::com_ptr<IUIAutomationElement>> found;
+        VARIANT value{};
+        value.vt = VT_BSTR;
+        value.bstrVal = SysAllocString(name.c_str());
+        winrt::com_ptr<IUIAutomationCondition> condition;
+        winrt::com_ptr<IUIAutomationElementArray> matches;
+        int count = 0;
+        if (SUCCEEDED(automation_->CreatePropertyCondition(UIA_NamePropertyId, value, condition.put())) &&
+            SUCCEEDED(root->FindAll(TreeScope_Descendants, condition.get(), matches.put())) && matches) {
+            matches->get_Length(&count);
+        }
+        SysFreeString(value.bstrVal);
+        for (int i = 0; i < count; ++i) {
+            winrt::com_ptr<IUIAutomationElement> element;
+            if (SUCCEEDED(matches->GetElement(i, element.put())) && element) found.push_back(std::move(element));
+        }
+        return found;
+    }
+
     static bool isAppButton(IUIAutomationElement* element) {
         BSTR type = nullptr, id = nullptr;
         element->get_CurrentClassName(&type);
@@ -227,6 +263,10 @@ std::vector<AppWindow> appWindows() {
     return windows;
 }
 
+bool isJumpListHost(HWND window) {
+    return appOf(window).ends_with(L"\\ShellExperienceHost.exe");
+}
+
 bool isShownOn(HWND window, HWND bar) {
     const DWORD mode = readSetting(kWindowsShownOn);
     const bool mainBar = classOf(bar) == L"Shell_TrayWnd";
@@ -251,7 +291,7 @@ public:
         }
     }
 
-    void close(const Event& event, const Hit& hit) {
+    void close(const Event& event, const Hit& hit, const Inspector& inspector) const {
         POINT cursor{};
         GetCursorPos(&cursor);
         if (!PtInRect(&hit.area, cursor)) return;
@@ -259,12 +299,24 @@ public:
             send({mouseInput(MOUSEEVENTF_MIDDLEDOWN), mouseInput(MOUSEEVENTF_MIDDLEUP)});
             return;
         }
+        if (hit.windows > 1) {
+            send({mouseInput(primaryDown()), mouseInput(primaryUp())});
+            return;
+        }
+        const std::wstring app = appNameOf(hit.name);
+        if (app.empty() || inspector.hit(event.point, event.bar).name != hit.name) return;
         const HWND before = GetForegroundWindow();
-        std::vector<std::pair<HWND, bool>> windows;
-        for (const auto& window : appWindows()) windows.emplace_back(window.window, IsIconic(window.window) != FALSE);
-        send({mouseInput(primaryDown()), mouseInput(primaryUp())});
-        if (hit.windows > 1) return;
-        if (const HWND window = clickedWindow(windows, before, event.bar)) PostMessageW(window, WM_SYSCOMMAND, SC_CLOSE, 0);
+        send({moveTo(event.point), mouseInput(secondaryDown()), mouseInput(secondaryUp()), moveTo(cursor)});
+        const ULONGLONG deadline = GetTickCount64() + kJumpListWaitMs;
+        HWND jumpList = nullptr;
+        while (GetTickCount64() < deadline) {
+            Sleep(50);
+            const HWND foreground = GetForegroundWindow();
+            if (foreground == before || !foreground || !isJumpListHost(foreground)) continue;
+            jumpList = foreground;
+            if (inspector.closeFromJumpList(jumpList, app)) return;
+        }
+        if (jumpList && GetForegroundWindow() == jumpList) send({keyInput(VK_ESCAPE, true), keyInput(VK_ESCAPE, false)});
     }
 
     void groupClick(const Event& event, const Hit& hit) const {
@@ -287,30 +339,6 @@ public:
     }
 
 private:
-    static HWND clickedWindow(const std::vector<std::pair<HWND, bool>>& windows, HWND before, HWND bar) {
-        const ULONGLONG deadline = GetTickCount64() + kClickResultMs;
-        HWND candidate = nullptr;
-        while (GetTickCount64() < deadline) {
-            Sleep(25);
-            for (const int key : {VK_MENU, VK_LWIN, VK_RWIN, VK_LBUTTON, VK_RBUTTON}) {
-                if (GetAsyncKeyState(key) < 0) return nullptr;
-            }
-            HWND minimised = nullptr;
-            for (const auto& [window, wasMinimised] : windows) {
-                if (wasMinimised || !IsIconic(window)) continue;
-                if (minimised) return nullptr;
-                minimised = window;
-            }
-            if (minimised) return minimised == before && isShownOn(minimised, bar) ? minimised : nullptr;
-            const HWND foreground = GetForegroundWindow();
-            if (!foreground || foreground == before || barWindow(foreground)) continue;
-            const bool known = std::ranges::any_of(windows, [&](const auto& window) { return window.first == foreground; });
-            if (!known || !isShownOn(foreground, bar)) return nullptr;
-            if (std::exchange(candidate, foreground) == foreground) return foreground;
-        }
-        return nullptr;
-    }
-
     void switchWindow(HWND bar, int step) {
         std::vector<AppWindow> shown;
         for (const auto& window : order_.update(appWindows())) {
@@ -534,7 +562,7 @@ private:
             hitAt_ = GetTickCount64();
         }
         if (event.kind == Kind::wheel) actions.wheel(event, hit.target);
-        if (event.kind == Kind::middleClick) actions.close(event, hit);
+        if (event.kind == Kind::middleClick) actions.close(event, hit, inspector);
         if (event.kind == Kind::groupClick) actions.groupClick(event, hit);
         if (event.kind == Kind::emptyClick && hit.target == TaskbarTarget::empty) actions.emptyDoubleClick();
     }

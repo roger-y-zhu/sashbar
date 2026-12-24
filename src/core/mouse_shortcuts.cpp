@@ -22,6 +22,11 @@ int runningWindows(std::wstring_view buttonName) {
     return count;
 }
 
+std::wstring appNameOf(std::wstring_view buttonName) {
+    if (!runningWindows(buttonName)) return {};
+    return std::wstring(buttonName.substr(0, buttonName.rfind(L" - ")));
+}
+
 int WheelSteps::add(int delta) {
     if ((delta > 0) != (pending_ > 0)) pending_ = 0;
     pending_ += delta;
