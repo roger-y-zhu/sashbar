@@ -40,7 +40,8 @@ std::string monitorJson(const std::string& fields) {
 }
 
 void testConfig() {
-    const Config config{true, {{L"ABC1234#5&1&0&UID1", Edge::left, 96}, {L"D\u00e9#2", Edge::bottom, {}}, {L"X", {}, {}}}};
+    const Config config{true, {{L"ABC1234#5&1&0&UID1", Edge::left, 96}, {L"D\u00e9#2", Edge::bottom, {}, Combine::never},
+                                {L"X", {}, {}}, {L"Y", {}, {}, Combine::always}, {L"Z", {}, {}, Combine::whenFull}}};
     CHECK(parseConfig(serialiseConfig(config)) == config);
     CHECK(config.find(L"X") && !config.find(L"missing"));
 
@@ -48,7 +49,7 @@ void testConfig() {
     CHECK(!throws([] { parseConfig(monitorJson(R"(,"sideBarWidth":48)")); }));
     CHECK(!throws([] { parseConfig(monitorJson(R"(,"sideBarWidth":400)")); }));
     for (const char* bad : {R"(,"sideBarWidth":47)", R"(,"sideBarWidth":401)", R"(,"sideBarWidth":96.5)",
-                            R"(,"sideBarWidth":"96")", R"(,"edge":"middle")", R"(,"edge":1)", R"(},{"id":"A")"}) {
+                            R"(,"sideBarWidth":"96")", R"(,"edge":"middle")", R"(,"combine":"sometimes")", R"(,"combine":1)", R"(,"edge":1)", R"(},{"id":"A")"}) {
         CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
     }
     for (const char* bad : {"", "{", "[]", "{}", R"({"version":2,"enabled":true,"monitors":[]})",

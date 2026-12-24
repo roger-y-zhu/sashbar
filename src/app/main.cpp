@@ -121,11 +121,12 @@ private:
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
         for (const auto& monitor : listMonitors()) {
             const auto* settings = config_.find(monitor.id);
-            if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge) || next.barCount == kMaxBars) continue;
+            if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge && !(settings->combine && !monitor.primary)) || next.barCount == kMaxBars) continue;
             BarState& bar = next.bars[next.barCount++];
             wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
             bar.edge = settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
             bar.width = settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
+            bar.combine = settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
         }
         *state_ = next;
     }

@@ -15,12 +15,20 @@ namespace {
 
 constexpr int kVersion = 1;
 constexpr const wchar_t* kEdgeNames[] = {L"left", L"top", L"right", L"bottom"};
+constexpr const wchar_t* kCombineNames[] = {L"always", L"whenFull", L"never"};
 
 Edge parseEdge(std::wstring_view name) {
     for (int i = 0; i < 4; ++i) {
         if (name == kEdgeNames[i]) return static_cast<Edge>(i);
     }
     throw std::runtime_error("'edge' must be left, top, right or bottom");
+}
+
+Combine parseCombine(std::wstring_view name) {
+    for (int i = 0; i < 3; ++i) {
+        if (name == kCombineNames[i]) return static_cast<Combine>(i);
+    }
+    throw std::runtime_error("'combine' must be always, whenFull or never");
 }
 
 int parseWidth(double value) {
@@ -60,6 +68,7 @@ Config parseConfig(std::string_view utf8) try {
         if (config.find(monitor.id)) throw std::runtime_error("a monitor is listed twice");
         if (object.HasKey(L"edge")) monitor.edge = parseEdge(object.GetNamedString(L"edge"));
         if (object.HasKey(L"sideBarWidth")) monitor.sideBarWidth = parseWidth(object.GetNamedNumber(L"sideBarWidth"));
+        if (object.HasKey(L"combine")) monitor.combine = parseCombine(object.GetNamedString(L"combine"));
         config.monitors.push_back(std::move(monitor));
     }
     return config;
@@ -74,6 +83,9 @@ std::string serialiseConfig(const Config& config) {
         object.Insert(L"id", JsonValue::CreateStringValue(monitor.id));
         if (monitor.edge) object.Insert(L"edge", JsonValue::CreateStringValue(edgeName(*monitor.edge)));
         if (monitor.sideBarWidth) object.Insert(L"sideBarWidth", JsonValue::CreateNumberValue(*monitor.sideBarWidth));
+        if (monitor.combine) {
+            object.Insert(L"combine", JsonValue::CreateStringValue(kCombineNames[static_cast<int>(*monitor.combine)]));
+        }
         monitors.Append(object);
     }
     JsonObject root;
