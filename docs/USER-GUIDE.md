@@ -4,7 +4,9 @@
 
 1. Download `sashbar-<version>-setup.exe` from the [releases page](https://github.com/roger-y-zhu/sashbar/releases).
 2. Run it. It installs for your account only and does not need administrator rights.
-3. Choose your settings and select **Save**.
+3. Choose your settings in the window that opens. Each change applies straight away. A typed width applies when you press Enter or move to another setting.
+
+To open the settings again, select the Sashbar icon near the clock, which may be among the hidden icons, or open Sashbar from the Start menu.
 
 The installer is not signed, so Windows may show a "Windows protected your PC" warning. Only continue if you downloaded it from this repository.
 
@@ -14,9 +16,9 @@ When you install a new version while Sashbar is active, the installer may ask to
 
 | To | Do this |
 | --- | --- |
-| Undo all taskbar changes | Select **Restore original taskbar** in the settings window |
-| Turn off the positions and widths | Clear **Use these positions and widths**, then save |
-| Close Sashbar | Right-click its tray icon and choose **Exit and restore the normal taskbar**. Settings that belong to Windows, such as combining, stay as you chose them |
+| Undo all taskbar changes | Select **Restore original taskbar** in the settings window. **Undo restore** brings your settings back while the window is open |
+| Turn off the positions and widths | Clear **Use custom widths, separate positions and extras** |
+| Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths and positions**. Settings that belong to Windows, such as combining, stay as you chose them |
 | Uninstall | Use **Settings > Apps > Installed apps**. This also restores your original Windows taskbar settings |
 
 Uninstalling keeps your Sashbar settings in `%LOCALAPPDATA%\Sashbar`, in case you install it again. Delete that folder if you do not want them. It can also leave a small `.dll` file in your temporary folder, which is safe to delete after you next sign in.
@@ -43,14 +45,14 @@ Select "Extras..." in the settings window. Everything there is off until you tur
 - **Tighter tray icons:** less space around notification area icons
 - **Hide the Start button:** the Windows key still opens Start
 
-These follow the "Use these positions, widths and extras" switch. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
+Changes apply straight away. All except seconds follow the "Use custom widths, separate positions and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
 
 ## Known limitations
 
 - Windows turns off auto-hide when the main taskbar is on a side, with or without Sashbar.
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps and the tray icons are slightly clipped.
-- Identical displays are hard to tell apart in the settings window, which marks only the main one.
-- Connecting or disconnecting a display while the settings window is open discards unsaved changes.
+- Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.
+- Connecting or disconnecting a display while the settings window is open clears a width you are still typing.
 - The settings window has no dark mode.
 - Icon size, margins and floating taskbars are not available.
