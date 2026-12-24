@@ -141,6 +141,7 @@ Microsoft Defender flags some builds of the installer and not others. All result
 | `1a476b5` | 51599974724 | `21da53426c0476edf5d51b9e0d9f961dced27992be83ba8ae7ef46686136551e` | `Trojan:Win32/Bearfoos.A!ml` at launch; the on-demand scan found nothing |
 | `2b250cb` | 51600610130 | `7361b1563e7f5b6522f9895b4b599014a69772af788aa24e438d3854c03555f4` | Clean on scan and launch |
 | `4d9569b` (0.2.0, not on main) | 51618120440 | `fe4f453b02e43225eea6cb1bbaeffea8640cd1efdc31f16584a280fa0e2b8bcc` | `Trojan:Win32/Bearfoos.A!ml` when the file was first read, 25 December, definitions 1.467.152.0; the on-demand scan just before found nothing |
+| `d6209e7` (0.2.0 on top of `ea803f7`, not on main) | 51647066804 | `73c2c1f3a4b7e19627514dc5c0e7e43b9963f91ce48ac91fa009a46bc8d9ba73` | `Trojan:Win32/Bearfoos.A!ml` on the on-demand scan, 25 December, definitions 1.467.152.0 |
 
 The same source gave one flagged and two clean installers, so the detection does not follow a code change. A clean on-demand scan is not enough, so a release candidate is both scanned and launched. The flagged file was not blocked when it was only copied. A browser download with SmartScreen has not been tested. Nothing has been submitted to Microsoft. The lasting fix is code signing.
 
