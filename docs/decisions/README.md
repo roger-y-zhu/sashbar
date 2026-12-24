@@ -16,5 +16,5 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0010](0010-layouts-per-display-setup.md) | Layouts for each set of displays | Accepted |
 | [0012](0012-auto-hide-on-every-edge.md) | Lift Windows' bottom-only limit on auto-hide | Accepted |
 | [0013](0013-use-the-polyform-noncommercial-licence.md) | Use the PolyForm Noncommercial licence | Accepted |
-| [0014](0014-see-through-taskbars.md) | Make taskbars see-through by fading their background | Proposed |
+| [0014](0014-see-through-taskbars.md) | Make taskbars see-through by fading their background | Accepted |
 | [0016](0016-rely-on-windows-update-for-the-movable-taskbar.md) | Rely on Windows Update for the movable taskbar | Accepted |

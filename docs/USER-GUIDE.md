@@ -71,7 +71,7 @@ Sashbar switches about two seconds after your displays change. It remembers each
 | Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths, positions and combining**. Settings that belong to Windows, such as the main display's combining and hiding a bottom taskbar, stay as you chose them |
 | Uninstall | Use **Settings > Apps > Installed apps**. This also restores your original Windows taskbar settings |
 
-Uninstalling keeps your Sashbar settings in `%LOCALAPPDATA%\Sashbar`, in case you install it again. Delete that folder if you do not want them. It can also leave a small `.dll` file in your temporary folder, which is safe to delete after you next sign in.
+Uninstalling keeps your Sashbar settings in `%LOCALAPPDATA%\Sashbar`, in case you install it again. Delete that folder if you do not want them. It can also leave a small `.dll` file in the install folder, which Windows deletes when you next sign in.
 
 If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery).
 

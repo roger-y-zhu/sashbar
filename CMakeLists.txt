@@ -22,6 +22,8 @@ add_library(core STATIC
   src/core/mouse_shortcuts.cpp
   src/core/module_identity.cpp
   src/core/scroll_math.cpp
+  src/core/shared_state.cpp
+  src/core/startup_task.cpp
   src/core/taskbar_layout.cpp
   src/core/taskbar_rules.cpp
   src/core/windows_settings.cpp)

@@ -10,6 +10,7 @@
 #include <string>
 
 #include "core/config.h"
+#include "core/startup_task.h"
 
 namespace {
 
@@ -33,17 +34,6 @@ winrt::com_ptr<ITaskFolder> taskFolder() {
     return folder;
 }
 
-std::wstring xmlText(std::wstring_view text) {
-    std::wstring result;
-    for (const wchar_t c : text) {
-        if (c == L'&') result += L"&amp;";
-        else if (c == L'<') result += L"&lt;";
-        else if (c == L'>') result += L"&gt;";
-        else result += c;
-    }
-    return result;
-}
-
 }
 
 std::filesystem::path executablePath() {
@@ -56,14 +46,7 @@ void startWithWindows(const std::filesystem::path& configFile) {
     loadConfig(configFile);
     const std::wstring user = currentUser();
     const std::wstring xml =
-        LR"(<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Triggers><LogonTrigger><UserId>)" +
-        xmlText(user) + LR"(</UserId></LogonTrigger></Triggers><Principals><Principal id="user"><UserId>)" + xmlText(user) +
-        LR"(</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>)"
-        LR"(<Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>)"
-        LR"(<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>5</Priority></Settings>)"
-        LR"(<Actions Context="user"><Exec><Command>)" + xmlText(executablePath().wstring()) +
-        LR"(</Command><Arguments>attach ")" + xmlText(std::filesystem::absolute(configFile).wstring()) +
-        LR"("</Arguments></Exec></Actions></Task>)";
+        startupTaskXml(user, executablePath().wstring(), std::filesystem::absolute(configFile).wstring());
     winrt::com_ptr<IRegisteredTask> task;
     winrt::check_hresult(taskFolder()->RegisterTask(startupTaskName(user), _bstr_t(xml.c_str()), TASK_CREATE_OR_UPDATE,
                                                     _variant_t(), _variant_t(), TASK_LOGON_INTERACTIVE_TOKEN,
