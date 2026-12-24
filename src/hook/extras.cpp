@@ -132,12 +132,16 @@ void release(const Held& held) try {
 } catch (...) {
 }
 
-void findChanges(const DependencyObject& node, bool side, std::vector<Change>& changes) {
+void findChanges(const DependencyObject& node, bool side, bool background, std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
     const bool compact = side && (extras.flags & kCompactClock);
     const wchar_t* const format = side ? extras.sideDateFormat : extras.dateFormat;
     if (const auto element = node.try_as<FrameworkElement>()) {
         const winrt::hstring name = element.Name();
+        if (background && (name == L"BackgroundFill" || name == L"BackgroundStroke")) {
+            changes.push_back({node, UIElement::OpacityProperty(), 0.0});
+        }
+        background = background || winrt::get_class_name(element) == L"Taskbar.TaskbarBackground";
         if (const auto text = node.try_as<TextBlock>()) {
             const bool date = name == L"DateInnerTextBlock";
             if ((date || name == L"TimeInnerTextBlock") && compact) {
@@ -160,7 +164,7 @@ void findChanges(const DependencyObject& node, bool side, std::vector<Change>& c
         }
     }
     const int count = VisualTreeHelper::GetChildrenCount(node);
-    for (int i = 0; i < count; ++i) findChanges(VisualTreeHelper::GetChild(node, i), side, changes);
+    for (int i = 0; i < count; ++i) findChanges(VisualTreeHelper::GetChild(node, i), side, background, changes);
 }
 
 void refresh() {
@@ -168,7 +172,7 @@ void refresh() {
     for (const auto& [window, root] : state().bars) {
         RECT bounds{};
         GetWindowRect(window, &bounds);
-        findChanges(root, bounds.bottom - bounds.top > bounds.right - bounds.left, changes);
+        findChanges(root, bounds.bottom - bounds.top > bounds.right - bounds.left, false, changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
@@ -220,21 +224,18 @@ void overrideExtras(std::span<const HWND> bars, const ExtraState& extras) try {
     state().extras.sideDateFormat[ARRAYSIZE(extras.sideDateFormat) - 1] = L'\0';
     state().watches.clear();
     state().bars.clear();
-    if (extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0]) {
-        for (const HWND bar : bars) {
-            const auto frame = frameOf(bar);
-            if (!frame) continue;
-            const auto root = rootOf(frame);
-            state().bars.push_back({bar, root});
-            state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
-                try {
-                    refreshSoon();
-                } catch (...) {
-                }
-            }));
-        }
-    } else if (state().timer) {
-        state().timer.Stop();
+    if (bars.empty() && state().timer) state().timer.Stop();
+    for (const HWND bar : bars) {
+        const auto frame = frameOf(bar);
+        if (!frame) continue;
+        const auto root = rootOf(frame);
+        state().bars.push_back({bar, root});
+        state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
+            try {
+                refreshSoon();
+            } catch (...) {
+            }
+        }));
     }
     refresh();
 } catch (...) {
