@@ -154,7 +154,7 @@ private:
             bar.edge = edge;
             bar.width = width;
             bar.combine = combine;
-            bar.seeThrough = seeThroughFor(settings, std::ranges::contains(looks.maximised, monitor.handle),
+            bar.seeThrough = seeThroughFor(settings, std::ranges::find(looks.maximised, monitor.handle) != looks.maximised.end(),
                                            looks.translucentTb || looks.highContrast);
         }
         *state_ = next;
