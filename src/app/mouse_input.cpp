@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/monitors.h"
 #include "core/windows_settings.h"
 
 namespace {
@@ -309,7 +310,7 @@ bool isShownOn(HWND window, HWND bar) {
     const DWORD mode = readSetting(kWindowsShownOn);
     const bool mainBar = classOf(bar) == L"Shell_TrayWnd";
     if (mode != kShownWhereOpen && !(mode == kShownOnMainAndWhereOpen && !mainBar)) return true;
-    return MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) == MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST);
+    return MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) == monitorOfTaskbar(bar);
 }
 
 class Actions {

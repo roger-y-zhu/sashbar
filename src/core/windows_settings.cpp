@@ -1,5 +1,7 @@
 #include "core/windows_settings.h"
 
+#include <shellapi.h>
+
 #include <stdexcept>
 #include <string>
 
@@ -32,6 +34,11 @@ bool hasOriginal(HKEY user, const WindowsSetting& setting) {
     return RegGetValueW(user, kOriginalsKey, setting.name, RRF_RT_REG_DWORD, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
 }
 
+UINT_PTR taskbarState() {
+    APPBARDATA data{sizeof(data)};
+    return SHAppBarMessage(ABM_GETSTATE, &data);
+}
+
 }
 
 DWORD readSetting(const WindowsSetting& setting, HKEY user) {
@@ -47,8 +54,29 @@ bool changeSetting(const WindowsSetting& setting, DWORD value, HKEY user) {
     return true;
 }
 
+bool isAutoHideOn() { return (taskbarState() & ABS_AUTOHIDE) != 0; }
+
+void setAutoHide(bool on) {
+    APPBARDATA data{sizeof(data)};
+    const UINT_PTR state = taskbarState();
+    data.lParam = static_cast<LPARAM>(on ? state | ABS_AUTOHIDE : state & ~static_cast<UINT_PTR>(ABS_AUTOHIDE));
+    SHAppBarMessage(ABM_SETSTATE, &data);
+}
+
+bool changeAutoHide(bool on, HKEY user) {
+    if (isAutoHideOn() == on) return false;
+    if (!hasOriginal(user, kAutoHide)) write(user, kOriginalsKey, kAutoHide.name, on ? 0 : 1);
+    setAutoHide(on);
+    return true;
+}
+
 bool restoreSettings(HKEY user) {
     bool restored = false;
+    if (hasOriginal(user, kAutoHide) && FindWindowW(L"Shell_TrayWnd", nullptr)) {
+        setAutoHide(read(user, kOriginalsKey, kAutoHide.name, 0) != 0);
+        check(RegDeleteKeyValueW(user, kOriginalsKey, kAutoHide.name));
+        restored = true;
+    }
     for (const auto& setting : {kMainPosition, kMainCombining, kOtherCombining, kWindowsShownOn, kClockSeconds, kAlignment}) {
         if (!hasOriginal(user, setting)) continue;
         const DWORD original = read(user, kOriginalsKey, setting.name, kNotSet);

@@ -5,7 +5,9 @@
 #include <vector>
 
 #include "core/module_identity.h"
+#include "core/monitors.h"
 #include "core/taskbar_layout.h"
+#include "hook/autohide.h"
 #include "hook/combining.h"
 #include "hook/edges.h"
 #include "hook/extras.h"
@@ -87,7 +89,7 @@ bool watchApp() {
 const BarState* stateFor(HWND bar) {
     MONITORINFOEXW monitor{};
     monitor.cbSize = sizeof(monitor);
-    if (!GetMonitorInfoW(MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST), &monitor)) return nullptr;
+    if (!GetMonitorInfoW(monitorOfTaskbar(bar), &monitor)) return nullptr;
     for (DWORD i = 0; i < state.barCount; ++i) {
         if (wcsncmp(state.bars[i].device, monitor.szDevice, CCHDEVICENAME) == 0) return &state.bars[i];
     }
@@ -95,6 +97,7 @@ const BarState* stateFor(HWND bar) {
 }
 
 bool applySettings() {
+    if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
     std::vector<BarWidth> widths;
     std::vector<BarLook> looks;
@@ -119,12 +122,15 @@ bool applySettings() {
     overrideWidths(widths);
     overrideExtras(looks, state.extras);
     overrideCombining(combining);
-    return readyBars == state.barCount;
+    const bool mainReady = !state.autoHide || isBarReady(mainBar);
+    if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
+    return mainReady && readyBars == state.barCount;
 }
 
 void detach() {
     stopWatchingApp();
     state.barCount = 0;
+    state.autoHide = 0;
     state.extras = {};
     applySettings();
     RemoveWindowSubclass(mainBar, barProc, kSubclassId);

@@ -28,9 +28,9 @@ option(SASHBAR_CANDIDATE_BUILDS "Also run on taskbar builds that are not yet tes
 if(SASHBAR_CANDIDATE_BUILDS)
   target_compile_definitions(core PUBLIC SASHBAR_CANDIDATE_BUILDS)
 endif()
-target_link_libraries(core PUBLIC user32 advapi32 windowsapp)
+target_link_libraries(core PUBLIC user32 advapi32 shell32 windowsapp)
 
-add_library(hook SHARED src/hook/hook.cpp src/hook/combining.cpp src/hook/edges.cpp src/hook/registry.cpp src/hook/explorer_objects.cpp src/hook/extras.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
+add_library(hook SHARED src/hook/hook.cpp src/hook/autohide.cpp src/hook/combining.cpp src/hook/edges.cpp src/hook/registry.cpp src/hook/explorer_objects.cpp src/hook/extras.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
 target_link_libraries(hook PRIVATE core comctl32)
 
 add_executable(app src/app/main.cpp src/app/extras_dialog.cpp src/app/layout_cards.cpp src/app/look_watch.cpp

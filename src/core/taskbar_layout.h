@@ -25,6 +25,7 @@ struct TaskbarLayout {
     size_t settingsChangedEvents[2];
 
     size_t taskBandFlags;
+    size_t bottomOnlyFeatureStates[2];
 };
 
 std::span<const TaskbarLayout> knownLayouts();

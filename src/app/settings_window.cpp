@@ -48,6 +48,7 @@ constexpr int kLayoutCount = static_cast<int>(std::size(kLayouts));
 constexpr int kCardWidth = 101;
 constexpr int kCardHeight = 96;
 constexpr int kCardGap = 8;
+constexpr int kHide = 16;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
 constexpr UINT_PTR kMoveTimer = 2;
@@ -76,6 +77,8 @@ struct Choices {
     DWORD seconds = 0;
     MouseShortcuts mouse;
     Extras extras;
+    bool autoHide = false;
+    bool hiding = false;
     bool operator==(const Choices&) const = default;
 };
 
@@ -83,6 +86,7 @@ struct Settings {
     HWND window{};
     HFONT font{};
     HFONT heading{};
+    HWND autoHide{};
     HWND enabled{};
     HWND startup{};
     HWND perSetup{};
@@ -158,6 +162,9 @@ HWND addList(const wchar_t* label, std::initializer_list<const wchar_t*> names, 
     return list;
 }
 
+void check(HWND box, bool on) { SendMessageW(box, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); }
+bool isChecked(HWND box) { return SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED; }
+
 DWORD mainEdgeSetting() {
     return settings.moving.ignored() ? static_cast<DWORD>(Edge::bottom) : readSetting(kMainPosition);
 }
@@ -170,6 +177,10 @@ void showChoice(WindowsChoice& choice) {
 
 void showWindowsChoices() {
     for (auto& choice : settings.windowsChoices) showChoice(choice);
+}
+
+void showAutoHide() {
+    check(settings.autoHide, settings.config.autoHide || isAutoHideOn());
 }
 
 void addCombining(const WindowsSetting& setting, const std::wstring& section, int x, int y) {
@@ -301,9 +312,6 @@ int addSections(const std::vector<MonitorInfo>& monitors, size_t columns, int la
     return bottom;
 }
 
-void check(HWND box, bool on) { SendMessageW(box, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); }
-bool isChecked(HWND box) { return SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED; }
-
 SIZE windowSize() {
     RECT frame{0, 0, scaled(settings.width + 2 * kMargin), scaled(settings.height)};
     AdjustWindowRectExForDpi(&frame, kStyle, FALSE, 0, GetDpiForWindow(settings.window));
@@ -355,6 +363,7 @@ void updateFields() {
         EnableWindow(GetDlgItem(settings.window, kFirstLayout + i), movable || kLayouts[i].edge == Edge::bottom);
     }
     const LRESULT mainPosition = SendMessageW(settings.mainPosition, CB_GETCURSEL, 0, 0);
+    EnableWindow(settings.autoHide, enabled || mainPosition == static_cast<LRESULT>(Edge::bottom));
     for (const auto& controls : settings.monitors) {
         const LRESULT selected = controls.edge ? SendMessageW(controls.edge, CB_GETCURSEL, 0, 0) : 0;
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
@@ -390,6 +399,10 @@ void layOut(size_t columns) {
     settings.perSetup = add(WC_BUTTONW, L"Remember a separate layout for each set of &displays", WS_TABSTOP | BS_AUTOCHECKBOX,
                             kMargin, y, settings.width, 22, kCheckbox);
     check(settings.perSetup, settings.config.layoutPerSetup);
+    y += 28;
+    settings.autoHide = add(WC_BUTTONW, L"Hide the taskbar &automatically on every display", WS_TABSTOP | BS_AUTOCHECKBOX,
+                            kMargin, y, settings.width, 22, kHide);
+    showAutoHide();
     y += 28;
     settings.startup = add(WC_BUTTONW, L"&Start when I sign in, so custom widths, positions and combining return", WS_TABSTOP | BS_AUTOCHECKBOX,
                            kMargin, y, settings.width, 22, kCheckbox);
@@ -529,6 +542,25 @@ void rememberForUndo(std::optional<Choices> choices) {
     SetWindowTextW(settings.restore, settings.beforeRestore ? L"&Undo restore" : L"&Restore original taskbar");
 }
 
+void store(const Config& config) {
+    std::filesystem::create_directories(settings.configFile.parent_path());
+    saveConfig(settings.configFile, config);
+    settings.config = config;
+}
+
+void apply(const Config& config) {
+    showStatus(L"Applying.");
+    settings.saved(config);
+}
+
+void chooseHiding(bool hide) {
+    if (settings.config.autoHide == hide) return;
+    Config config = settings.config;
+    config.autoHide = hide;
+    store(config);
+    apply(config);
+}
+
 void rememberSetup(Config& config, const std::vector<MonitorConfig>& layout, bool layoutChanged) {
     const bool turnedOn = config.layoutPerSetup && !settings.config.layoutPerSetup;
     const auto main = std::find_if(settings.windowsChoices.begin(), settings.windowsChoices.end(),
@@ -555,15 +587,8 @@ void applyChanges() {
     const bool startup = isChecked(settings.startup);
     const bool startupChanged = startup != startsWithWindows();
     const bool configChanged = config != settings.config;
-    if (configChanged || startupChanged) {
-        std::filesystem::create_directories(settings.configFile.parent_path());
-        saveConfig(settings.configFile, config);
-        settings.config = config;
-    }
-    if (configChanged) {
-        showStatus(L"Applying.");
-        settings.saved(config);
-    }
+    if (configChanged || startupChanged) store(config);
+    if (configChanged) apply(config);
     const bool windowsChanged = changeWindowsSettings();
     if (startupChanged) {
         if (startup) startWithWindows(settings.configFile);
@@ -618,11 +643,26 @@ ExtrasChoices extrasInUse() {
 
 Choices currentChoices() {
     Choices choices{isChecked(settings.enabled), readSetting(kAlignment)};
+    choices.autoHide = settings.config.autoHide;
+    choices.hiding = isAutoHideOn();
     choices.seconds = readSetting(kClockSeconds);
     choices.mouse = settings.config.mouse;
     choices.extras = settings.config.extras;
     for (const auto& choice : settings.windowsChoices) choices.windows.push_back(choice.shown);
     return choices;
+}
+
+void setWindowsHiding(bool hide) {
+    if (!hide || mainEdgeSetting() == static_cast<DWORD>(Edge::bottom)) changeAutoHide(hide);
+}
+
+void changeHiding() {
+    const bool hide = isChecked(settings.autoHide);
+    applyChanges();
+    chooseHiding(hide);
+    setWindowsHiding(hide);
+    showAutoHide();
+    forgetUndo();
 }
 
 void restoreOrUndo() {
@@ -633,8 +673,11 @@ void restoreOrUndo() {
             SendMessageW(settings.windowsChoices[i].list, CB_SETCURSEL, static_cast<WPARAM>(before->windows[i]), 0);
         }
         applyChanges();
+        chooseHiding(before->autoHide);
+        setWindowsHiding(before->hiding);
         settings.requested = {before->extras, before->seconds != 0, before->mouse};
         applyExtras();
+        showAutoHide();
         rememberForUndo({});
         updateFields();
         return;
@@ -644,10 +687,12 @@ void restoreOrUndo() {
     const Choices before = currentChoices();
     check(settings.enabled, false);
     applyChanges();
+    chooseHiding(false);
     settings.requested = {{}, readSetting(kClockSeconds) != 0, {}};
     applyExtras();
     if (restoreSettings()) announceSettings();
     showWindowsChoices();
+    showAutoHide();
     updateFields();
     if (before != currentChoices()) rememberForUndo(before);
 }
@@ -834,6 +879,7 @@ void handleCommand(int id, int event) {
     }
     if (id == IDCANCEL) close();
     if (id == kRestore) run(restoreOrUndo);
+    if (id == kHide && event == BN_CLICKED) run(changeHiding);
     if (id == kUndoLayout) run(undoLayout);
     if (id == kLayoutTarget && event == CBN_SELCHANGE) {
         const LRESULT selected = SendMessageW(settings.target, CB_GETCURSEL, 0, 0);
@@ -867,6 +913,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             } else if (!settings.busy) {
                 run(applyChanges);
                 showWindowsChoices();
+                showAutoHide();
                 updateFields();
                 SetTimer(window, kMoveTimer, kMoveDelayMs, nullptr);
             }
