@@ -748,7 +748,12 @@ void showSeeThrough() {
         looks.push_back({monitor.id, displayName(monitor, mainBoundsOf(settings.displays)),
                          current ? current->seeThrough.value_or(0) : 0, current && current->solidWhenMaximised});
     }
-    editSeeThrough(settings.window, std::move(looks), [](const DisplayLook& look) { run([&] { applyLook(look); }); });
+    editSeeThrough(settings.window, std::move(looks), [](DisplayLook& look) {
+        run([&] { applyLook(look); });
+        const auto* const current = settings.config.find(look.id, settings.ids);
+        look.strength = current ? current->seeThrough.value_or(0) : 0;
+        look.solidWhenMaximised = current && current->solidWhenMaximised;
+    });
 }
 
 void handleCommand(int id, int event) {

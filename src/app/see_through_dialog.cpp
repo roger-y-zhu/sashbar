@@ -38,8 +38,9 @@ void apply(HWND window, Dialog& dialog) {
     next.strength = strengthOf(window);
     next.solidWhenMaximised = next.strength > 0 && IsDlgButtonChecked(window, kSeeThroughSolid) == BST_CHECKED;
     if (next == dialog.displays[dialog.selected]) return;
-    dialog.displays[dialog.selected] = next;
     dialog.changed(next);
+    dialog.displays[dialog.selected] = next;
+    show(window, dialog);
 }
 
 INT_PTR CALLBACK dialogProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -56,6 +57,10 @@ INT_PTR CALLBACK dialogProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     }
     auto* const dialog = reinterpret_cast<Dialog*>(GetWindowLongPtrW(window, DWLP_USER));
     if (!dialog) return FALSE;
+    if (message == WM_DISPLAYCHANGE) {
+        EndDialog(window, IDCANCEL);
+        return TRUE;
+    }
     if (message == WM_HSCROLL) {
         showStrength(window);
         if (LOWORD(wParam) == TB_ENDTRACK) apply(window, *dialog);

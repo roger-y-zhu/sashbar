@@ -79,19 +79,29 @@ void LookWatch::watch(HWND window, bool looks, bool maximised) {
 }
 
 bool LookWatch::refresh() {
+    LookConditions now = conditions_;
+    now.translucentTb = looks_ && isRunning(L"TranslucentTB.exe");
+    now.highContrast = looks_ && isHighContrast();
+    const bool changed = update(std::move(now));
+    const bool maximisedChanged = refreshMaximised();
+    return changed || maximisedChanged;
+}
+
+bool LookWatch::refreshMaximised() {
     KillTimer(window_, kChangedTimer);
     pending = false;
-    LookConditions now;
-    if (looks_) {
-        now.translucentTb = isRunning(L"TranslucentTB.exe");
-        now.highContrast = isHighContrast();
-    }
+    LookConditions now = conditions_;
+    now.maximised.clear();
     if (!hooks_.empty()) {
         EnumWindows(addMaximised, reinterpret_cast<LPARAM>(&now.maximised));
         std::ranges::sort(now.maximised);
         const auto repeated = std::ranges::unique(now.maximised);
         now.maximised.erase(repeated.begin(), repeated.end());
     }
+    return update(std::move(now));
+}
+
+bool LookWatch::update(LookConditions now) {
     if (now == conditions_) return false;
     conditions_ = std::move(now);
     return true;
