@@ -45,6 +45,10 @@ RELIED_ON = [
     r"implementation::TaskbarSettings::TaskbarSettings\(",
     r"implementation::TaskbarSettings::Location\(void\)",
     r"implementation::TaskbarSettings::Location\(enum",
+    r"CSecondaryTaskBand::_LoadSettings\(",
+    r"CSecondaryTaskBand::_RefreshSettings\(",
+    r"CSecondaryTaskBand::v_WndProc\(",
+    r"GetTaskbarGlomLevelFlags\(",
 ]
 
 
@@ -213,6 +217,7 @@ class Build:
             )
             - INTERFACE_OFFSET,
             "settingsChangedEvents": [first_event, first_event + EVENT_SIZE],
+            "taskBandFlags": self.offsets(r"CSecondaryTaskBand::_LoadSettings\(", r"lea rbx, \[rcx \+ (0x[0-9a-f]+)\]"),
         }
 
 
