@@ -1,0 +1,32 @@
+#pragma once
+#include <windows.h>
+
+#include <vector>
+
+struct LookConditions {
+    bool translucentTb = false;
+    bool highContrast = false;
+    std::vector<HMONITOR> maximised;
+    bool operator==(const LookConditions&) const = default;
+};
+
+class LookWatch {
+public:
+    static constexpr UINT_PTR kChangedTimer = 3;
+    static constexpr UINT_PTR kPollTimer = 4;
+
+    LookWatch() = default;
+    ~LookWatch();
+    LookWatch(const LookWatch&) = delete;
+    LookWatch& operator=(const LookWatch&) = delete;
+
+    void watch(HWND window, bool looks, bool maximised);
+    bool refresh();
+    const LookConditions& conditions() const { return conditions_; }
+
+private:
+    HWND window_{};
+    bool looks_ = false;
+    std::vector<HWINEVENTHOOK> hooks_;
+    LookConditions conditions_;
+};

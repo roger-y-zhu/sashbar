@@ -15,3 +15,4 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0009](0009-apply-settings-straight-away.md) | Apply settings straight away | Accepted |
 | [0010](0010-layouts-per-display-setup.md) | Layouts for each set of displays | Accepted |
 | [0013](0013-use-the-polyform-noncommercial-licence.md) | Use the PolyForm Noncommercial licence | Accepted |
+| [0014](0014-see-through-taskbars.md) | Make taskbars see-through by fading their background | Proposed |

@@ -72,6 +72,13 @@ int parseWidth(double value) {
     return static_cast<int>(value);
 }
 
+int parseSeeThrough(double value) {
+    if (value != std::floor(value) || value < 1 || value > 100) {
+        throw std::runtime_error("'seeThrough' must be a whole number from 1 to 100");
+    }
+    return static_cast<int>(value);
+}
+
 Extras parseExtras(const JsonObject& object) {
     Extras extras;
     extras.compactClock = object.GetNamedBoolean(L"compactClock", false);
@@ -136,6 +143,8 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
         if (object.HasKey(L"edge")) monitor.edge = parseEdge(object.GetNamedString(L"edge"));
         if (object.HasKey(L"sideBarWidth")) monitor.sideBarWidth = parseWidth(object.GetNamedNumber(L"sideBarWidth"));
         if (object.HasKey(L"combine")) monitor.combine = parseCombine(object.GetNamedString(L"combine"));
+        if (object.HasKey(L"seeThrough")) monitor.seeThrough = parseSeeThrough(object.GetNamedNumber(L"seeThrough"));
+        monitor.solidWhenMaximised = object.GetNamedBoolean(L"solidWhenMaximised", false);
         monitors.push_back(std::move(monitor));
     }
     return monitors;
@@ -151,6 +160,8 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
         if (monitor.combine) {
             object.Insert(L"combine", JsonValue::CreateStringValue(kCombineNames[static_cast<int>(*monitor.combine)]));
         }
+        if (monitor.seeThrough) object.Insert(L"seeThrough", JsonValue::CreateNumberValue(*monitor.seeThrough));
+        if (monitor.solidWhenMaximised) object.Insert(L"solidWhenMaximised", JsonValue::CreateBooleanValue(true));
         array.Append(object);
     }
     return array;
@@ -185,6 +196,11 @@ JsonObject serialiseSetup(const Setup& setup) {
 }
 
 const wchar_t* edgeName(Edge edge) { return kEdgeNames[static_cast<int>(edge)]; }
+
+int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown) {
+    if (!monitor || !monitor->seeThrough || standDown || (maximised && monitor->solidWhenMaximised)) return 0;
+    return *monitor->seeThrough;
+}
 
 const Setup* Config::setupFor(const std::vector<std::wstring>& displays) const {
     if (!layoutPerSetup) return nullptr;
