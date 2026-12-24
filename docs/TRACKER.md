@@ -145,6 +145,18 @@ The same source gave one flagged and two clean installers, so the detection does
 
 Release rule: scan and launch the exact file to be published, with Defender on, current definitions and no exclusions. If it is flagged, stop. Do not rebuild until one passes.
 
+## Stability run
+
+Main at fab57b7 on 2026-12-25, in a virtual machine on Windows build 26300.10251 with two displays at 125%. Side bar with custom width, see-through, auto-hide, clock and tray extras, and mouse shortcuts on. No crash or hang of Explorer or Sashbar was logged.
+
+| Run | Sashbar | Explorer private memory and handles |
+| --- | --- | --- |
+| 25 minutes, Sashbar closed | Not running | About 41 MB, 2,350 to 2,500 |
+| 65 minutes: windows, settings changes, Explorer restarts, Sashbar restarts, display removed and added five times | 3.0 to 3.3 MB, 228 to 261 handles, 25 to 31 GDI objects | 51 to 79 MB (one peak of 96), 2,360 to 2,770, restarted every 8 minutes |
+| 34 minutes without restarts | 3.3 MB, 259 handles, 30 GDI objects, flat | Settled after about 10 minutes at 62 to 73 MB and about 2,700 |
+
+The runs with and without Sashbar are not a like-for-like comparison, because only the Sashbar runs changed settings and used auto-hide. After exit the custom bars are gone, auto-hide stays as set, and the DLL stays loaded until Explorer restarts. `sashbar restore` put back auto-hide and the taskbar position. Not covered: lock and unlock, sleep, other Windows builds and scales, runs of more than about an hour.
+
 ## Optional extras
 
 All are off by default. Tested in a virtual machine on Windows build 26300.10251 with three displays. Not tested: 200% scaling and the new installer.
