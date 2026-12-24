@@ -33,6 +33,18 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 
 Widths and separate positions for other displays need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate positions for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, including the main taskbar's position, still work.
 
+## Extras
+
+Select "Extras..." in the settings window. Everything there is off until you turn it on.
+
+- **Compact clock:** smaller text and a shorter date, for narrow taskbars
+- **Seconds and weekday:** show them in the taskbar clock
+- **Custom date format:** uses the Windows date codes, such as `ddd d MMM` or `yyyy-MM-dd`
+- **Tighter tray icons:** less space around notification area icons
+- **Hide the Start button:** the Windows key still opens Start
+
+These follow the "Use these positions, widths and extras" switch. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
+
 ## Known limitations
 
 - Windows turns off auto-hide when the main taskbar is on a side, with or without Sashbar.

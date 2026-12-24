@@ -5,6 +5,8 @@
 #include <string_view>
 #include <vector>
 
+#include "core/extras.h"
+
 enum class Edge { left = 0, top = 1, right = 2, bottom = 3 };
 
 inline constexpr int kMinSideBarWidth = 48;
@@ -20,6 +22,7 @@ struct MonitorConfig {
 struct Config {
     bool enabled = true;
     std::vector<MonitorConfig> monitors;
+    Extras extras;
     bool operator==(const Config&) const = default;
     const MonitorConfig* find(std::wstring_view monitorId) const;
 };

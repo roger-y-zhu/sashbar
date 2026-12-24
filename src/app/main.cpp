@@ -4,6 +4,7 @@
 #include <windowsx.h>
 #include <winrt/base.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
@@ -119,13 +120,26 @@ private:
     }
     void publish() {
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
+        const Extras& extras = config_.extras;
+        const auto bars = listTaskbars();
+        wchar_t shortDate[80]{};
+        GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, shortDate, ARRAYSIZE(shortDate));
+        if (config_.enabled) {
+            next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
+                                (extras.hideStart ? kHideStart : 0);
+            wcsncpy_s(next.extras.dateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
+        }
         for (const auto& monitor : listMonitors()) {
             const auto* settings = config_.find(monitor.id);
-            if (!config_.enabled || !settings || (!settings->sideBarWidth && !settings->edge) || next.barCount == kMaxBars) continue;
+            const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
+            const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
+            const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
+            const bool changesBar = edge != kKeepEdge || width != kKeepWidth || (extras.changesExplorer() && hasBar);
+            if (!config_.enabled || !changesBar || next.barCount == kMaxBars) continue;
             BarState& bar = next.bars[next.barCount++];
             wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
-            bar.edge = settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
-            bar.width = settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
+            bar.edge = edge;
+            bar.width = width;
         }
         *state_ = next;
     }

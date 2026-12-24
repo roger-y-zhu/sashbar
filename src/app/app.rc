@@ -1,6 +1,27 @@
+#include <winres.h>
+
 #include "resource.h"
 
 kAppIcon ICON "app.ico"
+
+kExtrasDialog DIALOGEX 0, 0, 220, 189
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sashbar extras"
+FONT 9, "Segoe UI"
+BEGIN
+    GROUPBOX "Clock", IDC_STATIC, 7, 5, 206, 86
+    AUTOCHECKBOX "&Compact clock for narrow bars", kExtrasCompactClock, 15, 18, 190, 10
+    AUTOCHECKBOX "Show &seconds", kExtrasSeconds, 15, 32, 190, 10
+    AUTOCHECKBOX "Show the &weekday", kExtrasWeekday, 15, 46, 190, 10
+    LTEXT "Custom &date format, such as ddd d MMM:", IDC_STATIC, 15, 60, 190, 9
+    EDITTEXT kExtrasDateFormat, 15, 72, 190, 13, ES_AUTOHSCROLL
+    GROUPBOX "Tray and tidying", IDC_STATIC, 7, 95, 206, 42
+    AUTOCHECKBOX "&Tighter tray icons", kExtrasTighterTray, 15, 108, 190, 10
+    AUTOCHECKBOX "&Hide the Start button", kExtrasHideStart, 15, 122, 190, 10
+    LTEXT "These follow the switch that turns positions and widths on.", IDC_STATIC, 7, 142, 206, 18
+    DEFPUSHBUTTON "OK", IDOK, 109, 168, 50, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 163, 168, 50, 14
+END
 
 #define TEXT_OF(value) #value
 #define VERSION_TEXT(major, minor, patch) TEXT_OF(major) "." TEXT_OF(minor) "." TEXT_OF(patch)

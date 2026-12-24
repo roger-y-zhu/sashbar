@@ -15,6 +15,7 @@ add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WIN
 
 add_library(core STATIC
   src/core/config.cpp
+  src/core/extras.cpp
   src/core/monitors.cpp
   src/core/module_identity.cpp
   src/core/taskbar_layout.cpp
@@ -27,10 +28,10 @@ if(SASHBAR_CANDIDATE_BUILDS)
 endif()
 target_link_libraries(core PUBLIC user32 advapi32 windowsapp)
 
-add_library(hook SHARED src/hook/hook.cpp src/hook/edges.cpp src/hook/explorer_objects.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
+add_library(hook SHARED src/hook/hook.cpp src/hook/edges.cpp src/hook/explorer_objects.cpp src/hook/extras.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
 target_link_libraries(hook PRIVATE core comctl32)
 
-add_executable(app src/app/main.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/app.manifest src/app/app.rc)
+add_executable(app src/app/main.cpp src/app/extras_dialog.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/app.manifest src/app/app.rc)
 target_link_libraries(app PRIVATE core secur32 comctl32)
 target_compile_definitions(app PRIVATE VERSION_MAJOR=${PROJECT_VERSION_MAJOR} VERSION_MINOR=${PROJECT_VERSION_MINOR} VERSION_PATCH=${PROJECT_VERSION_PATCH})
 add_dependencies(app hook)

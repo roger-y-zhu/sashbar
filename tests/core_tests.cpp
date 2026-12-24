@@ -135,6 +135,20 @@ void testCrashGuard() {
     CHECK(recovered.explorerExited(202'000));
 }
 
+void testExtras() {
+    CHECK(!Extras{}.changesExplorer());
+    CHECK(clockDateFormat({}, L"d/MM/yyyy").empty());
+    CHECK(clockDateFormat({.weekday = true}, L"d/MM/yyyy") == L"ddd d/MM/yyyy");
+    CHECK(clockDateFormat({.compactClock = true}, L"d/MM/yyyy") == L"d MMM");
+    CHECK(clockDateFormat({.compactClock = true, .weekday = true}, L"d/MM/yyyy") == L"ddd d");
+    CHECK(clockDateFormat({.compactClock = true, .dateFormat = L"yyyy-MM-dd"}, L"d/MM/yyyy") == L"yyyy-MM-dd");
+
+    Config config;
+    CHECK(serialiseConfig(config).find("extras") == std::string::npos);
+    config.extras = {.compactClock = true, .tighterTray = true, .dateFormat = L"ddd d MMM"};
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+}
+
 void testWindowsSettings() {
     const std::wstring path = L"Software\\SashbarTests" + std::to_wstring(GetCurrentProcessId());
     HKEY user = nullptr;
@@ -185,6 +199,7 @@ int main() try {
     testModuleIdentity();
     testTaskbarLayouts();
     testCrashGuard();
+    testExtras();
     testWindowsSettings();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);
     return failures != 0;

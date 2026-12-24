@@ -105,6 +105,18 @@ The full list of ideas is below. Listing a feature here does not commit the proj
 | Multi-monitor | Buttons on all taskbars, on the main taskbar and the window's own, or only on the window's own |
 | Floating taskbar | A compact bar with configurable position, size and margins |
 
+## Optional extras
+
+All are off by default. None has been run on Windows yet.
+
+| Extra | How it works |
+| --- | --- |
+| Compact clock, weekday, custom date format | The DLL changes the clock's text and size |
+| Seconds | Windows' own `ShowSecondsInSystemClock` setting |
+| Tighter tray icons | The DLL narrows each notification icon |
+| Hide the Start button | The DLL hides the button. The Windows key still opens Start |
+| Turn off hover previews | Not built. Current Windows builds ignore the old registry delay, and replacing the preview code inside Explorer is untested |
+
 ## Open questions
 
 None.

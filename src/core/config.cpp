@@ -31,6 +31,32 @@ int parseWidth(double value) {
     return static_cast<int>(value);
 }
 
+Extras parseExtras(const JsonObject& object) {
+    Extras extras;
+    extras.compactClock = object.GetNamedBoolean(L"compactClock", false);
+    extras.weekday = object.GetNamedBoolean(L"weekday", false);
+    extras.tighterTray = object.GetNamedBoolean(L"tighterTray", false);
+    extras.hideStart = object.GetNamedBoolean(L"hideStart", false);
+    extras.dateFormat = object.GetNamedString(L"dateFormat", L"");
+    if (extras.dateFormat.size() > kMaxDateFormatLength) {
+        throw std::runtime_error("'dateFormat' must be at most " + std::to_string(kMaxDateFormatLength) + " characters");
+    }
+    return extras;
+}
+
+JsonObject serialiseExtras(const Extras& extras) {
+    JsonObject object;
+    const auto add = [&](const wchar_t* name, bool on) {
+        if (on) object.Insert(name, JsonValue::CreateBooleanValue(true));
+    };
+    add(L"compactClock", extras.compactClock);
+    add(L"weekday", extras.weekday);
+    add(L"tighterTray", extras.tighterTray);
+    add(L"hideStart", extras.hideStart);
+    if (!extras.dateFormat.empty()) object.Insert(L"dateFormat", JsonValue::CreateStringValue(extras.dateFormat));
+    return object;
+}
+
 [[noreturn]] void throwFileError(const char* action, DWORD error = GetLastError()) {
     throw std::runtime_error(std::string(action) + " (Windows error " + std::to_string(error) + ")");
 }
@@ -62,6 +88,7 @@ Config parseConfig(std::string_view utf8) try {
         if (object.HasKey(L"sideBarWidth")) monitor.sideBarWidth = parseWidth(object.GetNamedNumber(L"sideBarWidth"));
         config.monitors.push_back(std::move(monitor));
     }
+    if (root.HasKey(L"extras")) config.extras = parseExtras(root.GetNamedObject(L"extras"));
     return config;
 } catch (const winrt::hresult_error& error) {
     throw std::runtime_error("invalid configuration: " + winrt::to_string(error.message()));
@@ -80,6 +107,7 @@ std::string serialiseConfig(const Config& config) {
     root.Insert(L"version", JsonValue::CreateNumberValue(kVersion));
     root.Insert(L"enabled", JsonValue::CreateBooleanValue(config.enabled));
     root.Insert(L"monitors", monitors);
+    if (config.extras != Extras{}) root.Insert(L"extras", serialiseExtras(config.extras));
     return winrt::to_string(root.Stringify());
 }
 

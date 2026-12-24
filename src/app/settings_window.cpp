@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/extras_dialog.h"
 #include "app/resource.h"
 #include "app/startup.h"
 #include "core/monitors.h"
@@ -26,6 +27,7 @@ constexpr int kFieldWidth = kContentWidth - kLabelWidth;
 constexpr int kColumnGap = 32;
 constexpr int kMaxSectionsInOneColumn = 3;
 constexpr int kRestore = 10;
+constexpr int kExtras = 11;
 
 struct MonitorControls {
     std::wstring id;
@@ -182,11 +184,12 @@ void build() {
     int y = addSections();
     const int right = kMargin + settings.width;
 
-    settings.enabled = add(WC_BUTTONW, L"&Use these positions and widths", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
+    settings.enabled = add(WC_BUTTONW, L"&Use these positions, widths and extras", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
     check(settings.enabled, settings.config.enabled);
     y += 28;
-    settings.startup = add(WC_BUTTONW, L"Start when I sign &in", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth, 22);
+    settings.startup = add(WC_BUTTONW, L"Start when I sign &in", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, y, kContentWidth - 96, 22);
     check(settings.startup, startsWithWindows());
+    add(WC_BUTTONW, L"E&xtras...", WS_TABSTOP, right - 88, y - 2, 88, 26, kExtras);
     y += 36;
     settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, y, settings.width, 36);
     y += 44;
@@ -270,6 +273,14 @@ void save() {
     else stopStartingWithWindows();
 }
 
+void changeExtras() {
+    Config config = settings.config;
+    bool seconds = readSetting(kClockSeconds) != 0;
+    if (!editExtras(settings.window, config.extras, seconds)) return;
+    apply(config);
+    if (changeSetting(kClockSeconds, seconds ? 1 : 0)) announceSettings();
+}
+
 void restore() {
     Config config = settings.config;
     config.enabled = false;
@@ -293,6 +304,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             if (LOWORD(wParam) == IDOK) reportErrors(save);
             if (LOWORD(wParam) == IDCANCEL) DestroyWindow(window);
             if (LOWORD(wParam) == kRestore) reportErrors(restore);
+            if (LOWORD(wParam) == kExtras) reportErrors(changeExtras);
             return 0;
         case WM_CTLCOLORSTATIC:
             SetBkMode(reinterpret_cast<HDC>(wParam), TRANSPARENT);
