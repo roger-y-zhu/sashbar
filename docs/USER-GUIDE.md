@@ -12,6 +12,27 @@ The installer is not signed, so Windows may show a "Windows protected your PC" w
 
 When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
 
+## One-click layouts
+
+The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once. Other displays stay where they are. A layout that needs custom widths or positions also turns **Use custom widths, separate positions and combining** back on, together with your saved settings for every display. **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
+
+| Layout | Position | Width | Buttons |
+| --- | --- | --- | --- |
+| Slim icons | Left | Windows default | Always combined |
+| Side with titles | Left | 170 | Never combined |
+| Bottom with labels | Bottom | Unchanged | Never combined |
+| Windows standard | Bottom | Windows default | Always combined |
+
+On the main display, **Bottom with labels** also aligns the taskbar buttons to the left, and **Windows standard** centres them.
+
+## Different layouts when docked and undocked
+
+1. Tick **Remember a separate layout for each set of displays**.
+2. The layout you have now is remembered for the displays that are connected.
+3. Connect or disconnect your displays and change the layout. The change is remembered for that arrangement.
+
+Sashbar switches about two seconds after your displays change. It remembers each display's position, width and own combining choice, and the main taskbar's position. Settings that belong to Windows for all displays, such as the main display's combining, are not part of an arrangement. An arrangement you have not changed uses each display's last saved settings. The option is off unless you turn it on.
+
 ## Turn it off or uninstall
 
 | To | Do this |

@@ -91,6 +91,13 @@ On 2026-12-24 the build table change was checked on Windows 11 26300.10251 (`Tas
 - [x] Publish 0.1.0 as a pre-release
 - [x] Make the repository public
 
+## After 0.1.0
+
+- [x] One-click layouts: all four layouts and Undo, on the main and on another display
+- [x] Layouts for each set of displays: a display disconnected and reconnected, separate main taskbar positions, Restore, and turning the option off ([decision 0010](decisions/0010-layouts-per-display-setup.md))
+
+Both were tested on Windows 11 build 26300.10251 with three virtual displays at 125%. A monitor that is slow to wake was not tested.
+
 ## Features
 
 **MVP:** taskbar edge per monitor, side bar width, a small settings window for these and the related Windows settings, a tray icon, automatic start, backup and one-click restore.

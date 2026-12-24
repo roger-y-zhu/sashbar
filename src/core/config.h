@@ -20,16 +20,33 @@ struct MonitorConfig {
     bool operator==(const MonitorConfig&) const = default;
 };
 
+struct Setup {
+    std::vector<std::wstring> displays;
+    std::optional<Edge> mainEdge;
+    std::vector<MonitorConfig> monitors;
+    bool operator==(const Setup&) const = default;
+};
+
 struct Config {
     bool enabled = true;
     std::vector<MonitorConfig> monitors;
+    bool layoutPerSetup = false;
+    std::vector<Setup> setups;
     bool operator==(const Config&) const = default;
-    const MonitorConfig* find(std::wstring_view monitorId) const;
+    const Setup* setupFor(const std::vector<std::wstring>& displays) const;
+    const MonitorConfig* find(std::wstring_view monitorId, const std::vector<std::wstring>& displays = {}) const;
+    void remember(const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge,
+                  const std::vector<MonitorConfig>& layout);
+    Config effective(const std::vector<std::wstring>& displays) const;
+    void adopt(const Config& changed, const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge);
 };
 
 Config parseConfig(std::string_view utf8);
 std::string serialiseConfig(const Config& config);
 Config loadConfig(const std::filesystem::path& path);
 void saveConfig(const std::filesystem::path& path, const Config& config);
+
+bool holdRestore(Config& config);
+void holdRestore(const std::filesystem::path& path);
 
 const wchar_t* edgeName(Edge edge);
