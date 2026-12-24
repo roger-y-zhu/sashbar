@@ -312,7 +312,7 @@ private:
 
     Attachment attachment_;
     MouseInput mouse_;
-    const bool supported_ = isSupportedTaskbar(installedTaskbarIdentity());
+    const bool supported_ = findLayout(installedTaskbarIdentity()) != nullptr;
     std::filesystem::path configFile_;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
