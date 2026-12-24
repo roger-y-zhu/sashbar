@@ -1,6 +1,6 @@
 # 0001: Start private, under a provisional name
 
-Status: Accepted, 2026-12-23. The name is superseded by [0005](0005-name-the-project-sashbar.md). The repository is still private.
+Status: Accepted, 2026-12-23. The name is superseded by [0005](0005-name-the-project-sashbar.md). The repository was made public on 2026-12-24.
 
 ## Context
 
