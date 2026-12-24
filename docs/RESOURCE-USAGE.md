@@ -18,6 +18,8 @@ What Sashbar build ea803f7 costs with each setting turned on by itself. These fi
 - CPU is the share of one processor core. **DWM** is the Windows process that puts windows on screen.
 - GPU is how busy each process kept its busiest graphics engine. It covers everything that process draws, including the work of Windows itself, so compare each row with its baseline.
 - The graphics here were virtual (VirtualBox Graphics Adapter (WDDM)). The GPU figures describe this virtual machine only.
+- In the mouse table, "Icons aligned left" and "Main display never combines" show low DWM and GPU readings, probably because the pointer crossed fewer buttons. This has not been checked, so do not read them as savings.
+- Also in the mouse table, the memory baseline for the taskbar at the bottom (64.7 MB) looks high, which is why the rows compared with it read about 10 MB lower.
 - This was a virtual machine. A real PC has not been measured.
 - Each row uses one example value, and some rows combine two settings, as their names say. For the mouse shortcuts only pointer movement along the main taskbar is measured, not the clicks and scrolls that run them.
 - Text in brackets says what the screen was doing during that measurement. Auto-hide rows are compared with a taskbar that is always shown.
