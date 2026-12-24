@@ -1,14 +1,14 @@
 # Resource usage
 
-What Sashbar build ea803f7 costs with each setting turned on by itself. These figures are measured again for every release.
+What Sashbar build b1c6ff0 costs with each setting turned on by itself. These figures are measured again for every release.
 
 - Measured 2026-12-25 on a virtual machine (VirtualBox)
-- Build from `main` at ea803f7. It is not a released version; its files still report 0.1.0.
+- Build from `main` at b1c6ff0. It is not a released version; its files still report 0.1.0.
 - Windows build 26300.10251
 - Displays: 2560x1600 at 125%; 1600x1200 at 125%
 - Graphics: VirtualBox Graphics Adapter (WDDM), 4 logical processors
 - Median of 3 rounds, each after restarting Explorer and waiting 30 seconds
-- [Raw figures](resource-usage/ea803f7.csv)
+- [Raw figures](resource-usage/b1c6ff0.csv)
 
 ## Reading the tables
 
