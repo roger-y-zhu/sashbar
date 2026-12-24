@@ -290,6 +290,32 @@ void testTaskbarLayouts() {
     }
 }
 
+void testNarrowTray() {
+    CHECK(trayColumns(48, 3) == 1);
+    CHECK(trayColumns(63, 3) == 1);
+    CHECK(trayColumns(64, 3) == 2);
+    CHECK(trayColumns(100, 2) == 2);
+    CHECK(trayColumns(100, 5) == 3);
+    CHECK(trayColumns(159, 9) == 3);
+    CHECK(trayColumns(100, 0) == 1);
+    CHECK(networkColumns(48, 2) == 2);
+    CHECK(networkColumns(48, 3) == 2);
+    CHECK(networkColumns(72, 3) == 3);
+    CHECK(networkColumns(130, 2) == 2);
+    CHECK(networkColumns(48, 0) == 1);
+    CHECK(stackedButtonHeight(36, 1) == 44);
+    CHECK(stackedButtonHeight(32, 1) == 44);
+    CHECK(stackedButtonHeight(52 + 24, 2) == 88);
+    CHECK(stackedButtonHeight(49.6 + 24, 2) == 86);
+    CHECK(clockFontSize(100, 12, L"12/24/2026") == 12);
+    CHECK(clockFontSize(100, 10.5, L"12/24/2026") == 10.5);
+    CHECK(clockFontSize(48, 12, L"12/24/2026") == 7.5);
+    CHECK(clockFontSize(48, 12, L"Thu 12/24/2026") == 7.5);
+    CHECK(clockFontSize(48, 12, L"11:05 AM") == 12);
+    CHECK(clockFontSize(48, 12, L"Thursday-24-December") == 7);
+    CHECK(clockFontSize(69, 12, L"12/24/2026") == 11.5);
+}
+
 void testCrashGuard() {
     CrashGuard guard;
     guard.attached(0);
@@ -462,6 +488,7 @@ int main() try {
     testModuleIdentity();
     testLoadedModule();
     testTaskbarLayouts();
+    testNarrowTray();
     testCrashGuard();
     testExtras();
     testMoveCheck();

@@ -107,7 +107,7 @@ Changes apply straight away. All except seconds, including the mouse shortcuts, 
 
 - Windows itself only hides a taskbar at the bottom. **Hide the taskbar automatically on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, separate positions, combining and extras** selected.
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
-- Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps and the tray icons are slightly clipped.
+- Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps. On a narrow side taskbar the tray icons stack and the date text shrinks. At a width of 48 the network and speaker icons lose a few pixels.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.
 - Connecting or disconnecting a display while the settings window is open clears a width you are still typing.
 - The settings window has no dark mode.

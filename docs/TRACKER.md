@@ -39,7 +39,7 @@ Run these only in a disposable virtual machine. Results are from 2026-12-23, on 
 | Gate | Pass mark | Result |
 | --- | --- | --- |
 | Position | Left on one monitor and bottom on the other, after sign-out and monitor reconnect | Passed, including 3 of 3 rounds of sign out, restart and automatic sign-in. Signing back in without a restart is untested |
-| Width | Stable from 80 to 160 with labels, including when the bar is full | Passed at 80, 100 and 120, and at 200. Full bar tested at 100. At 80, "Search" wraps and the tray icons are slightly clipped |
+| Width | Stable from 80 to 160 with labels, including when the bar is full | Passed at 80, 100 and 120, and at 200. Full bar tested at 100. At 80, "Search" wraps and the tray icons are slightly clipped. Since 2026-12-24 the tray stacks to fit: at 125% and 200% it is whole from 80 up, and at 48 the network and speaker icons each lose a few pixels on the right (known small flaw). The battery percentage is untested |
 | Recovery | 50 forced Explorer restarts with no crash loop | Passed, 50 of 50 with no crash |
 | Restore | Turning it off, or killing the app, returns the original layout | Passed |
 | Unknown build | An unrecognised `Taskbar.dll` leaves the normal taskbar untouched | Passed, simulated by removing the build from the tested list |
