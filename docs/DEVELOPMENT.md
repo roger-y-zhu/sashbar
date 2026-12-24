@@ -76,7 +76,7 @@ Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build `release`, then
 1. Set the version in `CMakeLists.txt`. If `src/hook/protocol.h` changed, also change `kStateName` in it.
 2. Merge to `main` and download the `sashbar-setup` artifact from that build.
 3. In a virtual machine, test installing, upgrading from the previous release, the layout, and uninstalling.
-4. Publish that same file with `gh release create`. Mark it as a pre-release until the project leaves preview.
+4. Check the file with `gh attestation verify <file> --repo roger-y-zhu/sashbar`, then publish that same file and its `SHA256SUMS.txt` with `gh release create`. Mark it as a pre-release until the project leaves preview.
 
 ## Safety rules
 

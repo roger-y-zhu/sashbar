@@ -7,6 +7,13 @@ AppName=Sashbar
 AppVersion={#Version}
 AppPublisher=Roger
 AppPublisherURL=https://github.com/roger-y-zhu/sashbar
+AppSupportURL=https://github.com/roger-y-zhu/sashbar/issues
+AppUpdatesURL=https://github.com/roger-y-zhu/sashbar/releases
+AppCopyright=Copyright (c) 2026 roger-y-zhu and contributors
+VersionInfoVersion={#Version}
+VersionInfoProductTextVersion={#Version}
+TouchDate=2026-01-01
+TouchTime=00:00
 PrivilegesRequired=lowest
 MinVersion=10.0.22000
 ArchitecturesAllowed=x64os
@@ -24,9 +31,9 @@ CloseApplications=yes
 RestartApplications=yes
 
 [Files]
-Source: "{#Output}sashbar.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Output}sashbar-hook.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
+Source: "{#Output}sashbar.exe"; DestDir: "{app}"; Flags: ignoreversion touch
+Source: "{#Output}sashbar-hook.dll"; DestDir: "{app}"; Flags: ignoreversion touch
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: touch
 
 [Icons]
 Name: "{autoprograms}\Sashbar"; Filename: "{app}\sashbar.exe"
