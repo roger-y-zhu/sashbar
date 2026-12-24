@@ -20,6 +20,8 @@ struct MonitorConfig {
     std::optional<Edge> edge;
     std::optional<int> sideBarWidth;
     std::optional<Combine> combine;
+    std::optional<int> seeThrough;
+    bool solidWhenMaximised = false;
     bool operator==(const MonitorConfig&) const = default;
 };
 
@@ -45,6 +47,8 @@ struct Config {
     Config effective(const std::vector<std::wstring>& displays) const;
     void adopt(const Config& changed, const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge);
 };
+
+int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown);
 
 Config parseConfig(std::string_view utf8);
 std::string serialiseConfig(const Config& config);

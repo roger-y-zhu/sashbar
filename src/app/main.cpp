@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "app/look_watch.h"
 #include "app/mouse_input.h"
 #include "app/resource.h"
 #include "app/settings_window.h"
@@ -89,7 +90,7 @@ public:
     const Config& config() const { return config_; }
     void setConfig(Config config) { config_ = std::move(config); }
 
-    LRESULT apply() {
+    LRESULT apply(const LookConditions& looks) {
         const HWND bar = mainBar();
         DWORD processId = 0;
         const DWORD thread = bar ? GetWindowThreadProcessId(bar, &processId) : 0;
@@ -100,7 +101,7 @@ public:
         }
         if (stopped_) return kStopped;
 
-        publish();
+        publish(looks);
         if (!attached_ && state_->barCount == 0) return kNothingToDo;
         const UINT message = RegisterWindowMessageW(kApplyMessage);
         if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
@@ -123,7 +124,7 @@ private:
         if (!SendMessageTimeoutW(window, message, wParam, 0, SMTO_ABORTIFHUNG, 5000, &result)) return std::nullopt;
         return static_cast<LRESULT>(result);
     }
-    void publish() {
+    void publish(const LookConditions& looks) {
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
         const Extras& extras = config_.extras;
         const auto bars = listTaskbars();
@@ -146,13 +147,15 @@ private:
             const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
             const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
             const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine ||
-                                    (extras.changesExplorer() && hasBar);
+                                    ((extras.changesExplorer() || (settings && settings->seeThrough)) && hasBar);
             if (!config_.enabled || !changesBar || next.barCount == kMaxBars) continue;
             BarState& bar = next.bars[next.barCount++];
             wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
             bar.edge = edge;
             bar.width = width;
             bar.combine = combine;
+            bar.seeThrough = seeThroughFor(settings, std::ranges::find(looks.maximised, monitor.handle) != looks.maximised.end(),
+                                           looks.translucentTb || looks.highContrast);
         }
         *state_ = next;
     }
@@ -188,7 +191,7 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
         case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
         case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
         case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
-        case kUnsupported: return L"Unavailable. Custom widths, separate positions, separate combining, mouse shortcuts and some extras have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support them.";
+        case kUnsupported: return L"Unavailable. Custom widths, separate positions, separate combining, see-through, mouse shortcuts and some extras have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support them.";
         default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
     }
 }
@@ -246,6 +249,12 @@ private:
             KillTimer(window_, kSwitchTimer);
             if (!followSetup() && switchRetries_-- > 0) SetTimer(window_, kSwitchTimer, kSwitchDelayMs, nullptr);
             return 0;
+        }
+        if ((message == WM_TIMER && (wParam == LookWatch::kChangedTimer || wParam == LookWatch::kPollTimer)) ||
+            message == WM_SETTINGCHANGE) {
+            const bool windowsOnly = message == WM_TIMER && wParam == LookWatch::kChangedTimer;
+            if (windowsOnly ? looks_.refreshMaximised() : looks_.refresh()) applySoon();
+            if (message == WM_TIMER) return 0;
         }
         if (message == WM_TIMER && wParam == kApplyTimer) {
             apply();
@@ -356,8 +365,26 @@ private:
         SetTimer(window_, kApplyTimer, 0, nullptr);
     }
 
+    bool watchLooks() {
+        const Config& config = attachment_.config();
+        bool looks = false;
+        bool maximised = false;
+        const auto monitors = listMonitors();
+        const auto displays = displayIds(monitors);
+        for (const auto& monitor : monitors) {
+            const auto* const settings = config.find(monitor.id, displays);
+            if (!supported_ || !config.enabled || !settings || !settings->seeThrough) continue;
+            looks = true;
+            maximised |= settings->solidWhenMaximised;
+        }
+        looks_.watch(window_, looks, maximised);
+        looks_.refresh();
+        return looks;
+    }
+
     void apply() {
-        const LRESULT result = attachment_.apply();
+        const bool looks = watchLooks();
+        const LRESULT result = attachment_.apply(looks_.conditions());
         if (result == kWaitingForBars && retries_-- > 0) {
             SetTimer(window_, kApplyTimer, kRetryMs, nullptr);
             return;
@@ -371,6 +398,11 @@ private:
         const Config& config = attachment_.config();
         const LRESULT shown = !supported_ && config.enabled && config.mouse.any() ? kUnsupported : result;
         status_ = statusText(shown, config.enabled);
+        if (looks && shown == kAttached && looks_.conditions().translucentTb) {
+            status_ = L"On. TranslucentTB is running, so Sashbar leaves see-through to it.";
+        } else if (looks && shown == kAttached && looks_.conditions().highContrast) {
+            status_ = L"On. High contrast is on, so Sashbar keeps the taskbars solid.";
+        }
         showStatus(status_);
         updateTrayIcon(shown != lastResult_ && (shown == kStopped || shown == kUnsupported) && !settingsOpen());
         lastResult_ = shown;
@@ -379,6 +411,7 @@ private:
 
     Attachment attachment_;
     MouseInput mouse_;
+    LookWatch looks_;
     const bool supported_ = findLayout(installedTaskbarIdentity()) != nullptr;
     std::filesystem::path configFile_;
     std::vector<std::wstring> displays_;

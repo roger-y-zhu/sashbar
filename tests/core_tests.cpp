@@ -59,6 +59,24 @@ void testConfig() {
     }
 }
 
+void testSeeThrough() {
+    const Config config{true, {{L"A", {}, {}, {}, 1}, {L"B", {}, {}, {}, 100, true}}};
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    CHECK(serialiseConfig(Config{true, {{L"A"}}}).find("seeThrough") == std::string::npos);
+    for (const char* bad : {R"(,"seeThrough":0)", R"(,"seeThrough":101)", R"(,"seeThrough":50.5)", R"(,"seeThrough":"50")",
+                            R"(,"solidWhenMaximised":1)"}) {
+        CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
+    }
+
+    const MonitorConfig always{L"A", {}, {}, {}, 60};
+    const MonitorConfig solid{L"B", {}, {}, {}, 60, true};
+    CHECK(seeThroughFor(nullptr, false, false) == 0);
+    CHECK(seeThroughFor(&always, true, false) == 60);
+    CHECK(seeThroughFor(&solid, false, false) == 60);
+    CHECK(seeThroughFor(&solid, true, false) == 0);
+    CHECK(seeThroughFor(&always, false, true) == 0);
+}
+
 void testSetups() {
     const std::vector<std::wstring> docked{L"LAPTOP", L"SCREEN"};
     const std::vector<std::wstring> undocked{L"LAPTOP"};
@@ -414,6 +432,7 @@ void testLayouts() {
 int main() try {
     winrt::init_apartment();
     testConfig();
+    testSeeThrough();
     testSetups();
     testConfigFile();
     testMonitors();

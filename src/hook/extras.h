@@ -5,4 +5,9 @@
 
 #include "hook/protocol.h"
 
-void overrideExtras(std::span<const HWND> bars, const ExtraState& extras);
+struct BarLook {
+    HWND bar;
+    int seeThrough;
+};
+
+void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras);

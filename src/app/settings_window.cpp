@@ -17,6 +17,7 @@
 #include "app/extras_dialog.h"
 #include "app/layout_cards.h"
 #include "app/resource.h"
+#include "app/see_through_dialog.h"
 #include "app/startup.h"
 #include "core/layouts.h"
 #include "core/monitors.h"
@@ -36,6 +37,7 @@ constexpr int kColumnGap = 32;
 constexpr int kMaxSectionsInOneColumn = 3;
 constexpr int kRestore = 10;
 constexpr int kExtras = 40;
+constexpr int kSeeThrough = 41;
 constexpr int kCheckbox = 11;
 constexpr int kList = 12;
 constexpr int kWidth = 13;
@@ -393,8 +395,9 @@ void layOut(size_t columns) {
                            kMargin, y, settings.width, 22, kCheckbox);
     check(settings.startup, startsWithWindows());
     y += 38;
-    settings.restore = add(WC_BUTTONW, L"&Restore original taskbar", WS_TABSTOP, kMargin, y, 180, 28, kRestore);
-    add(WC_BUTTONW, L"E&xtras...", WS_TABSTOP, kMargin + 188, y, 88, 28, kExtras);
+    settings.restore = add(WC_BUTTONW, L"&Restore original taskbar", WS_TABSTOP, kMargin, y, 160, 28, kRestore);
+    add(WC_BUTTONW, L"E&xtras...", WS_TABSTOP, kMargin + 166, y, 72, 28, kExtras);
+    add(WC_BUTTONW, L"See-throug&h...", WS_TABSTOP, kMargin + 244, y, 94, 28, kSeeThrough);
     add(WC_BUTTONW, L"&Close", WS_TABSTOP, kMargin + settings.width - 88, y, 88, 28, IDCANCEL);
     settings.height = y + 28 + kMargin;
 }
@@ -502,7 +505,7 @@ bool readControls(Config& config, std::vector<MonitorConfig>& layout) {
         const auto saved = std::find_if(config.monitors.begin(), config.monitors.end(),
                                         [&](const auto& other) { return other.id == controls.id; });
         if (saved != config.monitors.end()) *saved = std::move(monitor);
-        else if (monitor.edge || monitor.sideBarWidth || monitor.combine) config.monitors.push_back(std::move(monitor));
+        else if (monitor != MonitorConfig{controls.id}) config.monitors.push_back(std::move(monitor));
     }
     return changed;
 }
@@ -786,8 +789,41 @@ void showExtras() {
     });
 }
 
+void applyLook(const DisplayLook& look) {
+    Config shown = settings.config.effective(settings.ids);
+    auto entry = std::find_if(shown.monitors.begin(), shown.monitors.end(),
+                              [&](const auto& monitor) { return monitor.id == look.id; });
+    if (entry == shown.monitors.end()) entry = shown.monitors.insert(entry, MonitorConfig{look.id});
+    entry->seeThrough = look.strength > 0 ? std::optional(look.strength) : std::nullopt;
+    entry->solidWhenMaximised = look.solidWhenMaximised;
+    const Config config = configAfter({shown, {}});
+    std::filesystem::create_directories(settings.configFile.parent_path());
+    saveConfig(settings.configFile, config);
+    settings.config = config;
+    showStatus(L"Applying.");
+    settings.saved(config);
+    forgetUndo();
+}
+
+void showSeeThrough() {
+    run(applyChanges);
+    std::vector<DisplayLook> looks;
+    for (const auto& monitor : settings.displays) {
+        const auto* const current = settings.config.find(monitor.id, settings.ids);
+        looks.push_back({monitor.id, displayName(monitor, mainBoundsOf(settings.displays)),
+                         current ? current->seeThrough.value_or(0) : 0, current && current->solidWhenMaximised});
+    }
+    editSeeThrough(settings.window, std::move(looks), [](DisplayLook& look) {
+        run([&] { applyLook(look); });
+        const auto* const current = settings.config.find(look.id, settings.ids);
+        look.strength = current ? current->seeThrough.value_or(0) : 0;
+        look.solidWhenMaximised = current && current->solidWhenMaximised;
+    });
+}
+
 void handleCommand(int id, int event) {
     if (id == kExtras) showExtras();
+    if (id == kSeeThrough) showSeeThrough();
     if (id == IDOK) {
         const int focused = GetDlgCtrlID(GetFocus());
         if (focused == kUndoLayout || (focused >= kFirstLayout && focused < kFirstLayout + kLayoutCount)) {
