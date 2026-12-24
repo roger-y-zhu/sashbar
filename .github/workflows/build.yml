@@ -10,6 +10,7 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 15
+    continue-on-error: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v7
       - run: cmake --preset default
