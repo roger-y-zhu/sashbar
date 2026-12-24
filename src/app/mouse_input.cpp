@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <dwmapi.h>
+#include <ole2.h>
 #include <shellapi.h>
 #include <uiautomation.h>
 #include <windowsx.h>
