@@ -23,7 +23,7 @@ add_library(core STATIC
 target_include_directories(core PUBLIC src)
 option(SASHBAR_CANDIDATE_BUILDS "Also run on taskbar builds that are not yet tested. For virtual machines only." OFF)
 if(SASHBAR_CANDIDATE_BUILDS)
-  target_compile_definitions(core PRIVATE SASHBAR_CANDIDATE_BUILDS)
+  target_compile_definitions(core PUBLIC SASHBAR_CANDIDATE_BUILDS)
 endif()
 target_link_libraries(core PUBLIC user32 advapi32 windowsapp)
 

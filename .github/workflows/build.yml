@@ -21,7 +21,7 @@ jobs:
       - run: cmake --preset default -DSASHBAR_CANDIDATE_BUILDS=${{ inputs.candidates && 'ON' || 'OFF' }}
       - run: cmake --build --preset release --parallel
       - run: ctest --preset release
-      - run: iscc installer/sashbar.iss
+      - run: iscc ${{ inputs.candidates && '/Fsashbar-untested-setup' || '' }} installer/sashbar.iss
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.candidates && 'sashbar-setup-untested' || 'sashbar-setup' }}
