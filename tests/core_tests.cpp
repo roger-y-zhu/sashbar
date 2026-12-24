@@ -401,6 +401,17 @@ void testPlannedState() {
     CHECK(both.bars[1].edge == static_cast<int>(Edge::top) && both.bars[1].width == kKeepWidth);
     CHECK(std::wstring_view(both.bars[1].device) == L"\\\\.\\DISPLAY2");
 
+    Config combining{true, {{L"A"}, {L"B"}}};
+    combining.monitors[0].combine = Combine::never;
+    combining.monitors[1].combine = Combine::never;
+    const SharedState combined = planState(combining, monitors, bars, {}, false, L"dd/MM/yyyy");
+    CHECK(combined.barCount == 1 && combined.bars[0].combine == static_cast<int>(Combine::never));
+
+    Config tidy;
+    tidy.extras.hideStart = true;
+    CHECK(planState(tidy, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 2);
+    CHECK(planState(tidy, monitors, {}, {}, false, L"dd/MM/yyyy").barCount == 0);
+
     config.enabled = false;
     CHECK(planState(config, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
     CHECK(planState(Config{}, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
