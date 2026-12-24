@@ -30,6 +30,14 @@ With combined buttons, middle-click to close and cycling only work when Windows 
 
 Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has not been tested with. They have no effect while a window running as administrator is in front.
 
+## See-through taskbars
+
+Select **See-through...** in the settings window, choose a display and move the slider. At **Off** the taskbar looks as Windows draws it, and at 100% its background is fully clear. Icons and text stay solid. Tick **Solid when a window is maximised** to get the normal background back while a maximised window is on that display.
+
+It works on a taskbar you have changed in no other way, and follows the **Use custom widths, separate positions, combining and extras** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
+
+Clear taskbars can make text hard to read on a busy or light wallpaper. Lower the strength if so.
+
 ## One-click layouts
 
 The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once. Other displays stay where they are. A layout that needs custom widths or positions also turns **Use custom widths, separate positions, combining and extras** back on, together with your saved settings for every display. **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
@@ -72,7 +80,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Widths, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate settings for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
+Widths, see-through taskbars, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths and separate settings for other displays stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
 
 ### Moving the taskbar
 

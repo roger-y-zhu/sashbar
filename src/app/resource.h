@@ -16,3 +16,8 @@
 #define kMouseCycleGroup 303
 #define kMouseScrollSwitch 304
 #define kMouseDoubleClick 305
+#define kSeeThroughDialog 400
+#define kSeeThroughDisplay 401
+#define kSeeThroughSlider 402
+#define kSeeThroughValue 403
+#define kSeeThroughSolid 404
