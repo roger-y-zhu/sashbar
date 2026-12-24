@@ -21,6 +21,7 @@ AMD64 = 0x8664
 INTERFACE_OFFSET = 0x10
 EVENT_SIZE = 0x18
 TASK_LIST_MODEL = 0x230
+BOTTOM_ONLY_FEATURES = [61970341, 61966208]
 TASK_LIST_RELEASED = {
     0x200, 0x218, 0x220, 0x230, 0x238, 0x240, 0x260, 0x268, 0x270, 0x278, 0x280, 0x290, 0x2A8, 0x2B0, 0x2C0,
 }
@@ -52,6 +53,9 @@ RELIED_ON = [
     r"CSecondaryTaskBand::_RefreshSettings\(",
     r"CSecondaryTaskBand::v_WndProc\(",
     r"GetTaskbarGlomLevelFlags\(",
+    r"TrayUI::GetAutoHideFlags\(",
+    r"TrayUI::_Hide\(",
+    r"implementation::TaskbarSettings::DisplayMode\(",
 ]
 
 
@@ -90,7 +94,7 @@ class Build:
         for name, section, offset in re.findall(r"`(.*)`\n\s+flags = [^,\n]+, addr = (\d+):(\d+)", dump):
             if 0 < int(section) <= len(sections):
                 mangled[name] = sections[int(section) - 1] + int(offset)
-        symbols = {}
+        symbols = {name: address for name, address in mangled.items() if not name.startswith("?")}
         for block in llvm("llvm-undname", text="\n".join(mangled), check=False).split("\n\n"):
             lines = block.strip().split("\n")
             if len(lines) >= 2 and lines[0] in mangled:
@@ -237,6 +241,7 @@ class Build:
             - INTERFACE_OFFSET,
             "settingsChangedEvents": [first_event, first_event + EVENT_SIZE],
             "taskBandFlags": self.offsets(r"CSecondaryTaskBand::_LoadSettings\(", r"lea rbx, \[rcx \+ (0x[0-9a-f]+)\]"),
+            "bottomOnlyFeatureStates": [self.symbol(f"Feature_{feature}__private_cppFeatureState") for feature in BOTTOM_ONLY_FEATURES],
         }
 
 

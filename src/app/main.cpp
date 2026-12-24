@@ -88,6 +88,7 @@ public:
     Attachment& operator=(const Attachment&) = delete;
 
     const Config& config() const { return config_; }
+    DWORD explorer() const { return explorer_; }
     void setConfig(Config config) { config_ = std::move(config); }
 
     LRESULT apply(const LookConditions& looks) {
@@ -102,11 +103,14 @@ public:
         if (stopped_) return kStopped;
 
         publish(looks);
-        if (!attached_ && state_->barCount == 0) return kNothingToDo;
+        if (!attached_ && state_->barCount == 0 && !state_->autoHide) return kNothingToDo;
         const UINT message = RegisterWindowMessageW(kApplyMessage);
         if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
 
-        if (!findLayout(installedTaskbarIdentity())) return kUnsupported;
+        if (!findLayout(installedTaskbarIdentity())) {
+            const bool windowsCanHide = state_->barCount == 0 && readSetting(kMainPosition) == static_cast<DWORD>(Edge::bottom);
+            return windowsCanHide ? kNothingToDo : kUnsupported;
+        }
         const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, hookProc_, library_, thread);
         if (!hook) return 0;
         guard_.attached(GetTickCount64());
@@ -126,6 +130,7 @@ private:
     }
     void publish(const LookConditions& looks) {
         SharedState next{sizeof(SharedState), GetCurrentProcessId()};
+        next.autoHide = config_.enabled && config_.autoHide;
         const Extras& extras = config_.extras;
         const auto bars = listTaskbars();
         const auto monitors = listMonitors();
@@ -191,7 +196,7 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
         case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
         case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
         case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
-        case kUnsupported: return L"Unavailable. Custom widths, separate positions, separate combining, see-through, mouse shortcuts and some extras have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support them.";
+        case kUnsupported: return L"Unavailable. Custom widths, separate positions, separate combining, see-through, mouse shortcuts, hiding on the sides or top and some extras have not been tested with this version of Windows, so they are not in use. The other settings still work. A newer version of Sashbar may support them.";
         default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
     }
 }
@@ -397,6 +402,7 @@ private:
         }
         const Config& config = attachment_.config();
         const LRESULT shown = !supported_ && config.enabled && config.mouse.any() ? kUnsupported : result;
+        if (result == kAttached || result == kWaitingForBars) keepHiding();
         status_ = statusText(shown, config.enabled);
         if (looks && shown == kAttached && looks_.conditions().translucentTb) {
             status_ = L"On. TranslucentTB is running, so Sashbar leaves see-through to it.";
@@ -409,6 +415,21 @@ private:
         wprintf(L"%s\n", status_);
     }
 
+    void keepHiding() {
+        const Config& config = attachment_.config();
+        if (!config.enabled || !config.autoHide) {
+            hidingIn_ = 0;
+            return;
+        }
+        if (hidingIn_ == attachment_.explorer()) return;
+        hidingIn_ = attachment_.explorer();
+        try {
+            changeAutoHide(true);
+        } catch (const std::exception& error) {
+            wprintf(L"%hs\n", error.what());
+        }
+    }
+
     Attachment attachment_;
     MouseInput mouse_;
     LookWatch looks_;
@@ -416,6 +437,7 @@ private:
     std::filesystem::path configFile_;
     std::vector<std::wstring> displays_;
     int switchRetries_ = 0;
+    DWORD hidingIn_ = 0;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     const wchar_t* status_ = L"Starting.";

@@ -39,6 +39,7 @@ struct Config {
     std::vector<Setup> setups;
     Extras extras;
     MouseShortcuts mouse;
+    bool autoHide = false;
     bool operator==(const Config&) const = default;
     const Setup* setupFor(const std::vector<std::wstring>& displays) const;
     const MonitorConfig* find(std::wstring_view monitorId, const std::vector<std::wstring>& displays = {}) const;

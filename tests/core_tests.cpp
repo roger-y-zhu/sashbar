@@ -45,6 +45,10 @@ void testConfig() {
                                 {L"X", {}, {}}, {L"Y", {}, {}, Combine::always}, {L"Z", {}, {}, Combine::whenFull}}};
     CHECK(parseConfig(serialiseConfig(config)) == config);
     CHECK(config.find(L"X") && !config.find(L"missing"));
+    Config hiding;
+    hiding.autoHide = true;
+    CHECK(parseConfig(serialiseConfig(hiding)) == hiding);
+    CHECK(throws([] { parseConfig(R"({"version":1,"enabled":true,"monitors":[],"autoHide":1})"); }));
 
     CHECK(!throws([] { parseConfig(monitorJson("")); }));
     CHECK(!throws([] { parseConfig(monitorJson(R"(,"sideBarWidth":48)")); }));
@@ -280,6 +284,7 @@ void testTaskbarLayouts() {
         CHECK(layout.trayUiVtable && layout.getMinSize && layout.updateSecondarySize);
         CHECK(layout.siteVtables[0] && layout.siteVtables[1]);
         CHECK(layout.taskBandFlags);
+        CHECK(layout.bottomOnlyFeatureStates[0] && layout.bottomOnlyFeatureStates[1]);
     }
 }
 

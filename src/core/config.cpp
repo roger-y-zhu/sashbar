@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
 
 using namespace winrt::Windows::Data::Json;
 
@@ -249,6 +250,7 @@ Config parseConfig(std::string_view utf8) try {
 
     Config config;
     config.enabled = root.GetNamedBoolean(L"enabled");
+    if (root.HasKey(L"autoHide")) config.autoHide = root.GetNamedBoolean(L"autoHide");
     if (root.HasKey(L"mouse")) config.mouse = parseMouse(root.GetNamedObject(L"mouse"));
     config.monitors = parseMonitors(root.GetNamedArray(L"monitors"));
     if (root.HasKey(L"layoutPerSetup")) config.layoutPerSetup = root.GetNamedBoolean(L"layoutPerSetup");
@@ -280,6 +282,7 @@ std::string serialiseConfig(const Config& config) {
     }
     if (config.extras != Extras{}) root.Insert(L"extras", serialiseExtras(config.extras));
     if (config.mouse.any()) root.Insert(L"mouse", serialiseMouse(config.mouse));
+    if (config.autoHide) root.Insert(L"autoHide", JsonValue::CreateBooleanValue(true));
     return winrt::to_string(root.Stringify());
 }
 
@@ -313,9 +316,12 @@ void saveConfig(const std::filesystem::path& path, const Config& config) {
 }
 
 bool holdRestore(Config& config) {
-    if (!config.layoutPerSetup || !config.enabled) return false;
-    config.enabled = false;
-    return true;
+    bool held = std::exchange(config.autoHide, false);
+    if (config.layoutPerSetup && config.enabled) {
+        config.enabled = false;
+        held = true;
+    }
+    return held;
 }
 
 void holdRestore(const std::filesystem::path& path) {

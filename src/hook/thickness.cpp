@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <map>
 
+#include "core/monitors.h"
 #include "hook/explorer_objects.h"
 
 namespace {
@@ -75,6 +76,6 @@ void keepThicknessPerBar(bool enabled) {
     if (!enabled || replaced || !replaceMethods(true)) return;
     HWND bar = nullptr;
     while ((bar = FindWindowExW(nullptr, bar, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr) {
-        thicknesses.emplace(MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST), kNotReported);
+        thicknesses.emplace(monitorOfTaskbar(bar), kNotReported);
     }
 }
