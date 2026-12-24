@@ -109,13 +109,19 @@ std::vector<std::wstring> displayIds(const std::vector<MonitorInfo>& monitors) {
     return ids;
 }
 
+HMONITOR monitorOfTaskbar(HWND bar) {
+    const auto monitor = static_cast<HMONITOR>(GetPropW(bar, L"TaskbarMonitor"));
+    MONITORINFO info{sizeof(info)};
+    return monitor && GetMonitorInfoW(monitor, &info) ? monitor : MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST);
+}
+
 std::vector<TaskbarInfo> listTaskbars() {
     std::vector<TaskbarInfo> bars;
     for (const wchar_t* className : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"}) {
         for (HWND window = nullptr; (window = FindWindowExW(nullptr, window, className, nullptr)) != nullptr;) {
             TaskbarInfo bar;
             bar.window = window;
-            bar.monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+            bar.monitor = monitorOfTaskbar(window);
             MONITORINFO monitor{sizeof(monitor)};
             if (!GetWindowRect(window, &bar.bounds) || !GetMonitorInfoW(bar.monitor, &monitor)) continue;
             bar.edge = edgeOf(bar.bounds, monitor.rcMonitor);

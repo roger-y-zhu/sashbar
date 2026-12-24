@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/module_identity.h"
+#include "core/monitors.h"
 #include "core/taskbar_layout.h"
 #include "hook/autohide.h"
 #include "hook/combining.h"
@@ -88,7 +89,7 @@ bool watchApp() {
 const BarState* stateFor(HWND bar) {
     MONITORINFOEXW monitor{};
     monitor.cbSize = sizeof(monitor);
-    if (!GetMonitorInfoW(MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST), &monitor)) return nullptr;
+    if (!GetMonitorInfoW(monitorOfTaskbar(bar), &monitor)) return nullptr;
     for (DWORD i = 0; i < state.barCount; ++i) {
         if (wcsncmp(state.bars[i].device, monitor.szDevice, CCHDEVICENAME) == 0) return &state.bars[i];
     }

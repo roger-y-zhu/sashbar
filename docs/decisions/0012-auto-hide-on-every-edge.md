@@ -18,6 +18,8 @@ Windows 11 26H2 hides a taskbar automatically only when the main taskbar is at t
 
 While **Hide the taskbar automatically on every display** and custom widths and positions are on, the DLL writes both switches' cached values as off and re-registers auto-hide if Windows has it on. It puts the values back when either option is cleared, Sashbar exits or the app ends. Only the app changes Windows' auto-hide preference, always saving the original first. The app also turns auto-hide on once after attaching to a new Explorer. The rule in [0003](0003-language-and-architecture.md) still applies: an untested `Taskbar.dll` is left alone.
 
+A hidden taskbar sits mostly off its own display, so Sashbar asks each taskbar which display it belongs to, through the `TaskbarMonitor` window property that Explorer sets, and does not judge by where the window is.
+
 ## Consequences
 
 - The choice covers every display, as Windows' own setting does.
@@ -26,4 +28,4 @@ While **Hide the taskbar automatically on every display** and custom widths and 
 
 ## Testing needed
 
-In the virtual machine: hide and reveal on each edge of both displays, maximised windows before and after, Start and the tray while hidden, turning it off while hidden, exiting and killing the app while hidden, restarting and signing in again, and widths combined with hiding. Also: opening Settings while Windows' own auto-hide is already on changes nothing; Restore, then Undo, puts the values back; and uninstall and reinstall while hiding.
+In the virtual machine: hide and reveal on each edge of both displays, maximised windows before and after, Start and the tray while hidden, turning it off while hidden, exiting and killing the app while hidden, restarting and signing in again, and widths combined with hiding. Also: opening Settings while Windows' own auto-hide is already on changes nothing; Restore, then Undo, puts the values back; and uninstall and reinstall while hiding. With displays side by side and stacked, put a hidden taskbar on the shared edge: it keeps its own width and see-through, and the settings window never reports that Windows cannot move it. With see-through and **Stay solid when maximised** on for one display, maximise and restore a window while the taskbars are hidden, then reveal them.
