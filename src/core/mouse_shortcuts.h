@@ -42,6 +42,20 @@ private:
     std::optional<std::pair<POINT, DWORD>> first_;
 };
 
+class HoverPacing {
+public:
+    static constexpr ULONGLONG kRestMs = 50;
+    static constexpr ULONGLONG kMovingMs = 150;
+
+    void moved(ULONGLONG now) { movedAt_ = now; }
+    void lookedUp(ULONGLONG now) { lookedUpAt_ = now; }
+    ULONGLONG dueAt() const;
+
+private:
+    ULONGLONG movedAt_ = 0;
+    ULONGLONG lookedUpAt_ = 0;
+};
+
 struct AppWindow {
     HWND window;
     std::wstring app;

@@ -9,6 +9,7 @@
 #include <winrt/base.h>
 
 #include <algorithm>
+#include <chrono>
 #include <clocale>
 #include <condition_variable>
 #include <cstdlib>
@@ -58,6 +59,7 @@ struct Event {
     int delta = 0;
     DWORD time = 0;
     Button button;
+    bool moved = false;
 };
 
 struct Hit {
@@ -461,13 +463,12 @@ private:
         {
             const std::lock_guard lock(mutex_);
             if (event.kind == Kind::hover) {
-                const auto queued = std::ranges::find(queue_, Kind::hover, &Event::kind);
-                if (queued != queue_.end()) {
-                    *queued = event;
-                    return;
-                }
+                const bool waiting = hover_.has_value();
+                hover_ = event;
+                if (waiting) return;
+            } else {
+                queue_.push_back(event);
             }
-            queue_.push_back(event);
         }
         wake_.notify_one();
     }
@@ -481,6 +482,8 @@ private:
                 hit = hit_;
                 stale = GetTickCount64() - hitAt_ > kHitLifetimeMs;
             }
+            if (!stale) hover_.reset();
+            if (event.kind == Kind::hover && event.moved) pacing_.moved(GetTickCount64());
         }
         if (stale) post({Kind::hover, event.point, event.bar});
         return hit;
@@ -538,6 +541,7 @@ private:
         event.bar = barAt(info.pt);
         if (!event.bar) return false;
         const bool needsButtons = shortcuts_.middleClickClose || shortcuts_.cycleGroup || shortcuts_.scrollSwitch;
+        event.moved = message == WM_MOUSEMOVE;
         const Hit hit = needsButtons ? cached(event) : Hit{};
 
         if (message == WM_MOUSEWHEEL) {
@@ -580,18 +584,28 @@ private:
         const Inspector inspector;
         Actions actions(shortcuts_);
         DoubleClick clicks;
-        for (;;) {
-            Event event;
-            {
-                std::unique_lock lock(mutex_);
-                wake_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
-                if (stopping_) return;
-                event = queue_.front();
-                queue_.pop_front();
-            }
-            run(event, inspector, actions, clicks);
-        }
+        while (const auto event = next()) run(*event, inspector, actions, clicks);
     } catch (...) {
+    }
+
+    std::optional<Event> next() {
+        std::unique_lock lock(mutex_);
+        while (!stopping_) {
+            if (!queue_.empty()) {
+                Event event = std::move(queue_.front());
+                queue_.pop_front();
+                return event;
+            }
+            if (!hover_) {
+                wake_.wait(lock);
+                continue;
+            }
+            const ULONGLONG now = GetTickCount64();
+            const ULONGLONG due = pacing_.dueAt();
+            if (now >= due) return std::exchange(hover_, std::nullopt);
+            wake_.wait_for(lock, std::chrono::milliseconds(due - now));
+        }
+        return std::nullopt;
     }
 
     void run(const Event& event, const Inspector& inspector, Actions& actions, DoubleClick& clicks) {
@@ -604,11 +618,13 @@ private:
             actions.wheel(event, TaskbarTarget::unknown);
             return;
         }
+        if (event.kind == Kind::hover && barAt(event.point) != event.bar) return;
         const Hit hit = inspector.hit(event.point, event.bar ? event.bar : barAt(event.point));
         {
             const std::lock_guard lock(mutex_);
             hit_ = hit;
             hitAt_ = GetTickCount64();
+            pacing_.lookedUp(hitAt_);
         }
         if (event.kind == Kind::wheel) actions.wheel(event, hit.target);
         if (event.kind == Kind::middlePress) {
@@ -638,6 +654,8 @@ private:
     std::mutex mutex_;
     std::condition_variable wake_;
     std::deque<Event> queue_;
+    std::optional<Event> hover_;
+    HoverPacing pacing_;
     bool stopping_ = false;
     Hit hit_;
     ULONGLONG hitAt_ = 0;

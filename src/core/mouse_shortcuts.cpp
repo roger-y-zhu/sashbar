@@ -52,6 +52,8 @@ bool DoubleClick::click(POINT point, DWORD time, DWORD maxDelay, SIZE area) {
     return false;
 }
 
+ULONGLONG HoverPacing::dueAt() const { return std::min(movedAt_ + kRestMs, lookedUpAt_ + kMovingMs); }
+
 const std::vector<AppWindow>& WindowOrder::update(const std::vector<AppWindow>& open) {
     std::erase_if(order_, [&](const AppWindow& known) {
         return std::ranges::none_of(open, [&](const AppWindow& window) { return window.window == known.window; });
