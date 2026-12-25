@@ -22,6 +22,8 @@ The settings window was one long page. Each display's options sat on it, and the
 - **Reset to default** replaces **Restore original taskbar** and **Undo restore**. It asks for confirmation once. It clears Sashbar's settings on every display, puts Windows' taskbar settings back to how they were before Sashbar, and stops starting at sign-in. It has no undo. This supersedes that part of [0007](0007-change-windows-own-settings.md) and [0009](0009-apply-settings-straight-away.md).
 - The window uses plain Win32 controls. No new UI framework is added.
 - The window follows Windows light and dark mode, high contrast and the Windows text size. The dark theme uses `SetWindowTheme` class names, such as `DarkMode_Explorer` and `DarkMode_CFD`, that Microsoft does not document. Check the dark theme after each Windows update.
+- The confirmation is the standard Windows task dialog, which stays light in dark mode.
+- While **Use custom taskbar** is off, the settings that only work with it on are greyed. The old Extras dialog left them editable.
 - The config format does not change.
 
 ## Consequences

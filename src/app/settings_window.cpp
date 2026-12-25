@@ -100,6 +100,7 @@ struct Settings {
     std::optional<DisplayControls> display;
     SharedControls shared;
     std::vector<HWND> pageControls;
+    std::vector<HWND> footerControls;
     std::vector<WindowsChoice> windowsChoices;
     Config config;
     std::filesystem::path configFile;
@@ -114,6 +115,7 @@ struct Settings {
     int width = 0;
     int height = 0;
     int footer = 0;
+    int textScale = 100;
     ScrollView view;
 };
 
@@ -126,7 +128,7 @@ RECT workArea();
 std::wstring textOf(HWND control);
 
 int scaled(int value) {
-    return MulDiv(value, static_cast<int>(GetDpiForWindow(settings.window)) * textScale(), 96 * 100);
+    return MulDiv(value, static_cast<int>(GetDpiForWindow(settings.window)) * settings.textScale, 96 * 100);
 }
 
 HWND add(const wchar_t* type, const wchar_t* text, DWORD style, int x, int y, int width, int height, int id = 0,
@@ -143,7 +145,7 @@ void createFonts() {
     NONCLIENTMETRICSW metrics{sizeof(metrics)};
     const UINT dpi = GetDpiForWindow(settings.window);
     SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi);
-    metrics.lfMessageFont.lfHeight = -MulDiv(9, static_cast<int>(dpi) * textScale(), 72 * 100);
+    metrics.lfMessageFont.lfHeight = -MulDiv(9, static_cast<int>(dpi) * settings.textScale, 72 * 100);
     if (settings.font) DeleteObject(settings.font);
     if (settings.heading) DeleteObject(settings.heading);
     settings.font = CreateFontIndirectW(&metrics.lfMessageFont);
@@ -466,6 +468,7 @@ void updateFields() {
 }
 
 void addFooter() {
+    const size_t pageCount = settings.pageControls.size();
     const int top = settings.footer;
     themeControl(add(WC_STATICW, L"", 0, kMargin, top, settings.width, 1, kLine));
     settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, top + 10, settings.width,
@@ -484,6 +487,8 @@ void addFooter() {
     themeControl(add(WC_BUTTONW, L"Reset to &default", WS_TABSTOP, right - 96 - 150, buttons, 142, 28, kReset));
     themeControl(add(WC_BUTTONW, L"&Close", WS_TABSTOP, right - 88, buttons, 88, 28, IDCANCEL));
     settings.height = buttons + 28 + kMargin;
+    settings.footerControls.assign(settings.pageControls.begin() + pageCount, settings.pageControls.end());
+    settings.pageControls.resize(pageCount);
 }
 
 void showPage() {
@@ -491,7 +496,9 @@ void showPage() {
     scrollTo(settings.window, settings.view, {});
     clearPage();
     addPage(shownMonitor());
-    addFooter();
+    for (const HWND control : settings.footerControls) {
+        SetWindowPos(control, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
     updateFields();
     updateStatus();
     fitScrolling(settings.window, settings.view, {scaled(settings.width + 2 * kMargin), scaled(settings.height)});
@@ -556,6 +563,8 @@ void layOut() {
     themeControl(settings.pages);
     describe(settings.pages, L"Displays", L"");
     SendMessageW(settings.pages, LB_SETITEMHEIGHT, 0, scaled(32));
+    SetWindowPos(settings.pages, nullptr, 0, 0, scaled(kListWidth), rows * scaled(32),
+                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     for (size_t i = 0; i < settings.displays.size(); ++i) {
         SendMessageW(settings.pages, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(pageName(i).c_str()));
     }
@@ -584,6 +593,7 @@ void build() {
     settings.problem.clear();
     refreshPalette();
     themeWindow(settings.window);
+    settings.textScale = textScale();
     createFonts();
     const POINT scrolled = settings.view.offset;
     settings.view.offset = {};
@@ -751,7 +761,8 @@ bool confirmReset() {
     dialog.pszWindowTitle = L"Sashbar";
     dialog.pszMainInstruction = L"Reset to default?";
     dialog.pszContent =
-        L"This clears Sashbar's settings on every display and puts your taskbar back to how it was before Sashbar.";
+        L"This clears Sashbar's settings on every display, puts your taskbar back to how it was before Sashbar "
+        L"and stops Sashbar starting when you sign in.";
     dialog.cButtons = 1;
     dialog.pButtons = &reset;
     dialog.nDefaultButton = IDCANCEL;
@@ -912,7 +923,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             return colourControl(reinterpret_cast<HDC>(wParam), reinterpret_cast<HWND>(lParam), palette().fieldBrush,
                                  palette().field);
         case WM_SETTINGCHANGE:
-            if (wParam == SPI_SETHIGHCONTRAST ||
+            if (wParam == SPI_SETHIGHCONTRAST || textScale() != settings.textScale ||
                 (lParam && std::wstring_view(reinterpret_cast<const wchar_t*>(lParam)) == L"ImmersiveColorSet")) {
                 rebuild();
                 return 0;
@@ -931,6 +942,15 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             rebuild();
             return 0;
         case WM_DESTROY:
+            settings.pageControls.clear();
+            settings.footerControls.clear();
+            settings.windowsChoices.clear();
+            settings.display.reset();
+            settings.shared = {};
+            settings.mainPosition = nullptr;
+            settings.status = nullptr;
+            settings.restart = nullptr;
+            settings.focus = nullptr;
             settings.window = nullptr;
             return 0;
     }
