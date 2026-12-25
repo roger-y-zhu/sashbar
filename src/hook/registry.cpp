@@ -20,27 +20,12 @@ DWORD taskbarThread = 0;
 void** registryImport = nullptr;
 decltype(&RegGetValueW) realRegGetValue = nullptr;
 
-__declspec(noinline) ULONG_PTR rbxOfCaller(int depth) {
-    CONTEXT context{};
-    RtlCaptureContext(&context);
-    for (int frame = 0; frame <= depth; ++frame) {
-        DWORD64 imageBase = 0;
-        const auto function = RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
-        if (!function) return 0;
-        void* handlerData = nullptr;
-        DWORD64 establisherFrame = 0;
-        RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, context.Rip, function, &context, &handlerData,
-                         &establisherFrame, nullptr);
-    }
-    return context.Rbx;
-}
-
 LSTATUS WINAPI regGetValue(HKEY key, LPCWSTR subKey, LPCWSTR value, DWORD flags, LPDWORD type, PVOID data,
                            LPDWORD size) {
     if (GetCurrentThreadId() == taskbarThread && value && data && size && *size == sizeof(DWORD)) {
         for (const auto& entry : active) {
             if (wcscmp(value, entry.value) != 0) continue;
-            const ULONG_PTR caller = rbxOfCaller(entry.callerDepth);
+            const ULONG_PTR caller = registersOfCaller(entry.callerDepth).rbx;
             for (const auto& candidate : entry.overrides) {
                 if (candidate.callersRbx != caller) continue;
                 *static_cast<DWORD*>(data) = candidate.data;

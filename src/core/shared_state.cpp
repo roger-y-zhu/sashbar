@@ -5,11 +5,51 @@
 
 #include "core/extras.h"
 
+std::optional<bool> mainHiding(const Config& config, const std::vector<MonitorInfo>& monitors) {
+    for (const auto& monitor : monitors) {
+        const auto* const settings = config.find(monitor.id);
+        if (monitor.primary && settings && settings->autoHide) return *settings->autoHide == AutoHide::always;
+    }
+    return config.autoHide ? std::optional(true) : std::nullopt;
+}
+
+std::vector<Strip> reservedStrips(const Config& config, const std::vector<MonitorInfo>& monitors,
+                                  const std::vector<TaskbarInfo>& bars, bool windowsHides) {
+    std::vector<Strip> strips;
+    if (!config.enabled || !windowsHides || mainHiding(config, monitors) == false) return strips;
+    for (const auto& monitor : monitors) {
+        const auto* const settings = config.find(monitor.id);
+        if (monitor.primary || !settings || settings->autoHide != AutoHide::never) continue;
+        for (const auto& bar : bars) {
+            RECT visible{};
+            if (bar.monitor != monitor.handle || !IntersectRect(&visible, &bar.bounds, &monitor.bounds) ||
+                !EqualRect(&visible, &bar.bounds)) {
+                continue;
+            }
+            const bool side = bar.edge == Edge::left || bar.edge == Edge::right;
+            const LONG thickness = 1 + (side ? bar.bounds.right - bar.bounds.left : bar.bounds.bottom - bar.bounds.top);
+            RECT strip = monitor.bounds;
+            if (bar.edge == Edge::left) strip.right = strip.left + thickness;
+            if (bar.edge == Edge::top) strip.bottom = strip.top + thickness;
+            if (bar.edge == Edge::right) strip.left = strip.right - thickness;
+            if (bar.edge == Edge::bottom) strip.top = strip.bottom - thickness;
+            strips.push_back({monitor.device, bar.edge, strip});
+            break;
+        }
+    }
+    return strips;
+}
+
 SharedState planState(const Config& config, const std::vector<MonitorInfo>& monitors, const std::vector<TaskbarInfo>& bars,
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
                       bool onAllDisplays) {
     SharedState next{sizeof(SharedState)};
-    next.autoHide = config.enabled && config.autoHide;
+    const std::optional<bool> mainHides = mainHiding(config, monitors);
+    const bool anyHides = std::ranges::any_of(monitors, [&](const auto& monitor) {
+        const auto* const settings = config.find(monitor.id);
+        return settings && settings->autoHide ? *settings->autoHide == AutoHide::always : mainHides.value_or(false);
+    });
+    next.autoHide = config.enabled && anyHides;
     const Extras& extras = config.extras;
     if (config.enabled) {
         next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
@@ -24,8 +64,13 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
         const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
         const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
+        int hiding = kKeepHiding;
+        if (!monitor.primary && settings && settings->autoHide) {
+            const bool hides = *settings->autoHide == AutoHide::always;
+            if (mainHides != hides) hiding = hides ? 1 : 0;
+        }
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
-        const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine ||
+        const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine || hiding != kKeepHiding ||
                                 ((extras.changesExplorer() || (settings && settings->seeThrough)) && hasBar);
         const bool barExpected = hasBar || monitor.primary || onAllDisplays;
         if (!config.enabled || !changesBar || !barExpected || next.barCount == kMaxBars) continue;
@@ -36,6 +81,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         bar.combine = combine;
         bar.seeThrough = seeThroughFor(settings, std::ranges::find(maximised, monitor.handle) != maximised.end(),
                                        standDown);
+        bar.autoHide = hiding;
     }
     return next;
 }

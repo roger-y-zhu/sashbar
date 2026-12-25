@@ -72,15 +72,6 @@ private:
 
 const void* locationItemVtable = nullptr;
 
-void* settingsOf(HWND taskList) {
-    void* const window = objectOf(taskList);
-    if (!window) return nullptr;
-    void* const model = field<void*>(window, layout->taskListModel);
-    if (!model || !isInTaskbarModule(vtableOf(model))) return nullptr;
-    void* const settings = field<void*>(model, layout->modelSettings);
-    return settings && isInTaskbarModule(vtableOf(settings)) ? settings : nullptr;
-}
-
 void raiseChanged(void* settings) {
     struct Delegates {
         std::atomic<LONG> references;
@@ -121,20 +112,18 @@ bool setDrawnEdge(void* settings, const BarEdge* wanted) {
 void overrideEdges(std::span<const BarEdge> edges) {
     std::vector<RegistryOverride> reads;
     for (const auto& [bar, edge] : edges) {
-        if (!settingsOf(taskListOf(bar))) continue;
+        if (!taskbarSettingsOf(taskListOf(bar))) continue;
         reads.push_back({static_cast<ULONG_PTR>(GetWindowLongPtrW(bar, 0)), static_cast<DWORD>(edge)});
     }
     if (!overrideRegistryReads(L"TaskbarLocation", kTrayLoadDepth, std::move(reads))) edges = {};
 
     std::vector<HWND> changed;
-    HWND bar = nullptr;
-    while ((bar = FindWindowExW(nullptr, bar, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr) {
-        if (GetWindowThreadProcessId(bar, nullptr) != GetCurrentThreadId()) continue;
+    for (const HWND bar : secondaryBars()) {
         const BarEdge* wanted = nullptr;
         for (const auto& candidate : edges) {
             if (candidate.bar == bar) wanted = &candidate;
         }
-        void* const settings = settingsOf(taskListOf(bar));
+        void* const settings = taskbarSettingsOf(taskListOf(bar));
         if (settings && setDrawnEdge(settings, wanted)) changed.push_back(bar);
     }
     for (const HWND changedBar : changed) reloadSettings(changedBar);
@@ -142,7 +131,7 @@ void overrideEdges(std::span<const BarEdge> edges) {
 
 void reloadSettings(HWND bar) {
     const HWND taskList = taskListOf(bar);
-    void* const settings = settingsOf(taskList);
+    void* const settings = taskbarSettingsOf(taskList);
     if (const HWND band = GetParent(taskList)) SendMessageW(band, WM_SETTINGCHANGE, 0, 0);
     if (settings) raiseChanged(settings);
 }

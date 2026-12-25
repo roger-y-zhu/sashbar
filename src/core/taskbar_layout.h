@@ -26,6 +26,13 @@ struct TaskbarLayout {
 
     size_t taskBandFlags;
     size_t bottomOnlyFeatureStates[2];
+
+    size_t getAutoHideFlagsSlot;
+    size_t getAutoHideFlags;
+    size_t secondaryTrayVtable;
+    size_t checkSizeSlot;
+    size_t secondaryInterface;
+    size_t secondaryAutoHideFlags;
 };
 
 std::span<const TaskbarLayout> knownLayouts();
