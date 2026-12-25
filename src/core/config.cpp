@@ -4,7 +4,6 @@
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.Collections.h>
 
-#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -117,22 +116,6 @@ const MonitorConfig* findIn(const std::vector<MonitorConfig>& monitors, std::wst
     return nullptr;
 }
 
-MonitorConfig entryOf(const std::vector<MonitorConfig>& monitors, const std::wstring& id) {
-    const auto* const found = findIn(monitors, id);
-    return found ? *found : MonitorConfig{id};
-}
-
-void put(std::vector<MonitorConfig>& monitors, const MonitorConfig& entry) {
-    const auto found = std::ranges::find(monitors, entry.id, &MonitorConfig::id);
-    if (entry == MonitorConfig{entry.id}) {
-        if (found != monitors.end()) monitors.erase(found);
-    } else if (found != monitors.end()) {
-        *found = entry;
-    } else {
-        monitors.push_back(entry);
-    }
-}
-
 std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
     std::vector<MonitorConfig> monitors;
     for (const auto& value : array) {
@@ -168,32 +151,6 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
     return array;
 }
 
-Setup parseSetup(const JsonObject& object) {
-    Setup setup;
-    for (const auto& value : object.GetNamedArray(L"displays")) {
-        setup.displays.emplace_back(value.GetString());
-        if (setup.displays.back().empty()) throw std::runtime_error("a setup lists an empty display");
-    }
-    std::ranges::sort(setup.displays);
-    if (setup.displays.empty()) throw std::runtime_error("a setup lists no displays");
-    if (std::ranges::adjacent_find(setup.displays) != setup.displays.end()) {
-        throw std::runtime_error("a setup lists a display twice");
-    }
-    if (object.HasKey(L"mainEdge")) setup.mainEdge = parseEdge(object.GetNamedString(L"mainEdge"));
-    setup.monitors = parseMonitors(object.GetNamedArray(L"monitors"));
-    return setup;
-}
-
-JsonObject serialiseSetup(const Setup& setup) {
-    JsonArray displays;
-    for (const auto& display : setup.displays) displays.Append(JsonValue::CreateStringValue(display));
-    JsonObject object;
-    object.Insert(L"displays", displays);
-    if (setup.mainEdge) object.Insert(L"mainEdge", JsonValue::CreateStringValue(edgeName(*setup.mainEdge)));
-    object.Insert(L"monitors", serialiseMonitors(setup.monitors));
-    return object;
-}
-
 }
 
 const wchar_t* edgeName(Edge edge) { return kEdgeNames[static_cast<int>(edge)]; }
@@ -203,46 +160,7 @@ int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown) 
     return *monitor->seeThrough;
 }
 
-const Setup* Config::setupFor(const std::vector<std::wstring>& displays) const {
-    if (!layoutPerSetup) return nullptr;
-    for (const auto& setup : setups) {
-        if (setup.displays == displays) return &setup;
-    }
-    return nullptr;
-}
-
-const MonitorConfig* Config::find(std::wstring_view monitorId, const std::vector<std::wstring>& displays) const {
-    const Setup* const setup = setupFor(displays);
-    return findIn(setup ? setup->monitors : monitors, monitorId);
-}
-
-void Config::remember(const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge,
-                      const std::vector<MonitorConfig>& layout) {
-    if (!layoutPerSetup || displays.empty()) return;
-    Setup next{displays, mainEdge, {}};
-    for (const auto& id : displays) put(next.monitors, entryOf(layout, id));
-    const auto found = std::ranges::find(setups, displays, &Setup::displays);
-    if (found != setups.end()) *found = std::move(next);
-    else setups.push_back(std::move(next));
-}
-
-Config Config::effective(const std::vector<std::wstring>& displays) const {
-    Config result = *this;
-    if (const Setup* const setup = setupFor(displays)) {
-        for (const auto& id : displays) put(result.monitors, entryOf(setup->monitors, id));
-    }
-    return result;
-}
-
-void Config::adopt(const Config& changed, const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge) {
-    const Config shown = effective(displays);
-    enabled = changed.enabled;
-    for (const auto& id : displays) {
-        const MonitorConfig entry = entryOf(changed.monitors, id);
-        if (entry != entryOf(shown.monitors, id)) put(monitors, entry);
-    }
-    remember(displays, mainEdge, changed.monitors);
-}
+const MonitorConfig* Config::find(std::wstring_view monitorId) const { return findIn(monitors, monitorId); }
 
 Config parseConfig(std::string_view utf8) try {
     const auto root = JsonObject::Parse(winrt::to_hstring(utf8));
@@ -253,16 +171,6 @@ Config parseConfig(std::string_view utf8) try {
     if (root.HasKey(L"autoHide")) config.autoHide = root.GetNamedBoolean(L"autoHide");
     if (root.HasKey(L"mouse")) config.mouse = parseMouse(root.GetNamedObject(L"mouse"));
     config.monitors = parseMonitors(root.GetNamedArray(L"monitors"));
-    if (root.HasKey(L"layoutPerSetup")) config.layoutPerSetup = root.GetNamedBoolean(L"layoutPerSetup");
-    if (root.HasKey(L"setups")) {
-        for (const auto& value : root.GetNamedArray(L"setups")) {
-            Setup setup = parseSetup(value.GetObject());
-            if (std::ranges::any_of(config.setups, [&](const Setup& other) { return other.displays == setup.displays; })) {
-                throw std::runtime_error("a setup is listed twice");
-            }
-            config.setups.push_back(std::move(setup));
-        }
-    }
     if (root.HasKey(L"extras")) config.extras = parseExtras(root.GetNamedObject(L"extras"));
     return config;
 } catch (const winrt::hresult_error& error) {
@@ -274,12 +182,6 @@ std::string serialiseConfig(const Config& config) {
     root.Insert(L"version", JsonValue::CreateNumberValue(kVersion));
     root.Insert(L"enabled", JsonValue::CreateBooleanValue(config.enabled));
     root.Insert(L"monitors", serialiseMonitors(config.monitors));
-    if (config.layoutPerSetup) root.Insert(L"layoutPerSetup", JsonValue::CreateBooleanValue(true));
-    if (!config.setups.empty()) {
-        JsonArray setups;
-        for (const auto& setup : config.setups) setups.Append(serialiseSetup(setup));
-        root.Insert(L"setups", setups);
-    }
     if (config.extras != Extras{}) root.Insert(L"extras", serialiseExtras(config.extras));
     if (config.mouse.any()) root.Insert(L"mouse", serialiseMouse(config.mouse));
     if (config.autoHide) root.Insert(L"autoHide", JsonValue::CreateBooleanValue(true));
@@ -315,14 +217,7 @@ void saveConfig(const std::filesystem::path& path, const Config& config) {
     }
 }
 
-bool holdRestore(Config& config) {
-    bool held = std::exchange(config.autoHide, false);
-    if (config.layoutPerSetup && config.enabled) {
-        config.enabled = false;
-        held = true;
-    }
-    return held;
-}
+bool holdRestore(Config& config) { return std::exchange(config.autoHide, false); }
 
 bool turnOff(Config& config) {
     const bool held = holdRestore(config);

@@ -47,7 +47,7 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 | `sashbar attach config.json` | Starts the tray icon and applies this file, without opening the settings window. |
 | `sashbar startup on config.json` | Runs `attach` with this file at every sign-in. |
 | `sashbar startup off` | Stops that |
-| `sashbar restore` | Puts back the original Windows taskbar settings and stops automatic start. It does not close a running app, but turns custom widths, positions, combining and extras off in it. It also clears the saved auto-hide choice. If separate layouts per display set are on, it also turns custom widths and positions off, so that connecting a display does not undo the restore. |
+| `sashbar restore` | Puts back the original Windows taskbar settings and stops automatic start. It does not close a running app, but turns custom widths, positions, combining and extras off in it. It also clears the saved auto-hide choice. |
 
 The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`. If you edit it by hand, restart the app. The original Windows settings are saved in the registry under `HKCU\Software\Sashbar\Original`.
 
@@ -91,6 +91,6 @@ Code that touches the taskbar can leave a desktop hard to use, so:
 
 ## Manual recovery
 
-1. Right-click the tray icon and choose "Exit and turn off custom widths, positions and combining", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
+1. Right-click the tray icon and choose "Exit and turn off custom changes", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
 2. If the taskbar is still wrong, restart "Windows Explorer" in Task Manager, or sign out and back in. The DLL does not reload without the app.
 3. To put back the original Windows taskbar settings, choose "Restore original taskbar" in the settings window or run `sashbar restore`. You can also change them in Settings > Personalisation > Taskbar.

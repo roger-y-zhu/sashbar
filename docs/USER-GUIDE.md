@@ -45,39 +45,18 @@ Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has 
 
 Select **See-through...** in the settings window, choose a display and move the slider. At **Off** the taskbar looks as Windows draws it, and at 100% its background is fully clear. Icons and text stay solid. Tick **Solid when a window is maximised** to get the normal background back while a maximised window is on that display.
 
-It works on a taskbar you have changed in no other way, and follows the **Use custom widths, separate positions, combining and extras** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
+It works on a taskbar you have changed in no other way, and follows the **Use custom widths, positions and extras** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
 
 Clear taskbars can make text hard to read on a busy or light wallpaper. Lower the strength if so.
-
-## One-click layouts
-
-The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once. Other displays stay where they are. A layout that needs custom widths or positions also turns **Use custom widths, separate positions, combining and extras** back on, together with your saved settings for every display. **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
-
-| Layout | Position | Width | Buttons |
-| --- | --- | --- | --- |
-| Slim icons | Left | Windows default | Always combined |
-| Side with titles | Left | 170 | Never combined |
-| Bottom with labels | Bottom | Unchanged | Never combined |
-| Windows standard | Bottom | Windows default | Always combined |
-
-On the main display, **Bottom with labels** also aligns the taskbar buttons to the left, and **Windows standard** centres them.
-
-## Different layouts when docked and undocked
-
-1. Tick **Remember a separate layout for each set of displays**.
-2. The layout you have now is remembered for the displays that are connected.
-3. Connect or disconnect your displays and change the layout. The change is remembered for that arrangement.
-
-Sashbar switches about two seconds after your displays change. It remembers each display's position, width and own combining choice, and the main taskbar's position. Settings that belong to Windows for all displays, such as the main display's combining, are not part of an arrangement. An arrangement you have not changed uses each display's last saved settings. The option is off unless you turn it on.
 
 ## Turn it off or remove it
 
 | To | Do this |
 | --- | --- |
 | Undo all taskbar changes | Select **Restore original taskbar** in the settings window. It also clears **Start when I sign in**. **Undo restore** brings your settings back while the window is open |
-| Stop the taskbar hiding | Clear **Hide the taskbar automatically on every display** |
-| Turn off the positions and widths | Clear **Use custom widths, separate positions, combining and extras** |
-| Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths, positions and combining**. Settings that belong to Windows, such as the main display's combining and hiding a bottom taskbar, stay as you chose them |
+| Stop the taskbar hiding | Clear **Auto-hide on every display** |
+| Turn off the positions and widths | Clear **Use custom widths, positions and extras** |
+| Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom changes**. Settings that belong to Windows, such as the main display's combining and hiding a bottom taskbar, stay as you chose them |
 | Remove Sashbar | Follow the steps below |
 
 To remove Sashbar, do not just delete the folder: that leaves your changed Windows settings and the sign-in task behind.
@@ -103,7 +82,7 @@ Widths, see-through taskbars, and separate positions and combining for other dis
 
 Putting the taskbar anywhere but the bottom also needs Windows to support it. Microsoft began adding this with the [August 2026 preview update, KB5120998](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/08/kb5120998-windows-11-24h2-25h2-update), and releases such features in stages, so two PCs on the same build can differ. If **Settings > Personalisation > Taskbar > Taskbar behaviours** has no **Taskbar position** option, your PC cannot move its taskbar yet. Open **Settings > Windows Update**, install everything offered, restart, then look again. In one test, a single ordinary update added the option without "Get the latest updates as soon as they're available". Because of the staged release, it may not do so on every PC.
 
-Sashbar finds this out by checking whether the main taskbar moved, so it cannot tell until you choose a position for the main display. About five seconds later, if the taskbar has not moved, the settings window says so and turns off the position lists, side widths and side layouts.
+Sashbar finds this out by checking whether the main taskbar moved, so it cannot tell until you choose a position for the main display. About five seconds later, if the taskbar has not moved, the settings window says so and turns off the position lists and side widths.
 
 ## Extras
 
@@ -115,11 +94,11 @@ Select **Extras...** in the settings window. Everything there is off until you t
 - **Tighter tray icons:** less space around notification area icons on top and bottom taskbars
 - **Hide the Start button:** the Windows key still opens Start
 
-Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, separate positions, combining and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
+Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, positions and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
 
 ## Known limitations
 
-- Windows itself only hides a taskbar at the bottom. **Hide the taskbar automatically on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, separate positions, combining and extras** selected.
+- Windows itself only hides a taskbar at the bottom. **Auto-hide on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, positions and extras** selected.
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps. On a narrow side taskbar the tray icons stack and the date text shrinks. At a width of 48 the network and speaker icons lose a few pixels.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.

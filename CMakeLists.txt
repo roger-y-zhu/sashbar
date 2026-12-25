@@ -16,7 +16,6 @@ add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WIN
 add_library(core STATIC
   src/core/config.cpp
   src/core/extras.cpp
-  src/core/layouts.cpp
   src/core/loaded_module.cpp
   src/core/monitors.cpp
   src/core/mouse_shortcuts.cpp
@@ -37,7 +36,7 @@ target_link_libraries(core PUBLIC user32 advapi32 shell32 windowsapp)
 add_library(hook SHARED src/hook/hook.cpp src/hook/autohide.cpp src/hook/combining.cpp src/hook/edges.cpp src/hook/registry.cpp src/hook/explorer_objects.cpp src/hook/extras.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
 target_link_libraries(hook PRIVATE core comctl32)
 
-add_executable(app src/app/main.cpp src/app/extras_dialog.cpp src/app/layout_cards.cpp src/app/look_watch.cpp
+add_executable(app src/app/main.cpp src/app/extras_dialog.cpp src/app/look_watch.cpp
   src/app/mouse_input.cpp
   src/app/restart_explorer.cpp src/app/scroll_view.cpp src/app/see_through_dialog.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/app.manifest src/app/app.rc)
 target_link_libraries(app PRIVATE core secur32 comctl32 dwmapi oleacc oleaut32 rstrtmgr)
