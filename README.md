@@ -16,17 +16,17 @@ For example, keep a vertical taskbar with labels on your main monitor, and a com
 - **Width:** make a side taskbar narrower or wider than Windows allows. With labels on, Windows keeps it at 160; at 100 it takes 37.5% less room and still shows the start of each name.
 - **Buttons:** combine them into icons always, only when the taskbar is full, or never, so each window shows its title.
 - **See-through:** fade the taskbar background as much as you like on each monitor, with the option to turn solid when a window is maximised.
-- **Auto-hide:** hide the taskbar on any edge, including the top and sides.
+- **Auto-hide:** hide the taskbar on any edge, including the top and sides. One setting covers every monitor.
 - **Layouts:** pick one of four with a click, and have Sashbar remember a different one for when you dock or undock.
-- **Extras:** scroll to change the volume, middle-click to close a window, shrink the clock or change its date format, tighten the tray icons or hide the Start button. All are off until you turn them on.
+- **Extras:** scroll to change the volume, middle-click to close a window, shrink the clock or change its date format, tighten the tray icons or hide the Start button. All apply to every monitor and are off until you turn them on.
 
-It keeps the normal Windows taskbar and adjusts it, and one button puts your original settings back. See [how much memory and processor time it uses](docs/RESOURCE-USAGE.md).
+It keeps the normal Windows taskbar and adjusts it, and one button puts your original settings back. It can start when you sign in. See [how much memory and processor time it uses](docs/RESOURCE-USAGE.md).
 
 <img src="docs/images/settings.png" alt="The Sashbar settings window" width="464">
 
 ## Good to know
 
-- Custom widths, see-through and some other features work only on [Windows builds Sashbar has been tested with](docs/USER-GUIDE.md#compatibility).
+- Custom widths, separate positions, see-through and some other features work only on [Windows builds Sashbar has been tested with](docs/USER-GUIDE.md#compatibility).
 - Moving the taskbar off the bottom needs a [recent Windows 11 update](docs/USER-GUIDE.md#moving-the-taskbar) that has not reached every PC. If yours lacks it, run Windows Update.
 - You can undo every change with **Restore original taskbar** in the settings window.
 
