@@ -25,6 +25,7 @@ constexpr int kFlagsCallerDepth = 1;
 constexpr UINT kHidingFlag = 0x1;
 constexpr ULONG_PTR kSettingsInterface = 0x10;
 constexpr UINT kAppBarCallback = WM_USER + 1;
+constexpr LPARAM kTaskbarAppBar = 0x42;
 
 using GetAutoHideFlags = UINT (*)(void* host);
 using CheckSize = void (*)(void* secondaryTray, int force);
@@ -107,7 +108,8 @@ void releaseSpace(HWND bar) {
     data.hWnd = bar;
     data.uCallbackMessage = kAppBarCallback;
     data.uEdge = ABE_TOP;
-    data.rc = {monitor.rcMonitor.left, monitor.rcMonitor.top, monitor.rcMonitor.left, monitor.rcMonitor.top};
+    data.lParam = kTaskbarAppBar;
+    data.rc = {monitor.rcMonitor.left, monitor.rcMonitor.top, monitor.rcMonitor.left + 1, monitor.rcMonitor.top + 1};
     SHAppBarMessage(ABM_NEW, &data);
     SHAppBarMessage(ABM_SETPOS, &data);
     SHAppBarMessage(ABM_REMOVE, &data);

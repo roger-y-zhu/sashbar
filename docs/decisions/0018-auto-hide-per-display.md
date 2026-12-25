@@ -22,10 +22,11 @@ The config stores an optional choice per display, `"never"` or `"always"`, so an
 
 While Windows' own setting is on, Explorer leaves every taskbar out of every work area, including one the DLL keeps visible. For each other display set to stay visible, the app registers its own app bar along the same edge, and removes it when that display no longer needs it. The app bar is one pixel thicker than the taskbar. Explorer takes the taskbar's own app bar out of the request, and without the extra pixel an empty rectangle would be left, which some builds ignore.
 
-While Windows' own setting is off, Explorer keeps space free on another display only for its taskbar's app bar. A taskbar there that hides can keep that app bar after an edge change, leaving an empty strip. After each apply or taskbar settings change, and for a few seconds more, the DLL registers, empties and removes the app bar of every hidden taskbar on another display. Removing it makes Explorer work out that display's work area again.
+While Windows' own setting is off, Explorer works out the work area of another display only if it finds an app bar there that is marked as a taskbar's (`lParam` 0x42) and has a rectangle. A taskbar that hides removes its app bar, so Explorer leaves the old work area, with its empty strip, in place. After each apply or taskbar settings change, and for a few seconds more, the DLL registers a marked app bar one pixel square for every hidden taskbar on another display, then removes it. Explorer works out the work area while it exists, and a single pixel takes nothing from it. Read from `explorer.exe` 10.0.26100 in `CTray::RecomputeWorkArea`.
 
 ## Consequences
 
+- While Windows' own setting is off, another program's app bar that appears on a display with a hidden taskbar isn't taken out of its work area until the next apply or taskbar settings change.
 - A maximised window on such a display stops one pixel short of its taskbar.
 - Displays other than the main one need custom widths, positions and extras turned on and a tested taskbar version.
 - The caller is recognised by register values specific to one `Taskbar.dll` build, checked by `tools/taskbar_build.py`.
