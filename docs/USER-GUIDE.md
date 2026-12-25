@@ -8,6 +8,8 @@
 
 To open the settings again, select the Sashbar icon near the clock, which may be among the hidden icons, or run `sashbar.exe` again. Nothing is added to the Start menu.
 
+The settings window follows Windows light and dark mode, high contrast and the Windows text size.
+
 Sashbar is not signed, so Windows may show a "Windows protected your PC" warning. Only continue if you downloaded it from this repository.
 
 If you move the folder, clear **Start when I sign in** and tick it again, because it remembers where `sashbar.exe` was.
@@ -25,7 +27,7 @@ If you move the folder, clear **Start when I sign in** and tick it again, becaus
 
 ## Mouse shortcuts
 
-Select **Extras...** in the settings window and use the Mouse group. Every shortcut is off until you turn it on, and each change applies straight away. **Restore original taskbar** turns them all off.
+Select **All displays** in the settings window and use the Mouse group. Every shortcut is off until you turn it on, and each change applies straight away. **Reset to default** turns them all off.
 
 Middle-click to close closes exactly that window on a button that is not combined. On a combined button with one window it opens the button's menu and chooses "Close window", so you may see the menu flash. If Sashbar cannot find that choice, or the button under the pointer has changed, nothing closes. After a close it ignores middle-clicks for a second.
 
@@ -43,29 +45,29 @@ Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has 
 
 ## See-through taskbars
 
-Select **See-through...** in the settings window, choose a display and move the slider. At **Off** the taskbar looks as Windows draws it, and at 100% its background is fully clear. Icons and text stay solid. Tick **Solid when a window is maximised** to get the normal background back while a maximised window is on that display.
+Select a display in the list on the left of the settings window. Under **Look**, move the **See-through** slider. At **Off** the taskbar looks as Windows draws it, and at 100% its background is fully clear. Icons and text stay solid. Tick **Solid when a window is maximised** to get the normal background back while a maximised window is on that display.
 
-It works on a taskbar you have changed in no other way, and follows the **Use custom widths, positions and extras** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
+It works on a taskbar you have changed in no other way, and follows the **Use custom taskbar** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
 
 Clear taskbars can make text hard to read on a busy or light wallpaper. Lower the strength if so.
 
 ## Floating taskbar
 
-Tick **Floating** under a display to lift its taskbar off the screen edge and round its corners. It works with a taskbar on any edge. Windows keeps the same space free for the taskbar; only its background is drawn smaller. It follows the **Use custom widths, positions and extras** box.
+On a display's page, under **Look**, tick **Floating** to lift its taskbar off the screen edge and round its corners. It works with a taskbar on any edge. Windows keeps the same space free for the taskbar; only its background is drawn smaller. It follows the **Use custom taskbar** box.
 
 ## Turn it off or remove it
 
 | To | Do this |
 | --- | --- |
-| Undo all taskbar changes | Select **Restore original taskbar** in the settings window. It also clears **Start when I sign in**. **Undo restore** brings your settings back while the window is open |
+| Undo all taskbar changes | Select **Reset to default** in the settings window and confirm. It clears Sashbar's settings on every display, puts your Windows taskbar settings back to how they were before Sashbar, and clears **Start when I sign in**. There is no undo |
 | Stop a taskbar hiding | Clear **Auto-hide** for that display |
-| Turn off the positions and widths | Clear **Use custom widths, positions and extras** |
+| Turn off the positions and widths | Clear **Use custom taskbar** |
 | Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom changes**. Settings that belong to Windows, such as the main display's combining and hiding a bottom taskbar, stay as you chose them |
 | Remove Sashbar | Follow the steps below |
 
 To remove Sashbar, do not just delete the folder: that leaves your changed Windows settings and the sign-in task behind.
 
-1. Select **Restore original taskbar** in the settings window. This puts your Windows settings back and stops Sashbar starting when you sign in.
+1. Select **Reset to default** in the settings window and confirm. This clears Sashbar's settings, puts your Windows settings back and stops Sashbar starting when you sign in.
 2. Right-click the tray icon and choose **Exit**.
 3. Sign out and back in, so Windows Explorer lets go of the DLL.
 4. Delete the folder. Delete `%LOCALAPPDATA%\Sashbar` too if you do not want to keep your settings.
@@ -88,9 +90,9 @@ Putting the taskbar anywhere but the bottom also needs Windows to support it. Mi
 
 Sashbar finds this out by checking whether the main taskbar moved, so it cannot tell until you choose a position for the main display. About five seconds later, if the taskbar has not moved, the settings window says so and turns off the position lists and side widths.
 
-## Extras
+## Clock, tray and Start
 
-Select **Extras...** in the settings window. Everything there is off until you turn it on. **Restore original taskbar** turns it all off again.
+Select **All displays** in the settings window. Everything in Clock and Tray and Start is off until you turn it on. **Reset to default** turns it all off again.
 
 - **Compact clock:** smaller text and a shorter date on side taskbars
 - **Seconds and weekday:** show them in the taskbar clock
@@ -98,14 +100,13 @@ Select **Extras...** in the settings window. Everything there is off until you t
 - **Tighter tray icons:** less space around notification area icons on top and bottom taskbars
 - **Hide the Start button:** the Windows key still opens Start
 
-Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, positions and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
+Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom taskbar" box. Seconds is a Windows setting, so it stays on until you turn it off or select **Reset to default**.
 
 ## Known limitations
 
-- Windows itself only hides a taskbar at the bottom. Sashbar's **Auto-hide** setting for each display extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, positions and extras** selected.
+- Windows itself only hides a taskbar at the bottom. Sashbar's **Auto-hide** setting for each display extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom taskbar** selected.
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps. On a narrow side taskbar the tray icons stack and the date text shrinks. At a width of 48 the network and speaker icons lose a few pixels.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.
 - Connecting or disconnecting a display while the settings window is open clears a width you are still typing.
-- The settings window has no dark mode.
 - Icon size and margins cannot be changed.

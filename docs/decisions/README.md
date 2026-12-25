@@ -10,9 +10,9 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0004](0004-configuration-format.md) | Configuration format | Accepted |
 | [0005](0005-name-the-project-sashbar.md) | Name the project Sashbar | Accepted |
 | [0006](0006-start-with-a-sign-in-task.md) | Start with a sign-in task | Accepted |
-| [0007](0007-change-windows-own-settings.md) | Change Windows' own settings where they exist | Accepted |
+| [0007](0007-change-windows-own-settings.md) | Change Windows' own settings where they exist | Accepted, partly superseded by 0019 |
 | [0008](0008-per-user-installer.md) | Use a per-user installer | Accepted |
-| [0009](0009-apply-settings-straight-away.md) | Apply settings straight away | Accepted |
+| [0009](0009-apply-settings-straight-away.md) | Apply settings straight away | Accepted, partly superseded by 0019 |
 | [0010](0010-layouts-per-display-setup.md) | Layouts for each set of displays | Removed |
 | [0012](0012-auto-hide-on-every-edge.md) | Lift Windows' bottom-only limit on auto-hide | Accepted, scope changed by 0018 |
 | [0013](0013-use-the-polyform-noncommercial-licence.md) | Use the PolyForm Noncommercial licence | Accepted |
@@ -20,3 +20,4 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0015](0015-float-the-taskbar-by-insetting-its-background.md) | Float the taskbar by drawing its background smaller | Proposed |
 | [0016](0016-rely-on-windows-update-for-the-movable-taskbar.md) | Rely on Windows Update for the movable taskbar | Accepted |
 | [0018](0018-auto-hide-per-display.md) | Choose auto-hide for each display | Proposed |
+| [0019](0019-settings-window.md) | List the displays in the settings window | Accepted |
