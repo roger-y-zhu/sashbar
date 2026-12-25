@@ -22,6 +22,8 @@ The config stores an optional choice per display, `"never"` or `"always"`, so an
 
 While Windows' own setting is on, Explorer leaves every taskbar out of every work area, including one the DLL keeps visible. For each other display set to stay visible, the app registers its own app bar along the same edge, and removes it when that display no longer needs it. The app bar is one pixel thicker than the taskbar. Explorer takes the taskbar's own app bar out of the request, and without the extra pixel an empty rectangle would be left, which some builds ignore.
 
+While Windows' own setting is off, Explorer keeps space free on another display only for its taskbar's app bar. A taskbar there that hides can keep that app bar after an edge change, leaving an empty strip. After each apply, and for a few seconds more, the DLL registers, empties and removes the app bar of every hidden taskbar on another display. Removing it makes Explorer work out that display's work area again.
+
 ## Consequences
 
 - A maximised window on such a display stops one pixel short of its taskbar.

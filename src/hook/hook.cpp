@@ -22,12 +22,16 @@
 namespace {
 
 constexpr UINT_PTR kSubclassId = 1;
+constexpr UINT_PTR kReleaseTimer = 0x53617368;
+constexpr UINT kReleaseMs = 500;
+constexpr int kReleasePasses = 6;
 
 SharedState state{};
 HWND mainBar{};
 HANDLE appProcess{};
 HANDLE appWait{};
 std::optional<POINT> pinnedFrom{};
+int releasePasses = 0;
 
 UINT applyMessage() {
     static const UINT message = RegisterWindowMessageW(kApplyMessage);
@@ -161,6 +165,17 @@ void keepOnOwnMonitor(HWND bar) {
     SetWindowPos(bar, nullptr, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+void releaseSoon() {
+    releaseHiddenSpace();
+    releasePasses = kReleasePasses;
+    SetTimer(mainBar, kReleaseTimer, kReleaseMs, nullptr);
+}
+
+void releaseAgain() {
+    releaseHiddenSpace();
+    if (--releasePasses <= 0) KillTimer(mainBar, kReleaseTimer);
+}
+
 bool applySettings() {
     if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
@@ -187,7 +202,10 @@ bool applySettings() {
     keepOnOwnMonitor(mainBar);
     const bool mainReady = !state.autoHide || isBarReady(mainBar);
     if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
-    if (mainReady) overrideHiding(hidingOf);
+    if (mainReady) {
+        overrideHiding(hidingOf);
+        releaseSoon();
+    }
     return mainReady && readyBars == state.barCount;
 }
 
@@ -197,6 +215,7 @@ void detach() {
     state.autoHide = 0;
     state.extras = {};
     applySettings();
+    KillTimer(mainBar, kReleaseTimer);
     RemoveWindowSubclass(mainBar, barProc, kSubclassId);
     unclip(mainBar);
 }
@@ -211,6 +230,10 @@ LRESULT CALLBACK barProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam
     }
     if (message == detachMessage()) {
         if (wParam == state.appProcessId) detach();
+        return 0;
+    }
+    if (message == WM_TIMER && wParam == kReleaseTimer) {
+        releaseAgain();
         return 0;
     }
     if (message == WM_WINDOWPOSCHANGING) {

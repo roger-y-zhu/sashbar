@@ -1,6 +1,7 @@
 #include "hook/autohide.h"
 
 #include <windows.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <array>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/monitors.h"
 #include "core/windows_settings.h"
 #include "hook/edges.h"
 #include "hook/explorer_objects.h"
@@ -22,6 +24,7 @@ constexpr LONG kFeatureStateCached = 0x6;
 constexpr int kFlagsCallerDepth = 1;
 constexpr UINT kHidingFlag = 0x1;
 constexpr ULONG_PTR kSettingsInterface = 0x10;
+constexpr UINT kAppBarCallback = WM_USER + 1;
 
 using GetAutoHideFlags = UINT (*)(void* host);
 using CheckSize = void (*)(void* secondaryTray, int force);
@@ -91,11 +94,29 @@ bool replaceFlags(bool replace) {
     return *slot == to || (*slot == from && writePointer(slot, to));
 }
 
+void* secondaryOf(void* tray) {
+    if (!tray) return nullptr;
+    void* const secondary = &field<std::byte>(tray, layout->secondaryInterface);
+    return vtableOf(secondary) == taskbarModule() + layout->secondaryTrayVtable ? secondary : nullptr;
+}
+
+void releaseSpace(HWND bar) {
+    MONITORINFO monitor{sizeof(monitor)};
+    if (!GetMonitorInfoW(monitorOfTaskbar(bar), &monitor)) return;
+    APPBARDATA data{sizeof(data)};
+    data.hWnd = bar;
+    data.uCallbackMessage = kAppBarCallback;
+    data.uEdge = ABE_TOP;
+    data.rc = {monitor.rcMonitor.left, monitor.rcMonitor.top, monitor.rcMonitor.left, monitor.rcMonitor.top};
+    SHAppBarMessage(ABM_NEW, &data);
+    SHAppBarMessage(ABM_SETPOS, &data);
+    SHAppBarMessage(ABM_REMOVE, &data);
+}
+
 void syncHiding(HWND bar, int choice) {
     void* const tray = objectOf(bar);
-    if (!tray) return;
-    void* const secondary = &field<std::byte>(tray, layout->secondaryInterface);
-    if (vtableOf(secondary) != taskbarModule() + layout->secondaryTrayVtable) return;
+    void* const secondary = secondaryOf(tray);
+    if (!secondary) return;
     const DWORD before = field<DWORD>(tray, layout->secondaryAutoHideFlags) & kHidingFlag;
     if (choice != kKeepHiding && before == static_cast<DWORD>(choice)) return;
     const auto* const methods = static_cast<const std::byte*>(vtableOf(secondary));
@@ -122,6 +143,13 @@ void overrideHiding(HidingChoice choice) {
     }
     overridden = std::move(chosen);
     if (overridden.empty()) replaceFlags(false);
+}
+
+void releaseHiddenSpace() {
+    for (const HWND bar : secondaryBars()) {
+        void* const tray = objectOf(bar);
+        if (secondaryOf(tray) && (field<DWORD>(tray, layout->secondaryAutoHideFlags) & kHidingFlag)) releaseSpace(bar);
+    }
 }
 
 void allowAutoHideOnAnyEdge(bool allow) {

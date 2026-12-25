@@ -5,3 +5,4 @@ using HidingChoice = int (*)(HWND bar);
 
 void allowAutoHideOnAnyEdge(bool allow);
 void overrideHiding(HidingChoice choice);
+void releaseHiddenSpace();
