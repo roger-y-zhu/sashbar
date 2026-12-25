@@ -5,11 +5,27 @@
 
 #include "core/extras.h"
 
+std::optional<bool> mainHiding(const Config& config, const std::vector<MonitorInfo>& monitors) {
+    for (const auto& monitor : monitors) {
+        const auto* const settings = config.find(monitor.id);
+        if (monitor.primary && settings && settings->autoHide) return settings->autoHide;
+    }
+    return config.autoHide ? std::optional(true) : std::nullopt;
+}
+
 SharedState planState(const Config& config, const std::vector<MonitorInfo>& monitors, const std::vector<TaskbarInfo>& bars,
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
                       bool onAllDisplays) {
     SharedState next{sizeof(SharedState)};
-    next.autoHide = config.enabled && config.autoHide;
+    const bool anyHides = config.autoHide || std::ranges::any_of(monitors, [&](const auto& monitor) {
+        const auto* const settings = config.find(monitor.id);
+        return settings && settings->autoHide.value_or(false);
+    });
+    next.autoHide = config.enabled && anyHides;
+    const bool mainChosen = std::ranges::any_of(monitors, [&](const auto& monitor) {
+        const auto* const settings = config.find(monitor.id);
+        return monitor.primary && settings && settings->autoHide;
+    });
     const Extras& extras = config.extras;
     if (config.enabled) {
         next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
@@ -24,8 +40,11 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
         const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
         const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
+        const bool hidingChosen = !monitor.primary && (mainChosen || (settings && settings->autoHide));
+        const int hiding = !hidingChosen ? kKeepHiding
+                           : (settings && settings->autoHide ? *settings->autoHide : config.autoHide) ? 1 : 0;
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
-        const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine ||
+        const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine || hiding != kKeepHiding ||
                                 ((extras.changesExplorer() || (settings && settings->seeThrough)) && hasBar);
         const bool barExpected = hasBar || monitor.primary || onAllDisplays;
         if (!config.enabled || !changesBar || !barExpected || next.barCount == kMaxBars) continue;
@@ -36,6 +55,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         bar.combine = combine;
         bar.seeThrough = seeThroughFor(settings, std::ranges::find(maximised, monitor.handle) != maximised.end(),
                                        standDown);
+        bar.autoHide = hiding;
     }
     return next;
 }

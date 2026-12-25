@@ -58,7 +58,7 @@ bool readState() {
         valid = copy.size == sizeof(copy) && copy.barCount <= kMaxBars;
         for (DWORD i = 0; valid && i < copy.barCount; ++i) {
             valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
-                    copy.bars[i].seeThrough <= 100;
+                    copy.bars[i].seeThrough <= 100 && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1;
         }
         if (valid) state = copy;
     }
@@ -98,6 +98,11 @@ const BarState* stateFor(HWND bar) {
         if (wcsncmp(state.bars[i].device, monitor.szDevice, CCHDEVICENAME) == 0) return &state.bars[i];
     }
     return nullptr;
+}
+
+int hidingOf(HWND bar) {
+    const BarState* settings = stateFor(bar);
+    return settings ? settings->autoHide : kKeepHiding;
 }
 
 void clipTo(HWND bar, RECT part, LONG width) {
@@ -173,10 +178,7 @@ bool applySettings() {
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
     };
     add(mainBar);
-    HWND bar = nullptr;
-    while ((bar = FindWindowExW(nullptr, bar, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr) {
-        if (GetWindowThreadProcessId(bar, nullptr) == GetCurrentThreadId()) add(bar);
-    }
+    for (const HWND bar : secondaryBars()) add(bar);
     keepThicknessPerBar(!edges.empty() || !widths.empty());
     overrideEdges(edges);
     overrideWidths(widths);
@@ -185,6 +187,7 @@ bool applySettings() {
     keepOnOwnMonitor(mainBar);
     const bool mainReady = !state.autoHide || isBarReady(mainBar);
     if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
+    if (mainReady) overrideHiding(hidingOf);
     return mainReady && readyBars == state.barCount;
 }
 

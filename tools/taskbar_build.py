@@ -48,12 +48,14 @@ RELIED_ON = [
     r"implementation::TaskbarModel::TaskbarModel\(",
     r"implementation::TaskbarSettings::TaskbarSettings\(",
     r"implementation::TaskbarSettings::Location\(void\)",
+    r"implementation::TaskbarSettings::DisplayMode\(",
     r"implementation::TaskbarSettings::Location\(enum",
     r"CSecondaryTaskBand::_LoadSettings\(",
     r"CSecondaryTaskBand::_RefreshSettings\(",
     r"CSecondaryTaskBand::v_WndProc\(",
     r"GetTaskbarGlomLevelFlags\(",
     r"TrayUI::GetAutoHideFlags\(",
+    r"CSecondaryTray::CheckSize\(",
     r"TrayUI::_Hide\(",
     r"implementation::TaskbarSettings::DisplayMode\(",
 ]
@@ -208,6 +210,23 @@ class Build:
         if read is None or writes != ["mov rbx, rcx"]:
             raise KeyError("CSecondaryTray::_LoadSettings no longer holds the tray in rbx when it reads the position")
 
+    def check_auto_hide_callers(self):
+        load = self.listing(self.find(r"CSecondaryTray::_LoadSettings\(")[0])
+        ask = next((at for at, line in enumerate(load) if re.fullmatch(r"mov rax, qword ptr \[rax \+ 0xb0\]", line)), None)
+        if ask is None or [line for line in load[:ask] if re.match(r"\w+ rbx,", line)] != ["mov rbx, rcx"]:
+            raise KeyError("CSecondaryTray::_LoadSettings no longer holds the tray in rbx when it asks about auto-hide")
+        size = self.listing(self.find(r"CSecondaryTray::CheckSize\(")[0])
+        inner = {int(m[1], 16) for line in size if (m := re.fullmatch(r"lea rdi, \[rbx - (0x[0-9a-f]+)\]", line))}
+        flags = {int(m[1], 16) for line, then in zip(size, size[1:]) if then == "and esi, 1" and (m := re.fullmatch(r"mov esi, dword ptr \[rbx \+ (0x[0-9a-f]+)\]", line))}
+        if "mov rbx, rcx" not in size or len(inner) != 1 or len(flags) != 1 or "mov rax, qword ptr [rax + 0xb0]" not in size:
+            raise KeyError("CSecondaryTray::CheckSize no longer reads auto-hide as expected")
+        shown = self.listing(self.find(r"implementation::TaskbarSettings::DisplayMode\(")[0])
+        hosted = any(re.fullmatch(r"mov rcx, qword ptr \[rdi \+ 0x8[0-9a-f]\]", line) for line in shown)
+        if not hosted or not {"mov rdi, rcx", "mov rax, qword ptr [rax + 0xb0]"}.issubset(shown):
+            raise KeyError("TaskbarSettings::DisplayMode no longer asks about auto-hide as expected")
+        inner, flags = inner.pop(), flags.pop()
+        return inner, inner + flags
+
     def layout(self):
         tray = self.symbol(TRAY_VTABLE)
         get_min_size = self.symbol("public: virtual void __cdecl TrayUI::GetMinSize(struct HMONITOR__*, struct tagSIZE *)")
@@ -220,6 +239,12 @@ class Build:
         if len(host_slots) != 1:
             raise KeyError("GetTaskbarHost is in a different slot in the two bands")
         self.check_registry_caller()
+        secondary_interface, secondary_flags = self.check_auto_hide_callers()
+        secondary = self.symbol("const CSecondaryTray::`vftable'{for `ISecondaryTray'}")
+        check_size = self.symbol("public: virtual void __cdecl CSecondaryTray::CheckSize(int)")
+        flags_thunk = self.symbol("[thunk]: public: virtual unsigned int __cdecl TrayUI::GetAutoHideFlags`adjustor{8}'(void)")
+        if self.slot_of(tray, flags_thunk) != 0xB0:
+            raise KeyError("TrayUI::GetAutoHideFlags is no longer in the slot the secondary tray asks")
         self.check_interface_offset()
         first_event = self.offsets(r"produce<.*implementation::TaskbarSettings.*::add_Changed\(", r"lea rcx, \[(?:rbx|r9) \+ (0x[0-9a-f]+)\]")
         self.check_second_event(first_event)
@@ -242,6 +267,12 @@ class Build:
             "settingsChangedEvents": [first_event, first_event + EVENT_SIZE],
             "taskBandFlags": self.offsets(r"CSecondaryTaskBand::_LoadSettings\(", r"lea rbx, \[rcx \+ (0x[0-9a-f]+)\]"),
             "bottomOnlyFeatureStates": [self.symbol(f"Feature_{feature}__private_cppFeatureState") for feature in BOTTOM_ONLY_FEATURES],
+            "getAutoHideFlagsSlot": self.slot_of(tray, flags_thunk),
+            "getAutoHideFlags": flags_thunk,
+            "secondaryTrayVtable": secondary,
+            "checkSizeSlot": self.slot_of(secondary, check_size),
+            "secondaryInterface": secondary_interface,
+            "secondaryAutoHideFlags": secondary_flags,
         }
 
 

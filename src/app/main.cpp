@@ -362,7 +362,7 @@ private:
     void apply() {
         const bool looks = watchLooks();
         const LRESULT result = attachment_.apply(looks_.conditions());
-        if (result == kAttached || result == kWaitingForBars) keepHiding();
+        if (result == kAttached || result == kWaitingForBars || result == kNothingToDo) keepHiding();
         if (result == kWaitingForBars && retries_-- > 0) {
             SetTimer(window_, kApplyTimer, kRetryMs, nullptr);
             return;
@@ -391,14 +391,16 @@ private:
 
     void keepHiding() {
         const Config& config = attachment_.config();
-        if (!config.enabled || !config.autoHide) {
-            hidingIn_ = 0;
+        const std::optional<bool> wanted = config.enabled ? mainHiding(config, listMonitors()) : std::nullopt;
+        if (!wanted) {
+            hidingApplied_.reset();
             return;
         }
-        if (hidingIn_ == attachment_.explorer()) return;
+        const std::pair applied{attachment_.explorer(), *wanted};
+        if (hidingApplied_ == applied) return;
         try {
-            changeAutoHide(true);
-            if (isAutoHideOn()) hidingIn_ = attachment_.explorer();
+            changeAutoHide(*wanted);
+            if (isAutoHideOn() == *wanted) hidingApplied_ = applied;
         } catch (const std::exception& error) {
             wprintf(L"%hs\n", error.what());
         }
@@ -409,7 +411,7 @@ private:
     LookWatch looks_;
     const bool supported_ = findLayout(installedTaskbarIdentity()) != nullptr;
     std::filesystem::path configFile_;
-    DWORD hidingIn_ = 0;
+    std::optional<std::pair<DWORD, bool>> hidingApplied_;
     bool onAllDisplays_ = readSetting(kTaskbarOnAllDisplays) != 0;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");

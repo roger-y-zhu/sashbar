@@ -22,6 +22,7 @@ struct MonitorConfig {
     std::optional<Combine> combine;
     std::optional<int> seeThrough;
     bool solidWhenMaximised = false;
+    std::optional<bool> autoHide;
     bool operator==(const MonitorConfig&) const = default;
 };
 
@@ -35,6 +36,7 @@ struct Config {
     const MonitorConfig* find(std::wstring_view monitorId) const;
 };
 
+MonitorConfig& entryFor(Config& config, std::wstring_view monitorId);
 int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown);
 
 Config parseConfig(std::string_view utf8);

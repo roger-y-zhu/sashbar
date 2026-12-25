@@ -54,7 +54,7 @@ Clear taskbars can make text hard to read on a busy or light wallpaper. Lower th
 | To | Do this |
 | --- | --- |
 | Undo all taskbar changes | Select **Restore original taskbar** in the settings window. It also clears **Start when I sign in**. **Undo restore** brings your settings back while the window is open |
-| Stop the taskbar hiding | Clear **Auto-hide on every display** |
+| Stop a taskbar hiding | Clear **Auto-hide** for that display |
 | Turn off the positions and widths | Clear **Use custom widths, positions and extras** |
 | Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom changes**. Settings that belong to Windows, such as the main display's combining and hiding a bottom taskbar, stay as you chose them |
 | Remove Sashbar | Follow the steps below |
@@ -98,7 +98,7 @@ Changes apply straight away. All except seconds, including the mouse shortcuts, 
 
 ## Known limitations
 
-- Windows itself only hides a taskbar at the bottom. **Auto-hide on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, positions and extras** selected.
+- Windows itself only hides a taskbar at the bottom. Sashbar's **Auto-hide** setting for each display extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, positions and extras** selected.
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps. On a narrow side taskbar the tray icons stack and the date text shrinks. At a width of 48 the network and speaker icons lose a few pixels.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.

@@ -53,13 +53,19 @@ void testConfig() {
     Config hiding;
     hiding.autoHide = true;
     CHECK(parseConfig(serialiseConfig(hiding)) == hiding);
+    hiding.monitors = {{L"A"}, {L"B"}, {L"C"}};
+    hiding.monitors[0].autoHide = true;
+    hiding.monitors[1].autoHide = false;
+    CHECK(parseConfig(serialiseConfig(hiding)) == hiding);
+    CHECK(&entryFor(hiding, L"B") == &hiding.monitors[1]);
+    CHECK(entryFor(hiding, L"D").id == L"D" && hiding.monitors.size() == 4);
     CHECK(throws([] { parseConfig(R"({"version":1,"enabled":true,"monitors":[],"autoHide":1})"); }));
 
     CHECK(!throws([] { parseConfig(monitorJson("")); }));
     CHECK(!throws([] { parseConfig(monitorJson(R"(,"sideBarWidth":48)")); }));
     CHECK(!throws([] { parseConfig(monitorJson(R"(,"sideBarWidth":400)")); }));
     for (const char* bad : {R"(,"sideBarWidth":47)", R"(,"sideBarWidth":401)", R"(,"sideBarWidth":96.5)",
-                            R"(,"sideBarWidth":"96")", R"(,"edge":"middle")", R"(,"combine":"sometimes")", R"(,"combine":1)", R"(,"edge":1)", R"(},{"id":"A")"}) {
+                            R"(,"sideBarWidth":"96")", R"(,"edge":"middle")", R"(,"autoHide":1)", R"(,"combine":"sometimes")", R"(,"combine":1)", R"(,"edge":1)", R"(},{"id":"A")"}) {
         CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
     }
     for (const char* bad : {"", "{", "[]", "{}", R"({"version":2,"enabled":true,"monitors":[]})",
@@ -108,6 +114,12 @@ void testConfigFile() {
     holdRestore(path);
     const Config held = loadConfig(path);
     CHECK(held.enabled && !held.autoHide && held.monitors == following.monitors);
+
+    Config mixed{true, {{L"A", {}, 96}}};
+    mixed.monitors[0].autoHide = true;
+    saveConfig(path, mixed);
+    holdRestore(path);
+    CHECK(!loadConfig(path).monitors[0].autoHide);
 
     saveConfig(path, first);
     holdRestore(path);
@@ -232,6 +244,9 @@ void testTaskbarLayouts() {
         CHECK(layout.siteVtables[0] && layout.siteVtables[1]);
         CHECK(layout.taskBandFlags);
         CHECK(layout.bottomOnlyFeatureStates[0] && layout.bottomOnlyFeatureStates[1]);
+        CHECK(layout.getAutoHideFlagsSlot % sizeof(void*) == 0 && layout.checkSizeSlot % sizeof(void*) == 0);
+        CHECK(layout.getAutoHideFlags && layout.secondaryTrayVtable);
+        CHECK(layout.secondaryInterface && layout.secondaryAutoHideFlags);
     }
 }
 
@@ -318,6 +333,10 @@ void testTurnOff() {
     CHECK(!turnOff(config));
     config.autoHide = true;
     CHECK(turnOff(config) && !config.autoHide);
+    config.monitors = {{L"A"}};
+    config.monitors[0].autoHide = false;
+    CHECK(turnOff(config) && !config.monitors[0].autoHide);
+    CHECK(!turnOff(config));
 }
 
 void testMoveCheck() {
@@ -374,6 +393,32 @@ void testPlannedState() {
     tidy.extras.hideStart = true;
     CHECK(planState(tidy, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 2);
     CHECK(planState(tidy, monitors, {}, {}, false, L"dd/MM/yyyy").barCount == 0);
+
+    const auto plan = [&](const Config& chosen) { return planState(chosen, monitors, bars, {}, false, L"dd/MM/yyyy"); };
+    Config hiding{true, {{L"A"}, {L"B"}}};
+    CHECK(!mainHiding(hiding, monitors) && plan(hiding).barCount == 0);
+    hiding.autoHide = true;
+    CHECK(mainHiding(hiding, monitors) == true && plan(hiding).autoHide && plan(hiding).barCount == 0);
+
+    hiding.autoHide = false;
+    hiding.monitors[1].autoHide = true;
+    const SharedState secondOnly = plan(hiding);
+    CHECK(!mainHiding(hiding, monitors) && secondOnly.autoHide && secondOnly.barCount == 1);
+    CHECK(secondOnly.bars[0].autoHide == 1 && std::wstring_view(secondOnly.bars[0].device) == L"\\\\.\\DISPLAY2");
+
+    hiding.monitors[0].autoHide = true;
+    hiding.monitors[1].autoHide = false;
+    const SharedState mainOnly = plan(hiding);
+    CHECK(mainHiding(hiding, monitors) == true && mainOnly.autoHide && mainOnly.barCount == 1);
+    CHECK(mainOnly.bars[0].autoHide == 0);
+
+    hiding.monitors[0].autoHide = false;
+    CHECK(mainHiding(hiding, monitors) == false && !plan(hiding).autoHide);
+    CHECK(plan(hiding).barCount == 1 && plan(hiding).bars[0].autoHide == 0);
+
+    hiding.enabled = false;
+    hiding.monitors[1].autoHide = true;
+    CHECK(!plan(hiding).autoHide && plan(hiding).barCount == 0);
 
     config.enabled = false;
     CHECK(planState(config, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);

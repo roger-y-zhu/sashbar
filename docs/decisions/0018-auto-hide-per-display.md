@@ -1,0 +1,26 @@
+# 0018: Choose auto-hide for each display
+
+Status: Proposed, 2026-12-25. Not yet tested on a real taskbar.
+
+## Context
+
+Windows has one auto-hide setting for all taskbars. Inside Explorer, each taskbar on another display keeps its own copy of the flags and reads them from the main taskbar through `GetAutoHideFlags`. It does so when it loads its settings and in `CheckSize`. The XAML taskbar asks the same function through `TaskbarSettings::DisplayMode`.
+
+## Options
+
+| Option | Verdict |
+| --- | --- |
+| Answer `GetAutoHideFlags` differently for each taskbar on another display | Chosen. Explorer keeps doing the hiding, the work area and full screen handling |
+| Hide and show windows from the app | Rejected, as in [0012](0012-auto-hide-on-every-edge.md) |
+| Write each taskbar's stored flags | Rejected. Explorer overwrites them from the main taskbar |
+
+## Decision
+
+Windows' own setting follows the main display's choice, and the app sets it after saving the original. For each other display with a different or explicit choice, the DLL replaces the `GetAutoHideFlags` slot in the `TrayUI` host table and changes only the hiding bit, only when the caller is that display's taskbar. It puts the slot back when no display needs it, when Sashbar exits and when the app ends.
+
+The config stores an optional choice per display. A display without one follows the old single choice, so nothing changes on update.
+
+## Consequences
+
+- Displays other than the main one need custom widths, positions and extras turned on and a tested taskbar version.
+- The caller is recognised by register values specific to one `Taskbar.dll` build, checked by `tools/taskbar_build.py`.

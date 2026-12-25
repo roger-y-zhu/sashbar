@@ -2,18 +2,33 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <iterator>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "core/windows_settings.h"
+#include "hook/edges.h"
 #include "hook/explorer_objects.h"
+#include "hook/protocol.h"
 
 namespace {
 
 constexpr LONG kFeatureEnabled = 0x1;
 constexpr LONG kFeatureStateCached = 0x6;
+constexpr int kFlagsCallerDepth = 1;
+constexpr UINT kHidingFlag = 0x1;
+constexpr ULONG_PTR kSettingsInterface = 0x10;
+
+using GetAutoHideFlags = UINT (*)(void* host);
+using CheckSize = void (*)(void* secondaryTray, int force);
+
+HidingChoice hidingChoice = nullptr;
+DWORD taskbarThread = 0;
+std::vector<HWND> overridden;
 
 std::optional<std::array<LONG, std::size(TaskbarLayout{}.bottomOnlyFeatureStates)>> originals;
 
@@ -45,6 +60,68 @@ void putBack() {
     originals.reset();
 }
 
+std::byte* taskbarModule() { return reinterpret_cast<std::byte*>(GetModuleHandleW(L"taskbar.dll")); }
+
+bool isBarOfCaller(HWND bar, const CallerRegisters& caller) {
+    const auto tray = static_cast<ULONG_PTR>(GetWindowLongPtrW(bar, 0));
+    if (!tray) return false;
+    if (caller.rbx == tray || caller.rbx == tray + layout->secondaryInterface) return true;
+    const auto settings = reinterpret_cast<ULONG_PTR>(taskbarSettingsOf(taskListOf(bar)));
+    return settings && caller.rdi == settings - kSettingsInterface;
+}
+
+__declspec(noinline) UINT autoHideFlags(void* host) {
+    const auto original = reinterpret_cast<GetAutoHideFlags>(taskbarModule() + layout->getAutoHideFlags);
+    if (GetCurrentThreadId() != taskbarThread) return original(host);
+    const CallerRegisters caller = registersOfCaller(kFlagsCallerDepth);
+    for (const HWND bar : secondaryBars()) {
+        if (!isBarOfCaller(bar, caller)) continue;
+        const int choice = hidingChoice(bar);
+        if (choice == kKeepHiding) break;
+        return (original(host) & ~kHidingFlag) | static_cast<UINT>(choice);
+    }
+    return original(host);
+}
+
+bool replaceFlags(bool replace) {
+    void** const slot = reinterpret_cast<void**>(taskbarModule() + layout->trayUiVtable + layout->getAutoHideFlagsSlot);
+    void* from = taskbarModule() + layout->getAutoHideFlags;
+    void* to = reinterpret_cast<void*>(&autoHideFlags);
+    if (!replace) std::swap(from, to);
+    return *slot == to || (*slot == from && writePointer(slot, to));
+}
+
+void syncHiding(HWND bar, int choice) {
+    void* const tray = objectOf(bar);
+    if (!tray) return;
+    void* const secondary = &field<std::byte>(tray, layout->secondaryInterface);
+    if (vtableOf(secondary) != taskbarModule() + layout->secondaryTrayVtable) return;
+    const DWORD before = field<DWORD>(tray, layout->secondaryAutoHideFlags) & kHidingFlag;
+    if (choice != kKeepHiding && before == static_cast<DWORD>(choice)) return;
+    const auto* const methods = static_cast<const std::byte*>(vtableOf(secondary));
+    (*reinterpret_cast<const CheckSize*>(methods + layout->checkSizeSlot))(secondary, 0);
+    if ((field<DWORD>(tray, layout->secondaryAutoHideFlags) & kHidingFlag) != before) reloadSettings(bar);
+}
+
+}
+
+void overrideHiding(HidingChoice choice) {
+    hidingChoice = choice;
+    taskbarThread = GetCurrentThreadId();
+    const auto bars = secondaryBars();
+    std::vector<HWND> chosen;
+    for (const HWND bar : bars) {
+        if (choice(bar) != kKeepHiding) chosen.push_back(bar);
+    }
+    if (chosen.empty() && overridden.empty()) return;
+    if (!chosen.empty() && !replaceFlags(true)) return;
+    for (const HWND bar : bars) {
+        if (choice(bar) != kKeepHiding || std::ranges::find(overridden, bar) != overridden.end()) {
+            syncHiding(bar, choice(bar));
+        }
+    }
+    overridden = std::move(chosen);
+    if (overridden.empty()) replaceFlags(false);
 }
 
 void allowAutoHideOnAnyEdge(bool allow) {
