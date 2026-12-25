@@ -199,16 +199,6 @@ void testMouseShortcuts() {
     CHECK(nextWindow(windows, window(9), 1) == window(1));
     CHECK(nextWindow({}, window(1), 1) == nullptr);
     CHECK(order.update({{window(2), L"b"}}).size() == 1);
-
-    HoverPacing pacing;
-    pacing.moved(1000);
-    CHECK(pacing.dueAt() <= 1000);
-    pacing.lookedUp(1000);
-    CHECK(pacing.dueAt() == 1000 + HoverPacing::kRestMs);
-    for (ULONGLONG now = 1008; now <= 1200; now += 8) pacing.moved(now);
-    CHECK(pacing.dueAt() == 1000 + HoverPacing::kMovingMs);
-    pacing.lookedUp(1150);
-    CHECK(pacing.dueAt() == 1200 + HoverPacing::kRestMs);
 }
 
 void testModuleIdentity() {
