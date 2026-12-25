@@ -473,16 +473,17 @@ void testHiddenTaskbarClip() {
     const RECT monitor{1920, 0, 3840, 1080};
     const RECT shown{1920, 0, 2040, 1080};
     const RECT hidden{1802, 0, 1922, 1080};
-    CHECK(isRect(partOnMonitor(shown, monitor), {0, 0, 120, 1080}));
-    CHECK(isRect(partOnMonitor(hidden, monitor), {118, 0, 120, 1080}));
-    CHECK(isRect(partOnMonitor({3838, 0, 3958, 1080}, monitor), {0, 0, 2, 1080}));
-    CHECK(isRect(partOnMonitor({1920, -46, 3840, 2}, monitor), {0, 46, 1920, 48}));
-    CHECK(isRect(partOnMonitor({1920, 1078, 3840, 1126}, monitor), {0, 0, 1920, 2}));
-    CHECK(isRect(partOnMonitor({-1922, 300, -1802, 1380}, {-1920, 300, 0, 1380}), {2, 0, 120, 1080}));
-    CHECK(isRect(partOnMonitor({0, 0, 120, 1080}, monitor), {0, 0, 120, 1080}));
-    CHECK(isRect(partOnMonitorThroughMove(hidden, shown, monitor), {118, 0, 120, 1080}));
-    CHECK(isRect(partOnMonitorThroughMove(shown, hidden, monitor), {118, 0, 120, 1080}));
-    CHECK(isRect(partOnMonitorThroughMove(shown, shown, monitor), {0, 0, 120, 1080}));
+    const auto confinedTo = [](const RECT& wanted, const RECT& within, POINT at, const RECT& part) {
+        const auto confined = confine(wanted, within);
+        return confined && confined->at.x == at.x && confined->at.y == at.y && isRect(confined->part, part);
+    };
+    CHECK(!confine(shown, monitor));
+    CHECK(!confine({0, 0, 120, 1080}, monitor));
+    CHECK(confinedTo(hidden, monitor, {1920, 0}, {0, 0, 2, 1080}));
+    CHECK(confinedTo({3838, 0, 3958, 1080}, monitor, {3720, 0}, {118, 0, 120, 1080}));
+    CHECK(confinedTo({1920, -46, 3840, 2}, monitor, {1920, 0}, {0, 0, 1920, 2}));
+    CHECK(confinedTo({1920, 1078, 3840, 1126}, monitor, {1920, 1032}, {0, 46, 1920, 48}));
+    CHECK(confinedTo({-2038, 300, -1918, 1380}, {-1920, 300, 0, 1380}, {-1920, 300}, {0, 0, 2, 1080}));
     WINDOWPOS change{};
     change.x = 1802;
     change.cx = 120;

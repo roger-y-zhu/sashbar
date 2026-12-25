@@ -1,19 +1,21 @@
 #pragma once
 #include <windows.h>
 
-inline RECT partOnMonitor(const RECT& window, const RECT& monitor) {
-    RECT part{};
-    if (!IntersectRect(&part, &window, &monitor)) return {0, 0, window.right - window.left, window.bottom - window.top};
-    OffsetRect(&part, -window.left, -window.top);
-    return part;
-}
+#include <algorithm>
+#include <optional>
 
-inline RECT partOnMonitorThroughMove(const RECT& from, const RECT& to, const RECT& monitor) {
-    const RECT before = partOnMonitor(from, monitor);
-    const RECT after = partOnMonitor(to, monitor);
-    RECT both{};
-    IntersectRect(&both, &before, &after);
-    return both;
+struct Confined {
+    POINT at;
+    RECT part;
+};
+
+inline std::optional<Confined> confine(const RECT& wanted, const RECT& monitor) {
+    RECT part{};
+    if (!IntersectRect(&part, &wanted, &monitor) || EqualRect(&part, &wanted)) return std::nullopt;
+    const POINT at{(std::max)(monitor.left, (std::min)(wanted.left, monitor.right - (wanted.right - wanted.left))),
+                   (std::max)(monitor.top, (std::min)(wanted.top, monitor.bottom - (wanted.bottom - wanted.top)))};
+    OffsetRect(&part, -at.x, -at.y);
+    return Confined{at, part};
 }
 
 inline RECT rectAfter(const RECT& now, const WINDOWPOS& change) {

@@ -2,6 +2,7 @@
 #include <commctrl.h>
 
 #include <cwchar>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -26,7 +27,7 @@ SharedState state{};
 HWND mainBar{};
 HANDLE appProcess{};
 HANDLE appWait{};
-bool clipped{};
+std::optional<POINT> pinnedFrom{};
 
 UINT applyMessage() {
     static const UINT message = RegisterWindowMessageW(kApplyMessage);
@@ -99,33 +100,60 @@ const BarState* stateFor(HWND bar) {
     return nullptr;
 }
 
-void clipTo(HWND bar, RECT part, SIZE size) {
-    const RECT whole{0, 0, size.cx, size.cy};
-    if (EqualRect(&part, &whole)) {
-        if (std::exchange(clipped, false)) SetWindowRgn(bar, nullptr, TRUE);
-        return;
-    }
-    if (GetWindowLongW(bar, GWL_EXSTYLE) & WS_EX_LAYOUTRTL) part = {size.cx - part.right, part.top, size.cx - part.left, part.bottom};
+void clipTo(HWND bar, RECT part, LONG width) {
+    if (GetWindowLongW(bar, GWL_EXSTYLE) & WS_EX_LAYOUTRTL) part = {width - part.right, part.top, width - part.left, part.bottom};
     const HRGN region = CreateRectRgnIndirect(&part);
-    if (!region) return;
-    if (SetWindowRgn(bar, region, TRUE)) {
-        clipped = true;
-    } else {
-        DeleteObject(region);
-    }
+    if (region && !SetWindowRgn(bar, region, TRUE)) DeleteObject(region);
 }
 
-void clipToOwnMonitor(HWND bar, const WINDOWPOS* change = nullptr) {
+void unclip(HWND bar) {
+    if (std::exchange(pinnedFrom, std::nullopt)) SetWindowRgn(bar, nullptr, TRUE);
+}
+
+bool reachesAnotherMonitor(const RECT& area, HMONITOR own) {
+    struct Search {
+        HMONITOR own;
+        bool found;
+    } search{own, false};
+    EnumDisplayMonitors(
+        nullptr, &area,
+        [](HMONITOR monitor, HDC, LPRECT, LPARAM data) -> BOOL {
+            auto& wanted = *reinterpret_cast<Search*>(data);
+            wanted.found = wanted.found || monitor != wanted.own;
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&search));
+    return search.found;
+}
+
+void keepOnOwnMonitor(HWND bar, WINDOWPOS& change) {
+    if ((change.flags & (SWP_NOMOVE | SWP_NOSIZE)) == (SWP_NOMOVE | SWP_NOSIZE)) return;
+    RECT now{};
     MONITORINFO monitor{};
     monitor.cbSize = sizeof(monitor);
-    RECT now{};
-    if (!GetMonitorInfoW(monitorOfTaskbar(bar), &monitor) || !GetWindowRect(bar, &now)) return;
-    const RECT next = change ? rectAfter(now, *change) : now;
-    clipTo(bar, partOnMonitorThroughMove(now, next, monitor.rcMonitor), {next.right - next.left, next.bottom - next.top});
+    const HMONITOR own = monitorOfTaskbar(bar);
+    if (!GetWindowRect(bar, &now) || !GetMonitorInfoW(own, &monitor)) return;
+    if (pinnedFrom) OffsetRect(&now, pinnedFrom->x - now.left, pinnedFrom->y - now.top);
+    const RECT wanted = rectAfter(now, change);
+    auto confined = confine(wanted, monitor.rcMonitor);
+    if (confined && !reachesAnotherMonitor(wanted, own)) confined.reset();
+    if (!confined && !pinnedFrom) return;
+    change.x = confined ? confined->at.x : wanted.left;
+    change.y = confined ? confined->at.y : wanted.top;
+    change.flags &= ~static_cast<UINT>(SWP_NOMOVE);
+    if (confined) {
+        pinnedFrom = POINT{wanted.left, wanted.top};
+        clipTo(bar, confined->part, wanted.right - wanted.left);
+    } else {
+        unclip(bar);
+    }
 }
 
-bool movesOrSizes(const WINDOWPOS& change) {
-    return (change.flags & (SWP_NOMOVE | SWP_NOSIZE)) != (SWP_NOMOVE | SWP_NOSIZE);
+void keepOnOwnMonitor(HWND bar) {
+    RECT now{};
+    if (!GetWindowRect(bar, &now)) return;
+    const POINT at = pinnedFrom.value_or(POINT{now.left, now.top});
+    SetWindowPos(bar, nullptr, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 bool applySettings() {
@@ -154,7 +182,7 @@ bool applySettings() {
     overrideWidths(widths);
     overrideExtras(looks, state.extras);
     overrideCombining(combining);
-    clipToOwnMonitor(mainBar);
+    keepOnOwnMonitor(mainBar);
     const bool mainReady = !state.autoHide || isBarReady(mainBar);
     if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
     return mainReady && readyBars == state.barCount;
@@ -167,7 +195,7 @@ void detach() {
     state.extras = {};
     applySettings();
     RemoveWindowSubclass(mainBar, barProc, kSubclassId);
-    if (std::exchange(clipped, false)) SetWindowRgn(mainBar, nullptr, TRUE);
+    unclip(mainBar);
 }
 
 LRESULT CALLBACK barProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
@@ -184,13 +212,7 @@ LRESULT CALLBACK barProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam
     }
     if (message == WM_WINDOWPOSCHANGING) {
         const LRESULT result = DefSubclassProc(window, message, wParam, lParam);
-        const auto& change = *reinterpret_cast<const WINDOWPOS*>(lParam);
-        if (movesOrSizes(change)) clipToOwnMonitor(window, &change);
-        return result;
-    }
-    if (message == WM_WINDOWPOSCHANGED && movesOrSizes(*reinterpret_cast<const WINDOWPOS*>(lParam))) {
-        const LRESULT result = DefSubclassProc(window, message, wParam, lParam);
-        clipToOwnMonitor(window);
+        keepOnOwnMonitor(window, *reinterpret_cast<WINDOWPOS*>(lParam));
         return result;
     }
     if (message == WM_NCDESTROY) {
