@@ -16,6 +16,7 @@
 
 #include "app/look_watch.h"
 #include "app/mouse_input.h"
+#include "app/reservations.h"
 #include "app/resource.h"
 #include "app/restart_explorer.h"
 #include "app/settings_window.h"
@@ -168,10 +169,12 @@ private:
 };
 
 constexpr UINT_PTR kApplyTimer = 1;
+constexpr UINT_PTR kReserveTimer = 2;
 constexpr UINT kRetryMs = 250;
 constexpr int kMaxRetries = 480;
 constexpr UINT kSettleMs = 1000;
 constexpr int kPassesAfterDisplayChange = 10;
+constexpr int kReservePasses = 5;
 constexpr UINT kTrayMessage = WM_APP;
 
 DWORD mainThread = 0;
@@ -209,6 +212,7 @@ public:
         applySoon();
     }
     ~App() {
+        reservations_.clear();
         NOTIFYICONDATAW icon = trayIcon();
         Shell_NotifyIconW(NIM_DELETE, &icon);
         SetWindowLongPtrW(window_, GWLP_USERDATA, 0);
@@ -227,9 +231,15 @@ public:
 
 private:
     LRESULT handle(UINT message, WPARAM wParam, LPARAM lParam) {
-        if (message == taskbarCreated_) addTrayIcon();
+        if (message == taskbarCreated_) {
+            addTrayIcon();
+            reservations_.clear();
+        }
         if (message == WM_DISPLAYCHANGE) settlingPasses_ = kPassesAfterDisplayChange;
-        if (message == WM_SETTINGCHANGE) followTaskbarDisplays();
+        if (message == WM_SETTINGCHANGE) {
+            followTaskbarDisplays();
+            if (reserving_) reserveSoon();
+        }
         if (message == taskbarCreated_ || message == WM_DISPLAYCHANGE) applySoon();
         if ((message == WM_TIMER && (wParam == LookWatch::kChangedTimer || wParam == LookWatch::kPollTimer)) ||
             message == WM_SETTINGCHANGE) {
@@ -239,6 +249,10 @@ private:
         }
         if (message == WM_TIMER && wParam == kApplyTimer) {
             apply();
+            return 0;
+        }
+        if (message == WM_TIMER && wParam == kReserveTimer) {
+            reserve();
             return 0;
         }
         if (message == WM_COMMAND) {
@@ -362,7 +376,14 @@ private:
     void apply() {
         const bool looks = watchLooks();
         const LRESULT result = attachment_.apply(looks_.conditions());
-        if (result == kAttached || result == kWaitingForBars) keepHiding();
+        if (result == kAttached || result == kWaitingForBars || result == kNothingToDo) keepHiding();
+        reserving_ = result == kAttached || result == kWaitingForBars;
+        if (reserving_) {
+            reserveSoon();
+        } else {
+            KillTimer(window_, kReserveTimer);
+            reservations_.clear();
+        }
         if (result == kWaitingForBars && retries_-- > 0) {
             SetTimer(window_, kApplyTimer, kRetryMs, nullptr);
             return;
@@ -391,25 +412,42 @@ private:
 
     void keepHiding() {
         const Config& config = attachment_.config();
-        if (!config.enabled || !config.autoHide) {
-            hidingIn_ = 0;
+        const std::optional<bool> wanted = config.enabled ? mainHiding(config, listMonitors()) : std::nullopt;
+        if (!wanted) {
+            hidingApplied_.reset();
             return;
         }
-        if (hidingIn_ == attachment_.explorer()) return;
+        const std::pair applied{attachment_.explorer(), *wanted};
+        if (hidingApplied_ == applied) return;
         try {
-            changeAutoHide(true);
-            if (isAutoHideOn()) hidingIn_ = attachment_.explorer();
+            changeAutoHide(*wanted);
+            if (isAutoHideOn() == *wanted) hidingApplied_ = applied;
         } catch (const std::exception& error) {
             wprintf(L"%hs\n", error.what());
         }
     }
 
+    void reserveSoon() {
+        reservePasses_ = kReservePasses;
+        SetTimer(window_, kReserveTimer, kRetryMs, nullptr);
+    }
+
+    void reserve() {
+        reservations_.set(reservedStrips(attachment_.config(), listMonitors(), listTaskbars(), isAutoHideOn()));
+        if (--reservePasses_ > 0) {
+            SetTimer(window_, kReserveTimer, kSettleMs, nullptr);
+        } else {
+            KillTimer(window_, kReserveTimer);
+        }
+    }
+
     Attachment attachment_;
+    Reservations reservations_;
     MouseInput mouse_;
     LookWatch looks_;
     const bool supported_ = findLayout(installedTaskbarIdentity()) != nullptr;
     std::filesystem::path configFile_;
-    DWORD hidingIn_ = 0;
+    std::optional<std::pair<DWORD, bool>> hidingApplied_;
     bool onAllDisplays_ = readSetting(kTaskbarOnAllDisplays) != 0;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
@@ -417,6 +455,8 @@ private:
     LRESULT lastResult_ = 0;
     int retries_ = 0;
     int settlingPasses_ = 0;
+    int reservePasses_ = 0;
+    bool reserving_ = false;
     bool restarting_ = false;
     std::jthread restartThread_;
 };

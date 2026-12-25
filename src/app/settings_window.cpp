@@ -19,6 +19,7 @@
 #include "app/see_through_dialog.h"
 #include "app/startup.h"
 #include "core/monitors.h"
+#include "core/shared_state.h"
 #include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
 
@@ -53,6 +54,8 @@ constexpr wchar_t kCannotMove[] = L"This PC cannot move its taskbar yet. Try Win
 struct MonitorControls {
     std::wstring id;
     std::wstring name;
+    bool primary = false;
+    HWND autoHide{};
     HWND edge{};
     HWND width{};
     HWND combine{};
@@ -72,6 +75,7 @@ struct Choices {
     MouseShortcuts mouse;
     Extras extras;
     bool autoHide = false;
+    std::vector<std::pair<std::wstring, AutoHide>> hidingByDisplay;
     bool hiding = false;
     bool startup = false;
     bool operator==(const Choices&) const = default;
@@ -81,7 +85,6 @@ struct Settings {
     HWND window{};
     HFONT font{};
     HFONT heading{};
-    HWND autoHide{};
     HWND enabled{};
     HWND startup{};
     HWND status{};
@@ -171,8 +174,28 @@ void showWindowsChoices() {
     for (auto& choice : settings.windowsChoices) showChoice(choice);
 }
 
+HWND mainHidingBox() {
+    for (const auto& controls : settings.monitors) {
+        if (controls.primary) return controls.autoHide;
+    }
+    return nullptr;
+}
+
 void showAutoHide() {
-    check(settings.autoHide, showsHiding(settings.config.autoHide, isAutoHideOn(), listTaskbars()));
+    const bool enabled = isChecked(settings.enabled);
+    auto mainBars = listTaskbars();
+    std::erase_if(mainBars, [](const auto& bar) {
+        return std::ranges::none_of(settings.displays, [&](const auto& monitor) {
+            return monitor.primary && monitor.handle == bar.monitor;
+        });
+    });
+    const bool main = showsHiding(mainHiding(settings.config, settings.displays).value_or(false), isAutoHideOn(),
+                                  mainBars);
+    for (const auto& controls : settings.monitors) {
+        const auto* const saved = settings.config.find(controls.id);
+        const bool own = !controls.primary && enabled && saved && saved->autoHide;
+        check(controls.autoHide, own ? *saved->autoHide == AutoHide::always : main);
+    }
 }
 
 void addCombining(const WindowsSetting& setting, const std::wstring& section, int x, int y) {
@@ -193,7 +216,7 @@ RECT mainBoundsOf(const std::vector<MonitorInfo>& monitors) {
 int addMonitor(const MonitorInfo& monitor, bool severalOthers, const RECT& mainBounds, int x, int y) {
     const auto* const current = settings.config.find(monitor.id);
     const RECT& bounds = monitor.bounds;
-    MonitorControls controls{monitor.id, displayName(monitor, mainBounds)};
+    MonitorControls controls{monitor.id, displayName(monitor, mainBounds), monitor.primary};
     const std::wstring section = controls.name + L", " +
                                  std::to_wstring(bounds.right - bounds.left) + L" x " + std::to_wstring(bounds.bottom - bounds.top);
     addHeading(section, x, y);
@@ -233,6 +256,10 @@ int addMonitor(const MonitorInfo& monitor, bool severalOthers, const RECT& mainB
         addCombining(kMainCombining, section, x, y);
         y += kRow;
     }
+    const HWND hide = add(WC_BUTTONW, L"Auto-hide", WS_TABSTOP | BS_AUTOCHECKBOX, x, y, kFieldWidth, 22, kHide);
+    describe(hide, L"Auto-hide", section);
+    settings.monitors.back().autoHide = hide;
+    y += 28;
     return y + 12;
 }
 
@@ -301,8 +328,8 @@ void updateFields() {
     const bool movable = !settings.moving.ignored();
     EnableWindow(settings.mainPosition, movable);
     const LRESULT mainPosition = SendMessageW(settings.mainPosition, CB_GETCURSEL, 0, 0);
-    EnableWindow(settings.autoHide, enabled || mainPosition == static_cast<LRESULT>(Edge::bottom));
     for (const auto& controls : settings.monitors) {
+        EnableWindow(controls.autoHide, enabled || (controls.primary && mainPosition == static_cast<LRESULT>(Edge::bottom)));
         const LRESULT selected = controls.edge ? SendMessageW(controls.edge, CB_GETCURSEL, 0, 0) : 0;
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
         if (controls.edge) EnableWindow(controls.edge, enabled && movable);
@@ -334,10 +361,7 @@ void layOut(size_t columns) {
     }
 
     int y = addSections(monitors, columns, kMargin + 80);
-    settings.autoHide = add(WC_BUTTONW, L"&Auto-hide on every display", WS_TABSTOP | BS_AUTOCHECKBOX,
-                            kMargin, y, settings.width, 22, kHide);
     showAutoHide();
-    y += 28;
     settings.startup = add(WC_BUTTONW, L"&Start when I sign in", WS_TABSTOP | BS_AUTOCHECKBOX,
                            kMargin, y, settings.width, 22, kStartup);
     check(settings.startup, startsWithWindows());
@@ -481,11 +505,20 @@ void commit(const Config& config) {
 
 void forgetUndo() { rememberForUndo({}); }
 
-void chooseHiding(bool hide) {
-    if (settings.config.autoHide == hide) return;
+std::vector<std::pair<std::wstring, AutoHide>> savedHidingByDisplay() {
+    std::vector<std::pair<std::wstring, AutoHide>> saved;
+    for (const auto& monitor : settings.config.monitors) {
+        if (monitor.autoHide) saved.emplace_back(monitor.id, *monitor.autoHide);
+    }
+    return saved;
+}
+
+void chooseHiding(bool all, const std::vector<std::pair<std::wstring, AutoHide>>& byDisplay) {
     Config config = settings.config;
-    config.autoHide = hide;
-    commit(config);
+    holdRestore(config);
+    config.autoHide = all;
+    for (const auto& [id, hide] : byDisplay) entryFor(config, id).autoHide = hide;
+    if (config != settings.config) commit(config);
 }
 
 void applyChanges() {
@@ -494,6 +527,7 @@ void applyChanges() {
     readControls(config);
     updateStatus();
     updateFields();
+    showAutoHide();
     const bool configChanged = config != settings.config;
     if (configChanged) {
         store(config);
@@ -543,6 +577,7 @@ ExtrasChoices extrasInUse() {
 Choices currentChoices() {
     Choices choices{isChecked(settings.enabled), readSetting(kAlignment)};
     choices.autoHide = settings.config.autoHide;
+    choices.hidingByDisplay = savedHidingByDisplay();
     choices.hiding = isAutoHideOn();
     choices.seconds = readSetting(kClockSeconds);
     choices.mouse = settings.config.mouse;
@@ -557,10 +592,23 @@ void setWindowsHiding(bool hide) {
 }
 
 void changeHiding() {
-    const bool hide = isChecked(settings.autoHide);
+    const bool enabled = isChecked(settings.enabled);
+    const HWND main = mainHidingBox();
+    const bool mainHides = main && isChecked(main);
+    std::vector<std::pair<std::wstring, bool>> clicked;
+    for (const auto& controls : settings.monitors) {
+        if (enabled || controls.primary) clicked.emplace_back(controls.id, isChecked(controls.autoHide));
+    }
     applyChanges();
-    chooseHiding(hide);
-    setWindowsHiding(hide);
+    Config config = settings.config;
+    for (const auto& [id, hide] : clicked) {
+        if (!id.empty()) entryFor(config, id).autoHide = hide ? AutoHide::always : AutoHide::never;
+    }
+    const auto hides = [](const auto& display) { return display.second; };
+    if (std::ranges::all_of(clicked, hides)) config.autoHide = true;
+    if (std::ranges::none_of(clicked, hides)) config.autoHide = false;
+    if (config != settings.config) commit(config);
+    setWindowsHiding(mainHides);
     showAutoHide();
     forgetUndo();
 }
@@ -573,7 +621,7 @@ void restoreOrUndo() {
             SendMessageW(settings.windowsChoices[i].list, CB_SETCURSEL, static_cast<WPARAM>(before->windows[i]), 0);
         }
         applyChanges();
-        chooseHiding(before->autoHide);
+        chooseHiding(before->autoHide, before->hidingByDisplay);
         setWindowsHiding(before->hiding);
         settings.requested = {before->extras, before->seconds != 0, before->mouse};
         applyExtras();
@@ -588,7 +636,7 @@ void restoreOrUndo() {
     const Choices before = currentChoices();
     check(settings.enabled, false);
     applyChanges();
-    chooseHiding(false);
+    chooseHiding(false, {});
     settings.requested = {{}, readSetting(kClockSeconds) != 0, {}};
     applyExtras();
     if (restoreSettings()) announceSettings();
@@ -645,11 +693,9 @@ void showExtras() {
 
 void applyLook(const DisplayLook& look) {
     Config config = settings.config;
-    auto entry = std::find_if(config.monitors.begin(), config.monitors.end(),
-                              [&](const auto& monitor) { return monitor.id == look.id; });
-    if (entry == config.monitors.end()) entry = config.monitors.insert(entry, MonitorConfig{look.id});
-    entry->seeThrough = look.strength > 0 ? std::optional(look.strength) : std::nullopt;
-    entry->solidWhenMaximised = look.solidWhenMaximised;
+    MonitorConfig& entry = entryFor(config, look.id);
+    entry.seeThrough = look.strength > 0 ? std::optional(look.strength) : std::nullopt;
+    entry.solidWhenMaximised = look.solidWhenMaximised;
     commit(config);
     forgetUndo();
 }

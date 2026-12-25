@@ -22,12 +22,16 @@
 namespace {
 
 constexpr UINT_PTR kSubclassId = 1;
+constexpr UINT_PTR kReleaseTimer = 0x53617368;
+constexpr UINT kReleaseMs = 500;
+constexpr int kReleasePasses = 6;
 
 SharedState state{};
 HWND mainBar{};
 HANDLE appProcess{};
 HANDLE appWait{};
 std::optional<POINT> pinnedFrom{};
+int releasePasses = 0;
 
 UINT applyMessage() {
     static const UINT message = RegisterWindowMessageW(kApplyMessage);
@@ -58,7 +62,7 @@ bool readState() {
         valid = copy.size == sizeof(copy) && copy.barCount <= kMaxBars;
         for (DWORD i = 0; valid && i < copy.barCount; ++i) {
             valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
-                    copy.bars[i].seeThrough <= 100;
+                    copy.bars[i].seeThrough <= 100 && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1;
         }
         if (valid) state = copy;
     }
@@ -98,6 +102,11 @@ const BarState* stateFor(HWND bar) {
         if (wcsncmp(state.bars[i].device, monitor.szDevice, CCHDEVICENAME) == 0) return &state.bars[i];
     }
     return nullptr;
+}
+
+int hidingOf(HWND bar) {
+    const BarState* settings = stateFor(bar);
+    return settings ? settings->autoHide : kKeepHiding;
 }
 
 void clipTo(HWND bar, RECT part, LONG width) {
@@ -156,6 +165,21 @@ void keepOnOwnMonitor(HWND bar) {
     SetWindowPos(bar, nullptr, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+void releaseLater() {
+    releasePasses = kReleasePasses;
+    SetTimer(mainBar, kReleaseTimer, kReleaseMs, nullptr);
+}
+
+bool isTaskbarSettingsChange(UINT message, LPARAM lParam) {
+    const auto* const area = reinterpret_cast<const wchar_t*>(lParam);
+    return message == WM_SETTINGCHANGE && area && wcscmp(area, L"TraySettings") == 0;
+}
+
+void releaseAgain() {
+    releaseHiddenSpace();
+    if (--releasePasses <= 0) KillTimer(mainBar, kReleaseTimer);
+}
+
 bool applySettings() {
     if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
@@ -173,10 +197,7 @@ bool applySettings() {
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
     };
     add(mainBar);
-    HWND bar = nullptr;
-    while ((bar = FindWindowExW(nullptr, bar, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr) {
-        if (GetWindowThreadProcessId(bar, nullptr) == GetCurrentThreadId()) add(bar);
-    }
+    for (const HWND bar : secondaryBars()) add(bar);
     keepThicknessPerBar(!edges.empty() || !widths.empty());
     overrideEdges(edges);
     overrideWidths(widths);
@@ -185,6 +206,11 @@ bool applySettings() {
     keepOnOwnMonitor(mainBar);
     const bool mainReady = !state.autoHide || isBarReady(mainBar);
     if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
+    if (mainReady) {
+        overrideHiding(hidingOf);
+        releaseHiddenSpace();
+        releaseLater();
+    }
     return mainReady && readyBars == state.barCount;
 }
 
@@ -194,6 +220,7 @@ void detach() {
     state.autoHide = 0;
     state.extras = {};
     applySettings();
+    KillTimer(mainBar, kReleaseTimer);
     RemoveWindowSubclass(mainBar, barProc, kSubclassId);
     unclip(mainBar);
 }
@@ -210,6 +237,11 @@ LRESULT CALLBACK barProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam
         if (wParam == state.appProcessId) detach();
         return 0;
     }
+    if (message == WM_TIMER && wParam == kReleaseTimer) {
+        releaseAgain();
+        return 0;
+    }
+    if (isTaskbarSettingsChange(message, lParam)) releaseLater();
     if (message == WM_WINDOWPOSCHANGING) {
         const LRESULT result = DefSubclassProc(window, message, wParam, lParam);
         keepOnOwnMonitor(window, *reinterpret_cast<WINDOWPOS*>(lParam));

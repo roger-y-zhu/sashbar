@@ -11,6 +11,7 @@
 enum class Edge { left = 0, top = 1, right = 2, bottom = 3 };
 
 enum class Combine { always = 0, whenFull = 1, never = 2 };
+enum class AutoHide { never = 0, always = 1 };
 
 inline constexpr int kMinSideBarWidth = 48;
 inline constexpr int kMaxSideBarWidth = 400;
@@ -22,6 +23,7 @@ struct MonitorConfig {
     std::optional<Combine> combine;
     std::optional<int> seeThrough;
     bool solidWhenMaximised = false;
+    std::optional<AutoHide> autoHide;
     bool operator==(const MonitorConfig&) const = default;
 };
 
@@ -35,6 +37,7 @@ struct Config {
     const MonitorConfig* find(std::wstring_view monitorId) const;
 };
 
+MonitorConfig& entryFor(Config& config, std::wstring_view monitorId);
 int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown);
 
 Config parseConfig(std::string_view utf8);

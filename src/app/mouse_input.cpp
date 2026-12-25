@@ -9,6 +9,7 @@
 #include <winrt/base.h>
 
 #include <algorithm>
+#include <chrono>
 #include <clocale>
 #include <condition_variable>
 #include <cstdlib>
@@ -30,6 +31,8 @@ constexpr ULONG_PTR kOwnInput = 0x53617368;
 constexpr ULONGLONG kHitLifetimeMs = 300;
 constexpr ULONGLONG kJumpListWaitMs = 1000;
 constexpr DWORD kStaleClickMs = 500;
+constexpr ULONGLONG kRestMs = 50;
+constexpr std::chrono::milliseconds kClickLookupLimit{150};
 constexpr DWORD kCloseCooldownMs = 1000;
 constexpr DWORD kDragStartLimitMs = 1500;
 constexpr ULONG_PTR kTouchSignature = 0xFF515700;
@@ -460,30 +463,30 @@ private:
     void post(const Event& event) {
         {
             const std::lock_guard lock(mutex_);
-            if (event.kind == Kind::hover) {
-                const auto queued = std::ranges::find(queue_, Kind::hover, &Event::kind);
-                if (queued != queue_.end()) {
-                    *queued = event;
-                    return;
-                }
-            }
             queue_.push_back(event);
         }
         wake_.notify_one();
     }
 
-    Hit cached(const Event& event) {
-        Hit hit;
-        bool stale = true;
-        {
-            const std::lock_guard lock(mutex_);
-            if (PtInRect(&hit_.area, event.point)) {
-                hit = hit_;
-                stale = GetTickCount64() - hitAt_ > kHitLifetimeMs;
-            }
+    Hit cached(const Event& event, bool clicking) {
+        std::unique_lock lock(mutex_);
+        const bool covered = PtInRect(&hit_.area, event.point);
+        if (covered && GetTickCount64() - hitAt_ <= kHitLifetimeMs) {
+            hover_.reset();
+            return hit_;
         }
-        if (stale) post({Kind::hover, event.point, event.bar});
-        return hit;
+        const Hit known = covered ? hit_ : Hit{};
+        hover_ = event;
+        movedAt_ = GetTickCount64();
+        urgent_ = clicking;
+        wake_.notify_one();
+        const auto before = lookups_;
+        const auto found = [&] { return lookups_ != before && PtInRect(&hit_.area, event.point); };
+        if (clicking && unansweredAt_ != lookups_) {
+            if (answered_.wait_for(lock, kClickLookupLimit, found)) return hit_;
+            unansweredAt_ = lookups_;
+        }
+        return known;
     }
 
     void replayPress() {
@@ -538,7 +541,10 @@ private:
         event.bar = barAt(info.pt);
         if (!event.bar) return false;
         const bool needsButtons = shortcuts_.middleClickClose || shortcuts_.cycleGroup || shortcuts_.scrollSwitch;
-        const Hit hit = needsButtons ? cached(event) : Hit{};
+        const bool clicking = (message == down && shortcuts_.cycleGroup) ||
+                              (message == WM_MBUTTONDOWN && shortcuts_.middleClickClose) ||
+                              (message == WM_MOUSEWHEEL && shortcuts_.scrollSwitch);
+        const Hit hit = needsButtons ? cached(event, clicking) : Hit{};
 
         if (message == WM_MOUSEWHEEL) {
             if (wheelAction(shortcuts_, hit.target) == WheelAction::passThrough) return false;
@@ -580,18 +586,30 @@ private:
         const Inspector inspector;
         Actions actions(shortcuts_);
         DoubleClick clicks;
-        for (;;) {
-            Event event;
-            {
-                std::unique_lock lock(mutex_);
-                wake_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
-                if (stopping_) return;
-                event = queue_.front();
-                queue_.pop_front();
-            }
-            run(event, inspector, actions, clicks);
-        }
+        while (const auto event = next()) run(*event, inspector, actions, clicks);
     } catch (...) {
+    }
+
+    std::optional<Event> next() {
+        std::unique_lock lock(mutex_);
+        while (!stopping_) {
+            if (!queue_.empty()) {
+                Event event = std::move(queue_.front());
+                queue_.pop_front();
+                return event;
+            }
+            if (!hover_) {
+                wake_.wait(lock);
+                continue;
+            }
+            const ULONGLONG now = GetTickCount64();
+            if (urgent_ || now >= movedAt_ + kRestMs) {
+                urgent_ = false;
+                return std::exchange(hover_, std::nullopt);
+            }
+            wake_.wait_for(lock, std::chrono::milliseconds(movedAt_ + kRestMs - now));
+        }
+        return std::nullopt;
     }
 
     void run(const Event& event, const Inspector& inspector, Actions& actions, DoubleClick& clicks) {
@@ -604,12 +622,15 @@ private:
             actions.wheel(event, TaskbarTarget::unknown);
             return;
         }
+        if (event.kind == Kind::hover && barAt(event.point) != event.bar) return;
         const Hit hit = inspector.hit(event.point, event.bar ? event.bar : barAt(event.point));
         {
             const std::lock_guard lock(mutex_);
             hit_ = hit;
             hitAt_ = GetTickCount64();
+            ++lookups_;
         }
+        answered_.notify_all();
         if (event.kind == Kind::wheel) actions.wheel(event, hit.target);
         if (event.kind == Kind::middlePress) {
             pressed_ = GetTickCount() - event.time <= kStaleClickMs ? hit.button : Button{};
@@ -638,6 +659,12 @@ private:
     std::mutex mutex_;
     std::condition_variable wake_;
     std::deque<Event> queue_;
+    std::optional<Event> hover_;
+    ULONGLONG movedAt_ = 0;
+    bool urgent_ = false;
+    std::condition_variable answered_;
+    unsigned lookups_ = 0;
+    std::optional<unsigned> unansweredAt_;
     bool stopping_ = false;
     Hit hit_;
     ULONGLONG hitAt_ = 0;

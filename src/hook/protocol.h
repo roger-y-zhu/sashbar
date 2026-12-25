@@ -1,7 +1,7 @@
 #pragma once
 #include <windows.h>
 
-inline constexpr wchar_t kStateName[] = L"Local\\Sashbar.State.7";
+inline constexpr wchar_t kStateName[] = L"Local\\Sashbar.State.8";
 inline constexpr wchar_t kApplyMessage[] = L"Sashbar.Apply";
 inline constexpr wchar_t kDetachMessage[] = L"Sashbar.Detach";
 inline constexpr LRESULT kAttached = 0x7461736B;
@@ -11,6 +11,7 @@ inline constexpr DWORD kMaxBars = 16;
 inline constexpr int kKeepEdge = -1;
 inline constexpr int kKeepWidth = 0;
 inline constexpr int kKeepCombine = -1;
+inline constexpr int kKeepHiding = -1;
 
 struct BarState {
     wchar_t device[CCHDEVICENAME];
@@ -18,6 +19,7 @@ struct BarState {
     int width;
     int combine;
     int seeThrough;
+    int autoHide;
 };
 
 inline constexpr DWORD kCompactClock = 1;

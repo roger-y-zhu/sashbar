@@ -17,6 +17,7 @@ namespace {
 constexpr int kVersion = 1;
 constexpr const wchar_t* kEdgeNames[] = {L"left", L"top", L"right", L"bottom"};
 constexpr const wchar_t* kCombineNames[] = {L"always", L"whenFull", L"never"};
+constexpr const wchar_t* kAutoHideNames[] = {L"never", L"always"};
 constexpr const wchar_t* kDoubleClickNames[] = {L"none", L"showDesktop", L"taskManager"};
 constexpr std::pair<const wchar_t*, bool MouseShortcuts::*> kMouseSwitches[] = {
     {L"scrollVolume", &MouseShortcuts::scrollVolume},
@@ -55,6 +56,13 @@ Edge parseEdge(std::wstring_view name) {
         if (name == kEdgeNames[i]) return static_cast<Edge>(i);
     }
     throw std::runtime_error("'edge' must be left, top, right or bottom");
+}
+
+AutoHide parseAutoHide(std::wstring_view name) {
+    for (size_t i = 0; i < std::size(kAutoHideNames); ++i) {
+        if (name == kAutoHideNames[i]) return static_cast<AutoHide>(i);
+    }
+    throw std::runtime_error("unknown auto-hide choice");
 }
 
 Combine parseCombine(std::wstring_view name) {
@@ -129,6 +137,7 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
         if (object.HasKey(L"combine")) monitor.combine = parseCombine(object.GetNamedString(L"combine"));
         if (object.HasKey(L"seeThrough")) monitor.seeThrough = parseSeeThrough(object.GetNamedNumber(L"seeThrough"));
         monitor.solidWhenMaximised = object.GetNamedBoolean(L"solidWhenMaximised", false);
+        if (object.HasKey(L"autoHide")) monitor.autoHide = parseAutoHide(object.GetNamedString(L"autoHide"));
         monitors.push_back(std::move(monitor));
     }
     return monitors;
@@ -146,6 +155,9 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
         }
         if (monitor.seeThrough) object.Insert(L"seeThrough", JsonValue::CreateNumberValue(*monitor.seeThrough));
         if (monitor.solidWhenMaximised) object.Insert(L"solidWhenMaximised", JsonValue::CreateBooleanValue(true));
+        if (monitor.autoHide) {
+            object.Insert(L"autoHide", JsonValue::CreateStringValue(kAutoHideNames[static_cast<int>(*monitor.autoHide)]));
+        }
         array.Append(object);
     }
     return array;
@@ -161,6 +173,13 @@ int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown) 
 }
 
 const MonitorConfig* Config::find(std::wstring_view monitorId) const { return findIn(monitors, monitorId); }
+
+MonitorConfig& entryFor(Config& config, std::wstring_view monitorId) {
+    for (auto& monitor : config.monitors) {
+        if (monitor.id == monitorId) return monitor;
+    }
+    return config.monitors.emplace_back(MonitorConfig{std::wstring(monitorId)});
+}
 
 Config parseConfig(std::string_view utf8) try {
     const auto root = JsonObject::Parse(winrt::to_hstring(utf8));
@@ -217,7 +236,11 @@ void saveConfig(const std::filesystem::path& path, const Config& config) {
     }
 }
 
-bool holdRestore(Config& config) { return std::exchange(config.autoHide, false); }
+bool holdRestore(Config& config) {
+    bool held = std::exchange(config.autoHide, false);
+    for (auto& monitor : config.monitors) held |= std::exchange(monitor.autoHide, std::nullopt).has_value();
+    return held;
+}
 
 bool turnOff(Config& config) {
     const bool held = holdRestore(config);
