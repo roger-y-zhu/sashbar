@@ -43,26 +43,3 @@ BEGIN
     LTEXT "At 100% the background is clear. Changes apply straight away and need the first box in Sashbar settings.", IDC_STATIC, 7, 66, 226, 27
     PUSHBUTTON "Close", IDCANCEL, 183, 101, 50, 14
 END
-
-#define TEXT_OF(value) #value
-#define VERSION_TEXT(major, minor, patch) TEXT_OF(major) "." TEXT_OF(minor) "." TEXT_OF(patch)
-
-1 VERSIONINFO
-FILEVERSION VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH
-PRODUCTVERSION VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH
-BEGIN
-    BLOCK "StringFileInfo"
-    BEGIN
-        BLOCK "040904B0"
-        BEGIN
-            VALUE "FileDescription", "Sashbar"
-            VALUE "ProductName", "Sashbar"
-            VALUE "FileVersion", VERSION_TEXT(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)
-            VALUE "ProductVersion", VERSION_TEXT(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)
-        END
-    END
-    BLOCK "VarFileInfo"
-    BEGIN
-        VALUE "Translation", 0x0409, 0x04B0
-    END
-END

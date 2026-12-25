@@ -77,7 +77,7 @@ Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build `release`, then
 2. Merge to `main` and download the `sashbar-setup` artifact from that build.
 3. In a virtual machine, test installing, upgrading from the previous release, the layout, and uninstalling.
 4. In the same virtual machine, with two displays and that build installed, measure what each setting costs: `powershell -ExecutionPolicy Bypass -File tools\measure_resources.ps1`. It takes about three and a half hours, changes taskbar settings, restarts Explorer many times and puts the settings back at the end. Leave the machine alone while it runs. Commit the updated [resource usage page](RESOURCE-USAGE.md) and the new files in `docs/resource-usage`. A release with a new setting adds it to the list in the script first.
-5. Publish that same file with `gh release create`. Mark it as a pre-release until the project leaves preview.
+5. Check the file with `gh attestation verify <file> --repo roger-y-zhu/sashbar`, then publish that same file and its `SHA256SUMS.txt` with `gh release create`. Mark it as a pre-release until the project leaves preview.
 
 ## Safety rules
 

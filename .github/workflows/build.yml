@@ -2,6 +2,7 @@ name: Build
 on:
   push:
     branches: [main, 'claude/**', 'feature/**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -15,16 +16,34 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 15
+    env:
+      RELEASE_BUILD: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && !inputs.candidates }}
+    outputs:
+      release: ${{ env.RELEASE_BUILD }}
     steps:
       - uses: actions/checkout@v7
       - run: cmake --preset default -DSASHBAR_CANDIDATE_BUILDS=${{ inputs.candidates && 'ON' || 'OFF' }}
       - run: cmake --build --preset release --parallel
       - run: ctest --preset release
       - run: iscc ${{ inputs.candidates && '/Fsashbar-untested-setup' || '' }} installer/sashbar.iss
+      - name: Record compiler version and hashes
+        run: |
+          Get-Content build/CMakeFiles/*/CMakeCXXCompiler.cmake | Select-String 'CMAKE_CXX_COMPILER_VERSION '
+          Get-ChildItem build/Release/sashbar.exe, build/Release/sashbar-hook.dll, build/installer/*.exe | ForEach-Object {
+            "::notice title=SHA-256 $($_.Name)::$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())"
+          }
+      - name: Write checksums
+        if: env.RELEASE_BUILD == 'true'
+        run: |
+          Get-ChildItem build/installer/*.exe | ForEach-Object {
+            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content build/installer/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.candidates && 'sashbar-setup-untested' || 'sashbar-setup' }}
-          path: build/installer/*.exe
+          path: |
+            build/installer/*.exe
+            build/installer/SHA256SUMS.txt
           if-no-files-found: error
   install:
     needs: build
@@ -55,3 +74,18 @@ jobs:
           if ((Get-ItemProperty $advanced).TaskbarGlomLevel -ne 1) { throw 'the Windows setting was not put back' }
           if ($null -ne (Get-ItemProperty $originals).TaskbarGlomLevel) { throw 'the saved original is still there' }
         shell: pwsh
+  attest:
+    needs: [build, install]
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: sashbar-setup
+      - uses: actions/attest@v4
+        with:
+          subject-path: '*.exe'
