@@ -29,7 +29,7 @@ Store one JSON file and read it with the JSON support built into Windows:
 - An optional `mouse` object holds the mouse shortcuts: `scrollVolume`, `middleClickClose`, `cycleGroup` and `scrollSwitch` are true or false, and `doubleClick` is `none`, `showDesktop` or `taskManager`. Anything left out is off.
 - An invalid file or unknown `version` is rejected as a whole, with a message. Nothing is guessed.
 - Saving replaces the file atomically and keeps the previous version as `.bak`.
-- Settings that Windows already stores, such as the main display's combining, are not copied here. The one exception is the main taskbar position inside a remembered setup ([decision 0010](0010-layouts-per-display-setup.md)).
+- Settings that Windows already stores, such as the main display's combining, are not copied here.
 
 ## Consequences
 

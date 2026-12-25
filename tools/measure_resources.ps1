@@ -129,7 +129,7 @@ function Write-Page([string]$csv) {
     }
     $lines.Add('- Each row uses one example value, and some rows combine two settings, as their names say. For the mouse shortcuts only pointer movement along the main taskbar is measured, not the clicks and scrolls that run them.')
     $lines.Add('- Text in brackets says what the screen was doing during that measurement. Auto-hide rows are compared with a taskbar that is always shown.')
-    $lines.Add('- Not measured: starting at sign-in and separate layouts for each set of displays. They act when Sashbar starts or when displays change.')
+    $lines.Add('- Not measured: starting at sign-in.')
     foreach ($skip in @($about.skipped)) {
         if ($skip) { $lines.Add("- Not measured on this machine: $skip") }
     }

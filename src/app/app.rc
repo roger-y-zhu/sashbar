@@ -4,13 +4,13 @@
 
 kAppIcon ICON "app.ico"
 
-kExtrasDialog DIALOGEX 0, 0, 240, 282
+kExtrasDialog DIALOGEX 0, 0, 240, 273
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Sashbar extras"
 FONT 9, "Segoe UI"
 BEGIN
     GROUPBOX "Clock", IDC_STATIC, 7, 5, 226, 86
-    AUTOCHECKBOX "&Compact clock for narrow bars", kExtrasCompactClock, 15, 18, 210, 10
+    AUTOCHECKBOX "&Compact clock", kExtrasCompactClock, 15, 18, 210, 10
     AUTOCHECKBOX "Show &seconds", kExtrasSeconds, 15, 32, 210, 10
     AUTOCHECKBOX "Show the &weekday", kExtrasWeekday, 15, 46, 210, 10
     LTEXT "Custom &date format, such as ddd d MMM:", IDC_STATIC, 15, 60, 210, 9
@@ -25,11 +25,11 @@ BEGIN
     AUTOCHECKBOX "Sc&roll over buttons to switch windows", kMouseScrollSwitch, 15, 196, 210, 10
     LTEXT "Double-c&lick empty taskbar space:", IDC_STATIC, 15, 212, 108, 9
     COMBOBOX kMouseDoubleClick, 125, 210, 100, 60, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
-    LTEXT "Changes apply straight away. All but seconds need the first box in Sashbar settings. Closing by middle-click and cycling combined buttons need Windows in English.", IDC_STATIC, 7, 232, 226, 27
-    PUSHBUTTON "Close", IDCANCEL, 183, 261, 50, 14
+    LTEXT "All but seconds need the top box in Sashbar settings. Middle-click close and combined button cycling need Windows in English.", IDC_STATIC, 7, 232, 226, 18
+    PUSHBUTTON "Close", IDCANCEL, 183, 252, 50, 14
 END
 
-kSeeThroughDialog DIALOGEX 0, 0, 240, 122
+kSeeThroughDialog DIALOGEX 0, 0, 240, 104
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "See-through taskbars"
 FONT 9, "Segoe UI"
@@ -40,29 +40,6 @@ BEGIN
     CONTROL "", kSeeThroughSlider, "msctls_trackbar32", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 52, 26, 153, 15
     RTEXT "", kSeeThroughValue, 207, 29, 26, 9
     AUTOCHECKBOX "Solid when a window is &maximised", kSeeThroughSolid, 52, 47, 181, 10
-    LTEXT "At 100% the background is clear. Changes apply straight away and need the first box in Sashbar settings.", IDC_STATIC, 7, 66, 226, 27
-    PUSHBUTTON "Close", IDCANCEL, 183, 101, 50, 14
-END
-
-#define TEXT_OF(value) #value
-#define VERSION_TEXT(major, minor, patch) TEXT_OF(major) "." TEXT_OF(minor) "." TEXT_OF(patch)
-
-1 VERSIONINFO
-FILEVERSION VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH
-PRODUCTVERSION VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH
-BEGIN
-    BLOCK "StringFileInfo"
-    BEGIN
-        BLOCK "040904B0"
-        BEGIN
-            VALUE "FileDescription", "Sashbar"
-            VALUE "ProductName", "Sashbar"
-            VALUE "FileVersion", VERSION_TEXT(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)
-            VALUE "ProductVersion", VERSION_TEXT(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH)
-        END
-    END
-    BLOCK "VarFileInfo"
-    BEGIN
-        VALUE "Translation", 0x0409, 0x04B0
-    END
+    LTEXT "Needs the top box in Sashbar settings.", IDC_STATIC, 7, 66, 226, 9
+    PUSHBUTTON "Close", IDCANCEL, 183, 83, 50, 14
 END

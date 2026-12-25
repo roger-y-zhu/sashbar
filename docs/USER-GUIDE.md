@@ -2,17 +2,26 @@
 
 ## Install
 
-1. Download `sashbar-<version>-setup.exe` from the [releases page](https://github.com/roger-y-zhu/sashbar/releases).
-2. Run it. It installs for your account only and does not need administrator rights. The first time, you can choose another folder on this PC; network and removable drives are not allowed. Later updates keep the folder you chose. On a shared PC, choose a folder only you can change, because Sashbar runs from it when you sign in.
-3. Choose your settings in the window that opens. Each change applies straight away. A typed width applies when you press Enter or move to another setting.
+1. Download `sashbar-<version>.zip` from the [releases page](https://github.com/roger-y-zhu/sashbar/releases).
+2. Extract it to a folder you will keep, such as `%LOCALAPPDATA%\Programs\Sashbar`. Use a folder on this PC that only you can change, because Sashbar can run from it when you sign in.
+3. Run `sashbar.exe` and choose your settings. Each change applies straight away. A typed width applies when you press Enter or move to another setting.
 
-To open the settings again, select the Sashbar icon near the clock, which may be among the hidden icons, or open Sashbar from the Start menu.
+To open the settings again, select the Sashbar icon near the clock, which may be among the hidden icons, or run `sashbar.exe` again. Nothing is added to the Start menu.
 
-The installer is not signed, so Windows may show a "Windows protected your PC" warning. Only continue if you downloaded it from this repository.
+Sashbar is not signed, so Windows may show a "Windows protected your PC" warning. Only continue if you downloaded it from this repository.
 
-When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
+If you move the folder, clear **Start when I sign in** and tick it again, because it remembers where `sashbar.exe` was.
 
-Uninstalling and then installing a different version can leave the old one loaded in Windows Explorer. Sashbar then says so and offers **Restart Explorer**, which closes open folder windows.
+## Upgrade
+
+**From a version you extracted:** clear **Start when I sign in**, so the old version does not start again. Right-click the tray icon and choose **Exit**, then sign out and back in, because Windows Explorer keeps `sashbar-hook.dll` in use. Extract the new zip over the old folder, run `sashbar.exe` and tick the box again if you used it.
+
+**From 0.1.0, which has an installer:** uninstall it before you run the new version.
+
+1. Open the Sashbar settings and write down the taskbar position and the choices for combining buttons and showing windows. Uninstalling puts those Windows settings back to what they were. Widths and the positions of your other taskbars are kept.
+2. Uninstall Sashbar in **Settings > Apps > Installed apps**.
+3. Sign out and back in.
+4. Follow [Install](#install), choose the settings you wrote down, and tick **Start when I sign in** if you used it.
 
 ## Mouse shortcuts
 
@@ -36,42 +45,26 @@ Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has 
 
 Select **See-through...** in the settings window, choose a display and move the slider. At **Off** the taskbar looks as Windows draws it, and at 100% its background is fully clear. Icons and text stay solid. Tick **Solid when a window is maximised** to get the normal background back while a maximised window is on that display.
 
-It works on a taskbar you have changed in no other way, and follows the **Use custom widths, separate positions, combining and extras** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
+It works on a taskbar you have changed in no other way, and follows the **Use custom widths, positions and extras** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
 
 Clear taskbars can make text hard to read on a busy or light wallpaper. Lower the strength if so.
 
-## One-click layouts
-
-The top of the settings window has four ready-made layouts. Choose a display, then select one. It applies at once. Other displays stay where they are. A layout that needs custom widths or positions also turns **Use custom widths, separate positions, combining and extras** back on, together with your saved settings for every display. **Undo layout** puts the previous settings back. It is offered until you change another setting or close the window.
-
-| Layout | Position | Width | Buttons |
-| --- | --- | --- | --- |
-| Slim icons | Left | Windows default | Always combined |
-| Side with titles | Left | 170 | Never combined |
-| Bottom with labels | Bottom | Unchanged | Never combined |
-| Windows standard | Bottom | Windows default | Always combined |
-
-On the main display, **Bottom with labels** also aligns the taskbar buttons to the left, and **Windows standard** centres them.
-
-## Different layouts when docked and undocked
-
-1. Tick **Remember a separate layout for each set of displays**.
-2. The layout you have now is remembered for the displays that are connected.
-3. Connect or disconnect your displays and change the layout. The change is remembered for that arrangement.
-
-Sashbar switches about two seconds after your displays change. It remembers each display's position, width and own combining choice, and the main taskbar's position. Settings that belong to Windows for all displays, such as the main display's combining, are not part of an arrangement. An arrangement you have not changed uses each display's last saved settings. The option is off unless you turn it on.
-
-## Turn it off or uninstall
+## Turn it off or remove it
 
 | To | Do this |
 | --- | --- |
-| Undo all taskbar changes | Select **Restore original taskbar** in the settings window. **Undo restore** brings your settings back while the window is open |
-| Stop the taskbar hiding | Clear **Hide the taskbar automatically on every display** |
-| Turn off the positions and widths | Clear **Use custom widths, separate positions, combining and extras** |
-| Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths, positions and combining**. Settings that belong to Windows, such as the main display's combining and hiding a bottom taskbar, stay as you chose them |
-| Uninstall | Use **Settings > Apps > Installed apps**. This also restores your original Windows taskbar settings |
+| Undo all taskbar changes | Select **Restore original taskbar** in the settings window. It also clears **Start when I sign in**. **Undo restore** brings your settings back while the window is open |
+| Stop the taskbar hiding | Clear **Auto-hide on every display** |
+| Turn off the positions and widths | Clear **Use custom widths, positions and extras** |
+| Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom changes**. Settings that belong to Windows, such as the main display's combining and hiding a bottom taskbar, stay as you chose them |
+| Remove Sashbar | Follow the steps below |
 
-Uninstalling keeps your Sashbar settings in `%LOCALAPPDATA%\Sashbar`, in case you install it again. Delete that folder if you do not want them. It can also leave a small `.dll` file in the install folder, which Windows deletes when you next sign in.
+To remove Sashbar, do not just delete the folder: that leaves your changed Windows settings and the sign-in task behind.
+
+1. Select **Restore original taskbar** in the settings window. This puts your Windows settings back and stops Sashbar starting when you sign in.
+2. Right-click the tray icon and choose **Exit**.
+3. Sign out and back in, so Windows Explorer lets go of the DLL.
+4. Delete the folder. Delete `%LOCALAPPDATA%\Sashbar` too if you do not want to keep your settings.
 
 If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery).
 
@@ -79,7 +72,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 
 | | |
 | --- | --- |
-| Tested | Windows 11 version 26H2, build 26300.10251, x64 |
+| Tested | Windows 11 version 26H2, x64, builds 26300.10251 and 26300.10253, which share `Taskbar.dll` 10.0.26100.10248. On 26300.10253 the check covered custom widths and positions on two displays at 100% scaling |
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
@@ -89,7 +82,7 @@ Widths, see-through taskbars, and separate positions and combining for other dis
 
 Putting the taskbar anywhere but the bottom also needs Windows to support it. Microsoft began adding this with the [August 2026 preview update, KB5120998](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/08/kb5120998-windows-11-24h2-25h2-update), and releases such features in stages, so two PCs on the same build can differ. If **Settings > Personalisation > Taskbar > Taskbar behaviours** has no **Taskbar position** option, your PC cannot move its taskbar yet. Open **Settings > Windows Update**, install everything offered, restart, then look again. In one test, a single ordinary update added the option without "Get the latest updates as soon as they're available". Because of the staged release, it may not do so on every PC.
 
-Sashbar finds this out by checking whether the main taskbar moved, so it cannot tell until you choose a position for the main display. About five seconds later, if the taskbar has not moved, the settings window says so and turns off the position lists, side widths and side layouts.
+Sashbar finds this out by checking whether the main taskbar moved, so it cannot tell until you choose a position for the main display. About five seconds later, if the taskbar has not moved, the settings window says so and turns off the position lists and side widths.
 
 ## Extras
 
@@ -101,11 +94,11 @@ Select **Extras...** in the settings window. Everything there is off until you t
 - **Tighter tray icons:** less space around notification area icons on top and bottom taskbars
 - **Hide the Start button:** the Windows key still opens Start
 
-Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, separate positions, combining and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
+Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom widths, positions and extras" box. Seconds is a Windows setting, so it stays on until you turn it off or restore the original taskbar.
 
 ## Known limitations
 
-- Windows itself only hides a taskbar at the bottom. **Hide the taskbar automatically on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, separate positions, combining and extras** selected.
+- Windows itself only hides a taskbar at the bottom. **Auto-hide on every display** extends this to the sides and top. That needs a tested taskbar version, Sashbar running and **Use custom widths, positions and extras** selected.
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps. On a narrow side taskbar the tray icons stack and the date text shrinks. At a width of 48 the network and speaker icons lose a few pixels.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.

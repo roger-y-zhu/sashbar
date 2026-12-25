@@ -96,7 +96,7 @@ On 2026-12-24 the build table change was checked on Windows 11 26300.10251 (`Tas
 - [x] One-click layouts: all four layouts and Undo, on the main and on another display
 - [x] Layouts for each set of displays: a display disconnected and reconnected, separate main taskbar positions, Restore, and turning the option off ([decision 0010](decisions/0010-layouts-per-display-setup.md))
 
-Both were tested on Windows 11 build 26300.10251 with three virtual displays at 125%. A monitor that is slow to wake was not tested.
+Both were tested on Windows 11 build 26300.10251 with three virtual displays at 125%. A monitor that is slow to wake was not tested. Both were removed on 2026-12-25 because they were not useful.
 
 ## Features
 
@@ -141,18 +141,18 @@ Microsoft Defender flags some builds of the installer and not others. All result
 | `d37f617` | 51599974724 | `21da53426c0476edf5d51b9e0d9f961dced27992be83ba8ae7ef46686136551e` | `Trojan:Win32/Bearfoos.A!ml` at launch; the on-demand scan found nothing |
 | `2b250cb` | 51600610130 | `7361b1563e7f5b6522f9895b4b599014a69772af788aa24e438d3854c03555f4` | Clean on scan and launch |
 | `50e9318` (0.2.0, not on main) | 51618120440 | `fe4f453b02e43225eea6cb1bbaeffea8640cd1efdc31f16584a280fa0e2b8bcc` | `Trojan:Win32/Bearfoos.A!ml` when the file was first read, 25 December, definitions 1.467.152.0; the on-demand scan just before found nothing |
-| `d6209e7` (0.2.0 on top of `b1c6ff0`, not on main) | 51647066804 | `73c2c1f3a4b7e19627514dc5c0e7e43b9963f91ce48ac91fa009a46bc8d9ba73` | `Trojan:Win32/Bearfoos.A!ml` on the on-demand scan, 25 December, definitions 1.467.152.0 |
+| `d6209e7` (0.2.0 installer on top of `ea803f7`, both hashes from before the history rewrite) | 51647066804 | `73c2c1f3a4b7e19627514dc5c0e7e43b9963f91ce48ac91fa009a46bc8d9ba73` | `Trojan:Win32/Bearfoos.A!ml` on the on-demand scan, 25 December, definitions 1.467.152.0 |
 | `34c25c5` (`feature/lighter-mouse`, not on main) | 51680762685 | `58eade4352822aef337250d3cfd60e48f5368e00ea3cdfde60fa4d49d5fe5eed` | `Trojan:Win32/Bearfoos.A!ml` on the on-demand scan and blocked at launch, 25 December, definitions 1.467.152.0; its mouse tests were skipped |
 
-The `sashbar.exe` and `sashbar-hook.dll` inside the flagged `d6209e7` installer (same hashes as that CI run reported) were also tested on their own, marked as downloaded: both scanned clean and the program ran with no detection. Only the installer file was flagged. Their file properties show 0.2.0.
+The `sashbar.exe` and `sashbar-hook.dll` inside the flagged `d6209e7` installer (same hashes as that CI run reported) were also tested on their own, marked as downloaded: both scanned clean and the program ran with no detection. Only the installer file was flagged. Their file properties show 0.2.0. `d6209e7` is no longer on any branch. The same changes are now in `99a9838`, on top of the rewritten history.
 
 The same source gave one flagged and two clean installers, so the detection does not follow a code change. A clean on-demand scan is not enough, so a release candidate is both scanned and launched. The flagged file was not blocked when it was only copied. A browser download with SmartScreen has not been tested. Nothing has been submitted to Microsoft. The lasting fix is code signing.
 
 Release rule: scan and launch the exact file to be published, with Defender on, current definitions and no exclusions. If it is flagged, stop. Do not rebuild until one passes.
 
-## Resource usage per setting
+## Resource usage
 
-`tools/measure_resources.ps1` measures memory, processor and graphics use for each setting and writes [resource usage](RESOURCE-USAGE.md). It is part of every release. The first full run was on 2026-12-25, on main at b1c6ff0 in a virtual machine, and took about three and a half hours. Idle cost is about 2 MB and no measurable processor time. With middle-click close, click to cycle or scroll to switch on, Sashbar used 2.4% to 2.7% of one core while the pointer moved along the main taskbar; the other settings stayed at 0.4% or less. While windows opened and closed, solid behind a maximised window used 2.1%. From reading the code, the cost is the UI Automation lookup that finds the button under the pointer before a click arrives. It is left as it is: it only runs while the pointer is over a taskbar, and throttling it could let a middle click fall through to Windows.
+Each release gets a short check with `tools/measure_resources.ps1` that Sashbar is still light. The [resource usage page](RESOURCE-USAGE.md) gives the order of magnitude. The first measurement was on 2026-12-25, on b1c6ff0 in a virtual machine. Idle cost is about 2 MB and no measurable processor time. The optional window mouse shortcuts used up to 2.7% of one core while the pointer moved along the main taskbar. From reading the code, that cost is the UI Automation lookup that finds the button under the pointer before a click arrives. It is left as it is: it only runs while the pointer is over a taskbar, and throttling it could let a middle click fall through to Windows.
 
 Seen on 2026-12-25 while taking pictures, at 1280 x 800 and 125% with centred buttons and eight of them: Windows kept normal icons on its own 160 px side taskbar and switched to small icons once Sashbar narrowed it to 100 or 120 px. With left-aligned buttons both kept normal icons. The likely cause is that the tray icons stack and take more height; this was not confirmed.
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(sashbar VERSION 0.1.0 LANGUAGES CXX RC)
+project(sashbar VERSION 0.2.0 LANGUAGES CXX RC)
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Build with 64-bit MSVC on Windows. See docs/DEVELOPMENT.md.")
@@ -10,13 +10,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/W4;/WX;/permissive-;/utf-8;/guard:cf>")
-add_link_options(/guard:cf)
+add_link_options(/guard:cf "$<$<CONFIG:Release>:/Brepro>")
 add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 
 add_library(core STATIC
   src/core/config.cpp
   src/core/extras.cpp
-  src/core/layouts.cpp
   src/core/loaded_module.cpp
   src/core/monitors.cpp
   src/core/mouse_shortcuts.cpp
@@ -37,14 +36,20 @@ target_link_libraries(core PUBLIC user32 advapi32 shell32 windowsapp)
 add_library(hook SHARED src/hook/hook.cpp src/hook/autohide.cpp src/hook/combining.cpp src/hook/edges.cpp src/hook/registry.cpp src/hook/explorer_objects.cpp src/hook/extras.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
 target_link_libraries(hook PRIVATE core comctl32)
 
-add_executable(app src/app/main.cpp src/app/extras_dialog.cpp src/app/layout_cards.cpp src/app/look_watch.cpp
+add_executable(app src/app/main.cpp src/app/extras_dialog.cpp src/app/look_watch.cpp
   src/app/mouse_input.cpp
   src/app/restart_explorer.cpp src/app/scroll_view.cpp src/app/see_through_dialog.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/app.manifest src/app/app.rc)
 target_link_libraries(app PRIVATE core secur32 comctl32 dwmapi oleacc oleaut32 rstrtmgr)
-target_compile_definitions(app PRIVATE VERSION_MAJOR=${PROJECT_VERSION_MAJOR} VERSION_MINOR=${PROJECT_VERSION_MINOR} VERSION_PATCH=${PROJECT_VERSION_PATCH})
 add_dependencies(app hook)
 set_target_properties(app PROPERTIES OUTPUT_NAME sashbar)
 set_target_properties(hook PROPERTIES OUTPUT_NAME sashbar-hook)
+
+function(add_version_resource target file_name file_type description)
+  configure_file(src/version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/version/${target}_version.rc" @ONLY)
+  target_sources(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/version/${target}_version.rc")
+endfunction()
+add_version_resource(app sashbar.exe VFT_APP "Sashbar")
+add_version_resource(hook sashbar-hook.dll VFT_DLL "Sashbar taskbar component")
 
 enable_testing()
 add_executable(core_tests tests/core_tests.cpp)
