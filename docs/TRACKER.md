@@ -2,7 +2,7 @@
 
 This file is the source of truth for project status. Update it in the same change as the work it describes.
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 **Current phase: 5, public release**
 
@@ -97,6 +97,17 @@ On 2026-12-24 the build table change was checked on Windows 11 26300.10251 (`Tas
 - [x] Layouts for each set of displays: a display disconnected and reconnected, separate main taskbar positions, Restore, and turning the option off ([decision 0010](decisions/0010-layouts-per-display-setup.md))
 
 Both were tested on Windows 11 build 26300.10251 with three virtual displays at 125%. A monitor that is slow to wake was not tested. Both were removed on 2026-12-25 because they were not useful.
+
+## 0.2.0
+
+Tested on 2026-12-25 in a virtual machine on Windows build 26300 with two displays, using the build from `eea6068`:
+
+- [x] Release check: scan and launch with Defender on
+- [x] Auto-hide: 30 cycles in each of five display layouts, with nothing drawn on the neighbouring display in captures 60 to 140 ms apart
+- [x] Clicks and scrolling reach the window under a hidden taskbar; size changes, turning auto-hide off and quitting while hidden
+- [x] An older configuration with saved layouts loads and keeps its other settings
+
+Not tested: real hardware, more than two displays and signing out.
 
 ## Features
 
