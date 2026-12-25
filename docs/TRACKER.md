@@ -150,9 +150,9 @@ The same source gave one flagged and two clean installers, so the detection does
 
 Release rule: scan and launch the exact file to be published, with Defender on, current definitions and no exclusions. If it is flagged, stop. Do not rebuild until one passes.
 
-## Resource usage per setting
+## Resource usage
 
-`tools/measure_resources.ps1` measures memory, processor and graphics use for each setting and writes [resource usage](RESOURCE-USAGE.md). It is part of every release. The first full run was on 2026-12-25, on main at b1c6ff0 in a virtual machine, and took about three and a half hours. Idle cost is about 2 MB and no measurable processor time. With middle-click close, click to cycle or scroll to switch on, Sashbar used 2.4% to 2.7% of one core while the pointer moved along the main taskbar; the other settings stayed at 0.4% or less. While windows opened and closed, solid behind a maximised window used 2.1%. From reading the code, the cost is the UI Automation lookup that finds the button under the pointer before a click arrives. It is left as it is: it only runs while the pointer is over a taskbar, and throttling it could let a middle click fall through to Windows.
+Each release gets a short check with `tools/measure_resources.ps1` that Sashbar is still light. The [resource usage page](RESOURCE-USAGE.md) gives the order of magnitude. The first measurement was on 2026-12-25, on b1c6ff0 in a virtual machine. Idle cost is about 2 MB and no measurable processor time. The optional window mouse shortcuts used up to 2.7% of one core while the pointer moved along the main taskbar. From reading the code, that cost is the UI Automation lookup that finds the button under the pointer before a click arrives. It is left as it is: it only runs while the pointer is over a taskbar, and throttling it could let a middle click fall through to Windows.
 
 Seen on 2026-12-25 while taking pictures, at 1280 x 800 and 125% with centred buttons and eight of them: Windows kept normal icons on its own 160 px side taskbar and switched to small icons once Sashbar narrowed it to 100 or 120 px. With left-aligned buttons both kept normal icons. The likely cause is that the tray icons stack and take more height; this was not confirmed.
 
