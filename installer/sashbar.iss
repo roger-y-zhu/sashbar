@@ -99,16 +99,34 @@ begin
   end;
 end;
 
+function ExeInUse(): Boolean;
+var
+  Path: String;
+  Stream: TFileStream;
+begin
+  Result := False;
+  Path := ExpandConstant('{app}\sashbar.exe');
+  if not FileExists(Path) then exit;
+  try
+    Stream := TFileStream.Create(Path, fmOpenReadWrite or fmShareDenyNone);
+    Stream.Free;
+  except
+    Result := True;
+  end;
+end;
+
 function StopSashbar(): Boolean;
 var
   Window: HWND;
   Attempt: Integer;
+  Asked: Boolean;
 begin
+  Asked := False;
   for Attempt := 1 to 50 do begin
     Window := FindWindowByClassName('Sashbar.App');
-    Result := Window = 0;
+    Result := (Window = 0) and not CheckForMutexes('Sashbar.Running') and not ExeInUse();
     if Result then exit;
-    if Attempt = 1 then PostMessage(Window, WM_COMMAND, ExitCommand, 0);
+    if (Window <> 0) and not Asked then Asked := PostMessage(Window, WM_COMMAND, ExitCommand, 0);
     Sleep(200);
   end;
 end;

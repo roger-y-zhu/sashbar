@@ -51,6 +51,7 @@ constexpr int kCardHeight = 96;
 constexpr int kCardGap = 8;
 constexpr int kHide = 16;
 constexpr int kRestart = 17;
+constexpr int kStartup = 18;
 constexpr int kRestartWidth = 130;
 constexpr int kStatusHeight = 52;
 constexpr UINT_PTR kApplyTimer = 1;
@@ -83,6 +84,7 @@ struct Choices {
     Extras extras;
     bool autoHide = false;
     bool hiding = false;
+    bool startup = false;
     bool operator==(const Choices&) const = default;
 };
 
@@ -187,7 +189,7 @@ void showWindowsChoices() {
 }
 
 void showAutoHide() {
-    check(settings.autoHide, settings.config.autoHide || isAutoHideOn());
+    check(settings.autoHide, showsHiding(settings.config.autoHide, isAutoHideOn(), listTaskbars()));
 }
 
 void addCombining(const WindowsSetting& setting, const std::wstring& section, int x, int y) {
@@ -418,7 +420,7 @@ void layOut(size_t columns) {
     showAutoHide();
     y += 28;
     settings.startup = add(WC_BUTTONW, L"&Start when I sign in, so custom widths, positions and combining return", WS_TABSTOP | BS_AUTOCHECKBOX,
-                           kMargin, y, settings.width, 22, kCheckbox);
+                           kMargin, y, settings.width, 22, kStartup);
     check(settings.startup, startsWithWindows());
     y += 38;
     settings.restore = add(WC_BUTTONW, L"&Restore original taskbar", WS_TABSTOP, kMargin, y, 160, 28, kRestore);
@@ -449,6 +451,7 @@ std::optional<Edge> mainBarEdge() {
 
 void checkMove() {
     KillTimer(settings.window, kMoveTimer);
+    showAutoHide();
     const bool ignored = settings.moving.ignored();
     if (settings.moving.observe(readSetting(kMainPosition), mainBarEdge())) {
         announceSettings();
@@ -602,17 +605,24 @@ void applyChanges() {
     rememberSetup(config, layout, layoutChanged);
     updateStatus();
     updateFields();
-    const bool startup = isChecked(settings.startup);
-    const bool startupChanged = startup != startsWithWindows();
     const bool configChanged = config != settings.config;
-    if (configChanged || startupChanged) store(config);
-    if (configChanged) apply(config);
-    const bool windowsChanged = changeWindowsSettings();
-    if (startupChanged) {
-        if (startup) startWithWindows(settings.configFile);
-        else stopStartingWithWindows();
+    if (configChanged) {
+        store(config);
+        apply(config);
     }
+    const bool windowsChanged = changeWindowsSettings();
     if (configChanged || windowsChanged) forgetUndo();
+}
+
+void changeStartup() {
+    applyChanges();
+    if (isChecked(settings.startup)) {
+        store(settings.config);
+        startWithWindows(settings.configFile);
+    } else {
+        stopStartingWithWindows();
+    }
+    forgetUndo();
 }
 
 void applyMouse(const MouseShortcuts& mouse) {
@@ -649,6 +659,7 @@ Choices currentChoices() {
     choices.mouse = settings.config.mouse;
     choices.extras = settings.config.extras;
     for (const auto& choice : settings.windowsChoices) choices.windows.push_back(choice.shown);
+    choices.startup = isChecked(settings.startup);
     return choices;
 }
 
@@ -678,6 +689,8 @@ void restoreOrUndo() {
         settings.requested = {before->extras, before->seconds != 0, before->mouse};
         applyExtras();
         showAutoHide();
+        check(settings.startup, before->startup);
+        changeStartup();
         rememberForUndo({});
         updateFields();
         return;
@@ -691,6 +704,8 @@ void restoreOrUndo() {
     settings.requested = {{}, readSetting(kClockSeconds) != 0, {}};
     applyExtras();
     if (restoreSettings()) announceSettings();
+    check(settings.startup, false);
+    stopStartingWithWindows();
     showWindowsChoices();
     showAutoHide();
     updateFields();
@@ -882,6 +897,7 @@ void handleCommand(int id, int event) {
         run([layout] { pickLayout(layout); });
     }
     if (id == kCheckbox && event == BN_CLICKED) run(applyChanges);
+    if (id == kStartup && event == BN_CLICKED) run(changeStartup);
     if (id == kList && event == CBN_SELCHANGE && !settings.busy) applySoon();
     if (id == kWidth && event == EN_KILLFOCUS) run(applyChanges);
 }
@@ -903,7 +919,10 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             if (LOWORD(wParam) == WA_INACTIVE) {
                 if (const HWND focus = GetFocus(); IsChild(window, focus)) settings.focus = focus;
             } else if (!settings.busy) {
-                run(applyChanges);
+                run([] {
+                    applyChanges();
+                    check(settings.startup, startsWithWindows());
+                });
                 showWindowsChoices();
                 showAutoHide();
                 updateFields();
@@ -980,7 +999,9 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
 
 void showStatus(const wchar_t* status) {
     settings.statusText = status;
-    if (settings.window) updateStatus();
+    if (!settings.window) return;
+    if (!settings.busy) showAutoHide();
+    updateStatus();
 }
 
 void offerExplorerRestart(bool offer) {

@@ -26,6 +26,7 @@ struct TaskbarInfo {
 
 std::vector<MonitorInfo> listMonitors();
 std::vector<TaskbarInfo> listTaskbars();
+bool showsHiding(bool chosen, bool windowsHides, const std::vector<TaskbarInfo>& bars);
 HMONITOR monitorOfTaskbar(HWND bar);
 std::vector<std::wstring> displayIds(const std::vector<MonitorInfo>& monitors);
 

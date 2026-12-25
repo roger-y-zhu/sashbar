@@ -2,17 +2,26 @@
 
 ## Install
 
-1. Download `sashbar-<version>-setup.exe` from the [releases page](https://github.com/roger-y-zhu/sashbar/releases).
-2. Run it. It installs for your account only and does not need administrator rights. The first time, you can choose another folder on this PC; network and removable drives are not allowed. Later updates keep the folder you chose. On a shared PC, choose a folder only you can change, because Sashbar runs from it when you sign in.
-3. Choose your settings in the window that opens. Each change applies straight away. A typed width applies when you press Enter or move to another setting.
+1. Download `sashbar-<version>.zip` from the [releases page](https://github.com/roger-y-zhu/sashbar/releases).
+2. Extract it to a folder you will keep, such as `%LOCALAPPDATA%\Programs\Sashbar`. Use a folder on this PC that only you can change, because Sashbar can run from it when you sign in.
+3. Run `sashbar.exe` and choose your settings. Each change applies straight away. A typed width applies when you press Enter or move to another setting.
 
-To open the settings again, select the Sashbar icon near the clock, which may be among the hidden icons, or open Sashbar from the Start menu.
+To open the settings again, select the Sashbar icon near the clock, which may be among the hidden icons, or run `sashbar.exe` again. Nothing is added to the Start menu.
 
-The installer is not signed, so Windows may show a "Windows protected your PC" warning. Only continue if you downloaded it from this repository.
+Sashbar is not signed, so Windows may show a "Windows protected your PC" warning. Only continue if you downloaded it from this repository.
 
-When you install a new version while Sashbar is active, the installer may ask to close Windows Explorer. It starts Explorer again afterwards.
+If you move the folder, clear **Start when I sign in** and tick it again, because it remembers where `sashbar.exe` was.
 
-Uninstalling and then installing a different version can leave the old one loaded in Windows Explorer. Sashbar then says so and offers **Restart Explorer**, which closes open folder windows.
+## Upgrade
+
+**From a version you extracted:** clear **Start when I sign in**, so the old version does not start again. Right-click the tray icon and choose **Exit**, then sign out and back in, because Windows Explorer keeps `sashbar-hook.dll` in use. Extract the new zip over the old folder, run `sashbar.exe` and tick the box again if you used it.
+
+**From 0.1.0, which has an installer:** uninstall it before you run the new version.
+
+1. Open the Sashbar settings and write down the taskbar position and the choices for combining buttons and showing windows. Uninstalling puts those Windows settings back to what they were. Widths and the positions of your other taskbars are kept.
+2. Uninstall Sashbar in **Settings > Apps > Installed apps**.
+3. Sign out and back in.
+4. Follow [Install](#install), choose the settings you wrote down, and tick **Start when I sign in** if you used it.
 
 ## Mouse shortcuts
 
@@ -61,17 +70,22 @@ On the main display, **Bottom with labels** also aligns the taskbar buttons to t
 
 Sashbar switches about two seconds after your displays change. It remembers each display's position, width and own combining choice, and the main taskbar's position. Settings that belong to Windows for all displays, such as the main display's combining, are not part of an arrangement. An arrangement you have not changed uses each display's last saved settings. The option is off unless you turn it on.
 
-## Turn it off or uninstall
+## Turn it off or remove it
 
 | To | Do this |
 | --- | --- |
-| Undo all taskbar changes | Select **Restore original taskbar** in the settings window. **Undo restore** brings your settings back while the window is open |
+| Undo all taskbar changes | Select **Restore original taskbar** in the settings window. It also clears **Start when I sign in**. **Undo restore** brings your settings back while the window is open |
 | Stop the taskbar hiding | Clear **Hide the taskbar automatically on every display** |
 | Turn off the positions and widths | Clear **Use custom widths, separate positions, combining and extras** |
 | Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths, positions and combining**. Settings that belong to Windows, such as the main display's combining and hiding a bottom taskbar, stay as you chose them |
-| Uninstall | Use **Settings > Apps > Installed apps**. This also restores your original Windows taskbar settings |
+| Remove Sashbar | Follow the steps below |
 
-Uninstalling keeps your Sashbar settings in `%LOCALAPPDATA%\Sashbar`, in case you install it again. Delete that folder if you do not want them. It can also leave a small `.dll` file in the install folder, which Windows deletes when you next sign in.
+To remove Sashbar, do not just delete the folder: that leaves your changed Windows settings and the sign-in task behind.
+
+1. Select **Restore original taskbar** in the settings window. This puts your Windows settings back and stops Sashbar starting when you sign in.
+2. Right-click the tray icon and choose **Exit**.
+3. Sign out and back in, so Windows Explorer lets go of the DLL.
+4. Delete the folder. Delete `%LOCALAPPDATA%\Sashbar` too if you do not want to keep your settings.
 
 If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery).
 

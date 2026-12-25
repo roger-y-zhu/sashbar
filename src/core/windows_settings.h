@@ -12,6 +12,7 @@ inline constexpr WindowsSetting kOtherCombining{L"MMTaskbarGlomLevel", 0};
 inline constexpr WindowsSetting kWindowsShownOn{L"MMTaskbarMode", 0};
 inline constexpr WindowsSetting kAutoHide{L"AutoHide", 0};
 inline constexpr WindowsSetting kAlignment{L"TaskbarAl", 1};
+inline constexpr WindowsSetting kTaskbarOnAllDisplays{L"MMTaskbarEnabled", 1};
 
 inline constexpr WindowsSetting kClockSeconds{L"ShowSecondsInSystemClock", 0};
 

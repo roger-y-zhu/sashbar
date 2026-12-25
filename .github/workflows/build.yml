@@ -26,24 +26,35 @@ jobs:
       - run: cmake --build --preset release --parallel
       - run: ctest --preset release
       - run: iscc ${{ inputs.candidates && '/Fsashbar-untested-setup' || '' }} installer/sashbar.iss
+      - name: Package the zip
+        run: |
+          $version = (Get-Item build/Release/sashbar.exe).VersionInfo.ProductVersion
+          New-Item -ItemType Directory build/package/files, build/package/release | Out-Null
+          Copy-Item build/Release/sashbar.exe, build/Release/sashbar-hook.dll build/package/files
+          Copy-Item LICENSE build/package/files/LICENSE.txt
+          Get-ChildItem build/package/files | ForEach-Object { $_.LastWriteTime = [datetime]'2026-01-01' }
+          Compress-Archive build/package/files/* "build/package/release/sashbar-$version${{ inputs.candidates && '-untested' || '' }}.zip"
       - name: Record compiler version and hashes
         run: |
           Get-Content build/CMakeFiles/*/CMakeCXXCompiler.cmake | Select-String 'CMAKE_CXX_COMPILER_VERSION '
-          Get-ChildItem build/Release/sashbar.exe, build/Release/sashbar-hook.dll, build/installer/*.exe | ForEach-Object {
+          Get-ChildItem build/Release/sashbar.exe, build/Release/sashbar-hook.dll, build/package/release/*.zip | ForEach-Object {
             "::notice title=SHA-256 $($_.Name)::$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())"
           }
       - name: Write checksums
         if: env.RELEASE_BUILD == 'true'
         run: |
-          Get-ChildItem build/installer/*.exe | ForEach-Object {
+          Get-ChildItem build/package/release/*.zip | ForEach-Object {
             "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
-          } | Set-Content build/installer/SHA256SUMS.txt -Encoding ascii
+          } | Set-Content build/package/release/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.candidates && 'sashbar-zip-untested' || 'sashbar-zip' }}
+          path: build/package/release/*
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.candidates && 'sashbar-setup-untested' || 'sashbar-setup' }}
-          path: |
-            build/installer/*.exe
-            build/installer/SHA256SUMS.txt
+          path: build/installer/*.exe
           if-no-files-found: error
   install:
     needs: build
@@ -74,6 +85,19 @@ jobs:
           if ((Get-ItemProperty $advanced).TaskbarGlomLevel -ne 1) { throw 'the Windows setting was not put back' }
           if ($null -ne (Get-ItemProperty $originals).TaskbarGlomLevel) { throw 'the saved original is still there' }
         shell: pwsh
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.candidates && 'sashbar-zip-untested' || 'sashbar-zip' }}
+          path: zip
+      - name: Extract the zip and run the app
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive zip/*.zip extracted
+          $files = (Get-ChildItem extracted | Sort-Object Name | ForEach-Object Name) -join ' '
+          if ($files -ne 'LICENSE.txt sashbar-hook.dll sashbar.exe') { throw "the zip holds $files" }
+          $app = Start-Process extracted/sashbar.exe 'startup off' -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "exit code $($app.ExitCode)" }
+        shell: pwsh
   attest:
     needs: [build, install]
     if: needs.build.outputs.release == 'true'
@@ -85,7 +109,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: sashbar-setup
+          name: sashbar-zip
       - uses: actions/attest@v4
         with:
-          subject-path: '*.exe'
+          subject-path: '*.zip'

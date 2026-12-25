@@ -1,0 +1,17 @@
+﻿{
+    "version":  "build b1c6ff0",
+    "date":  "2026-12-25",
+    "machine":  "a virtual machine (VirtualBox)",
+    "virtual":  true,
+    "windows":  "26300.10251",
+    "displays":  "2560x1600 at 125%; 1600x1200 at 125%",
+    "graphics":  "VirtualBox Graphics Adapter (WDDM)",
+    "cores":  4,
+    "rounds":  3,
+    "settleSeconds":  30,
+    "idleSeconds":  30,
+    "activeSeconds":  15,
+    "skipped":  [
+
+                ]
+}
