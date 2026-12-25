@@ -475,14 +475,18 @@ private:
             hover_.reset();
             return hit_;
         }
+        const Hit known = covered ? hit_ : Hit{};
         hover_ = event;
         movedAt_ = GetTickCount64();
         urgent_ = clicking;
         wake_.notify_one();
         const auto before = lookups_;
         const auto found = [&] { return lookups_ != before && PtInRect(&hit_.area, event.point); };
-        if (clicking && answered_.wait_for(lock, kClickLookupLimit, found)) return hit_;
-        return covered ? hit_ : Hit{};
+        if (clicking && unansweredAt_ != lookups_) {
+            if (answered_.wait_for(lock, kClickLookupLimit, found)) return hit_;
+            unansweredAt_ = lookups_;
+        }
+        return known;
     }
 
     void replayPress() {
@@ -660,6 +664,7 @@ private:
     bool urgent_ = false;
     std::condition_variable answered_;
     unsigned lookups_ = 0;
+    std::optional<unsigned> unansweredAt_;
     bool stopping_ = false;
     Hit hit_;
     ULONGLONG hitAt_ = 0;
