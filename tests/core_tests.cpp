@@ -464,6 +464,8 @@ void testScrollMath() {
     CHECK(revealScroll(0, 100, 150, 300, 300) == 150);
 }
 
+}
+
 int main() try {
     winrt::init_apartment();
     testConfig();
