@@ -18,6 +18,7 @@
 #include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
+#include "hook/visible_part.h"
 
 namespace {
 
@@ -565,6 +566,33 @@ void testScrollMath() {
     CHECK(revealScroll(0, 100, 150, 300, 300) == 150);
 }
 
+bool isRect(const RECT& actual, const RECT& expected) {
+    return EqualRect(&actual, &expected) != 0;
+}
+
+void testHiddenTaskbarClip() {
+    const RECT monitor{1920, 0, 3840, 1080};
+    const RECT shown{1920, 0, 2040, 1080};
+    const RECT hidden{1802, 0, 1922, 1080};
+    CHECK(isRect(partOnMonitor(shown, monitor), {0, 0, 120, 1080}));
+    CHECK(isRect(partOnMonitor(hidden, monitor), {118, 0, 120, 1080}));
+    CHECK(isRect(partOnMonitor({3838, 0, 3958, 1080}, monitor), {0, 0, 2, 1080}));
+    CHECK(isRect(partOnMonitor({1920, -46, 3840, 2}, monitor), {0, 46, 1920, 48}));
+    CHECK(isRect(partOnMonitor({1920, 1078, 3840, 1126}, monitor), {0, 0, 1920, 2}));
+    CHECK(isRect(partOnMonitor({-1922, 300, -1802, 1380}, {-1920, 300, 0, 1380}), {2, 0, 120, 1080}));
+    CHECK(isRect(partOnMonitor({0, 0, 120, 1080}, monitor), {0, 0, 120, 1080}));
+    CHECK(isRect(partOnMonitorThroughMove(hidden, shown, monitor), {118, 0, 120, 1080}));
+    CHECK(isRect(partOnMonitorThroughMove(shown, hidden, monitor), {118, 0, 120, 1080}));
+    CHECK(isRect(partOnMonitorThroughMove(shown, shown, monitor), {0, 0, 120, 1080}));
+    WINDOWPOS change{};
+    change.x = 1802;
+    change.cx = 120;
+    change.cy = 1080;
+    CHECK(isRect(rectAfter(shown, change), hidden));
+    change.flags = SWP_NOMOVE | SWP_NOSIZE;
+    CHECK(isRect(rectAfter(shown, change), shown));
+}
+
 int main() try {
     winrt::init_apartment();
     testConfig();
@@ -586,6 +614,7 @@ int main() try {
     testStartupTask();
     testWindowsSettings();
     testLayouts();
+    testHiddenTaskbarClip();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);
     return failures != 0;
 } catch (const std::exception& error) {
