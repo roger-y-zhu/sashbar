@@ -43,6 +43,7 @@ constexpr int kWidth = 13;
 constexpr int kHide = 16;
 constexpr int kRestart = 17;
 constexpr int kStartup = 18;
+constexpr int kFloating = 19;
 constexpr int kRestartWidth = 130;
 constexpr int kStatusHeight = 48;
 constexpr UINT_PTR kApplyTimer = 1;
@@ -56,6 +57,7 @@ struct MonitorControls {
     std::wstring name;
     bool primary = false;
     HWND autoHide{};
+    HWND floating{};
     HWND edge{};
     HWND width{};
     HWND combine{};
@@ -260,6 +262,11 @@ int addMonitor(const MonitorInfo& monitor, bool severalOthers, const RECT& mainB
     describe(hide, L"Auto-hide", section);
     settings.monitors.back().autoHide = hide;
     y += 28;
+    const HWND floating = add(WC_BUTTONW, L"Floating", WS_TABSTOP | BS_AUTOCHECKBOX, x, y, kFieldWidth, 22, kFloating);
+    describe(floating, L"Floating", section);
+    check(floating, current && current->floating);
+    settings.monitors.back().floating = floating;
+    y += 28;
     return y + 12;
 }
 
@@ -334,6 +341,7 @@ void updateFields() {
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
         if (controls.edge) EnableWindow(controls.edge, enabled && movable);
         if (controls.combine) EnableWindow(controls.combine, enabled);
+        EnableWindow(controls.floating, enabled);
         EnableWindow(controls.width, enabled && movable && (edge == Edge::left || edge == Edge::right));
     }
 }
@@ -459,6 +467,7 @@ void readControls(Config& config) {
             const LRESULT selected = SendMessageW(controls.combine, CB_GETCURSEL, 0, 0);
             monitor.combine = selected > 0 ? std::optional(static_cast<Combine>(selected - 1)) : std::nullopt;
         }
+        monitor.floating = isChecked(controls.floating);
         const bool differs = monitor != (previous ? *previous : MonitorConfig{controls.id});
         if (!differs) continue;
         const auto saved = std::find_if(config.monitors.begin(), config.monitors.end(),
@@ -729,6 +738,7 @@ void handleCommand(int id, int event) {
     if (id == kHide && event == BN_CLICKED) run(changeHiding);
     if (id == kCheckbox && event == BN_CLICKED) run(applyChanges);
     if (id == kStartup && event == BN_CLICKED) run(changeStartup);
+    if (id == kFloating && event == BN_CLICKED) run(applyChanges);
     if (id == kList && event == CBN_SELCHANGE && !settings.busy) applySoon();
     if (id == kWidth && event == EN_KILLFOCUS) run(applyChanges);
 }

@@ -92,6 +92,17 @@ void testSeeThrough() {
     CHECK(seeThroughFor(&always, false, true) == 0);
 }
 
+void testFloating() {
+    Config config{true, {{L"A"}, {L"B"}}};
+    config.monitors[1].floating = true;
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    CHECK(serialiseConfig(Config{true, {{L"A"}}}).find("floating") == std::string::npos);
+    CHECK(!parseConfig(monitorJson("")).monitors[0].floating);
+    for (const char* bad : {R"(,"floating":1)", R"(,"floating":"true")"}) {
+        CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
+    }
+}
+
 void testConfigFile() {
     const auto folder = std::filesystem::temp_directory_path() / ("core_tests_" + std::to_string(GetCurrentProcessId()));
     std::filesystem::create_directory(folder);
@@ -389,6 +400,15 @@ void testPlannedState() {
     CHECK(planState(config, monitors, bars, {}, false, L"dd/MM/yyyy", false).barCount == 2);
     CHECK(planState(combining, monitors, {{nullptr, primary}}, {}, false, L"dd/MM/yyyy", false).barCount == 0);
 
+    Config floating{true, {{L"A"}, {L"B"}}};
+    floating.monitors[0].floating = true;
+    const SharedState lifted = planState(floating, monitors, bars, {}, false, L"dd/MM/yyyy");
+    CHECK(lifted.barCount == 1 && lifted.bars[0].floating == 1);
+    CHECK(std::wstring_view(lifted.bars[0].device) == L"\\\\.\\DISPLAY1");
+    CHECK(planState(floating, monitors, {}, {}, false, L"dd/MM/yyyy").barCount == 0);
+    floating.enabled = false;
+    CHECK(planState(floating, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
+
     Config tidy;
     tidy.extras.hideStart = true;
     CHECK(planState(tidy, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 2);
@@ -590,6 +610,7 @@ int main() try {
     winrt::init_apartment();
     testConfig();
     testSeeThrough();
+    testFloating();
     testConfigFile();
     testMonitors();
     testMouseShortcuts();

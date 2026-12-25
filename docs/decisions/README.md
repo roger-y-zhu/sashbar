@@ -17,5 +17,6 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0012](0012-auto-hide-on-every-edge.md) | Lift Windows' bottom-only limit on auto-hide | Accepted, scope changed by 0018 |
 | [0013](0013-use-the-polyform-noncommercial-licence.md) | Use the PolyForm Noncommercial licence | Accepted |
 | [0014](0014-see-through-taskbars.md) | Make taskbars see-through by fading their background | Accepted |
+| [0015](0015-float-the-taskbar-by-insetting-its-background.md) | Float the taskbar by drawing its background smaller | Proposed |
 | [0016](0016-rely-on-windows-update-for-the-movable-taskbar.md) | Rely on Windows Update for the movable taskbar | Accepted |
 | [0018](0018-auto-hide-per-display.md) | Choose auto-hide for each display | Proposed |
