@@ -75,7 +75,7 @@ struct Choices {
     MouseShortcuts mouse;
     Extras extras;
     bool autoHide = false;
-    std::vector<std::pair<std::wstring, bool>> hidingByDisplay;
+    std::vector<std::pair<std::wstring, AutoHide>> hidingByDisplay;
     bool hiding = false;
     bool startup = false;
     bool operator==(const Choices&) const = default;
@@ -183,8 +183,14 @@ HWND mainHidingBox() {
 
 void showAutoHide() {
     const bool enabled = isChecked(settings.enabled);
+    auto mainBars = listTaskbars();
+    std::erase_if(mainBars, [](const auto& bar) {
+        return std::ranges::none_of(settings.displays, [&](const auto& monitor) {
+            return monitor.primary && monitor.handle == bar.monitor;
+        });
+    });
     const bool main = showsHiding(mainHiding(settings.config, settings.displays).value_or(false), isAutoHideOn(),
-                                  listTaskbars());
+                                  mainBars);
     const bool mainChosen = std::ranges::any_of(settings.displays, [](const auto& monitor) {
         const auto* const saved = settings.config.find(monitor.id);
         return monitor.primary && saved && saved->autoHide;
@@ -193,7 +199,7 @@ void showAutoHide() {
         const auto* const saved = settings.config.find(controls.id);
         const bool chosen = saved && saved->autoHide;
         const bool own = !controls.primary && enabled && (mainChosen || chosen);
-        check(controls.autoHide, !own ? main : chosen ? *saved->autoHide : settings.config.autoHide);
+        check(controls.autoHide, !own ? main : chosen ? *saved->autoHide == AutoHide::always : settings.config.autoHide);
     }
 }
 
@@ -504,15 +510,15 @@ void commit(const Config& config) {
 
 void forgetUndo() { rememberForUndo({}); }
 
-std::vector<std::pair<std::wstring, bool>> savedHidingByDisplay() {
-    std::vector<std::pair<std::wstring, bool>> saved;
+std::vector<std::pair<std::wstring, AutoHide>> savedHidingByDisplay() {
+    std::vector<std::pair<std::wstring, AutoHide>> saved;
     for (const auto& monitor : settings.config.monitors) {
         if (monitor.autoHide) saved.emplace_back(monitor.id, *monitor.autoHide);
     }
     return saved;
 }
 
-void chooseHiding(bool all, const std::vector<std::pair<std::wstring, bool>>& byDisplay) {
+void chooseHiding(bool all, const std::vector<std::pair<std::wstring, AutoHide>>& byDisplay) {
     Config config = settings.config;
     holdRestore(config);
     config.autoHide = all;
@@ -594,12 +600,19 @@ void changeHiding() {
     const bool enabled = isChecked(settings.enabled);
     const HWND main = mainHidingBox();
     const bool mainHides = main && isChecked(main);
-    std::vector<std::pair<std::wstring, bool>> byDisplay;
+    std::vector<std::pair<std::wstring, bool>> clicked;
     for (const auto& controls : settings.monitors) {
-        byDisplay.emplace_back(controls.id, enabled ? isChecked(controls.autoHide) : mainHides);
+        if (enabled || controls.primary) clicked.emplace_back(controls.id, isChecked(controls.autoHide));
     }
     applyChanges();
-    chooseHiding(std::ranges::all_of(byDisplay, [](const auto& display) { return display.second; }), byDisplay);
+    Config config = settings.config;
+    for (const auto& [id, hide] : clicked) {
+        if (!id.empty()) entryFor(config, id).autoHide = hide ? AutoHide::always : AutoHide::never;
+    }
+    const auto hides = [](const auto& display) { return display.second; };
+    if (std::ranges::all_of(clicked, hides)) config.autoHide = true;
+    if (std::ranges::none_of(clicked, hides)) config.autoHide = false;
+    if (config != settings.config) commit(config);
     setWindowsHiding(mainHides);
     showAutoHide();
     forgetUndo();

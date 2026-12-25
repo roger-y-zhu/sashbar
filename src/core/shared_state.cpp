@@ -8,7 +8,7 @@
 std::optional<bool> mainHiding(const Config& config, const std::vector<MonitorInfo>& monitors) {
     for (const auto& monitor : monitors) {
         const auto* const settings = config.find(monitor.id);
-        if (monitor.primary && settings && settings->autoHide) return settings->autoHide;
+        if (monitor.primary && settings && settings->autoHide) return *settings->autoHide == AutoHide::always;
     }
     return config.autoHide ? std::optional(true) : std::nullopt;
 }
@@ -17,9 +17,9 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
                       bool onAllDisplays) {
     SharedState next{sizeof(SharedState)};
-    const bool anyHides = config.autoHide || std::ranges::any_of(monitors, [&](const auto& monitor) {
+    const bool anyHides = std::ranges::any_of(monitors, [&](const auto& monitor) {
         const auto* const settings = config.find(monitor.id);
-        return settings && settings->autoHide.value_or(false);
+        return settings && settings->autoHide ? *settings->autoHide == AutoHide::always : config.autoHide;
     });
     next.autoHide = config.enabled && anyHides;
     const bool mainChosen = std::ranges::any_of(monitors, [&](const auto& monitor) {
@@ -42,7 +42,8 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
         const bool hidingChosen = !monitor.primary && (mainChosen || (settings && settings->autoHide));
         const int hiding = !hidingChosen ? kKeepHiding
-                           : (settings && settings->autoHide ? *settings->autoHide : config.autoHide) ? 1 : 0;
+                           : (settings && settings->autoHide ? *settings->autoHide == AutoHide::always : config.autoHide) ? 1
+                           : 0;
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
         const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine || hiding != kKeepHiding ||
                                 ((extras.changesExplorer() || (settings && settings->seeThrough)) && hasBar);
