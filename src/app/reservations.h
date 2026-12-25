@@ -18,10 +18,5 @@ public:
     void clear() { set({}); }
 
 private:
-    struct Held {
-        HWND window{};
-        Strip strip;
-    };
-
-    std::map<std::wstring, Held> held_;
+    std::map<std::wstring, HWND> held_;
 };

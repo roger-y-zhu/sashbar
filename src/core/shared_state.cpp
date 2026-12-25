@@ -16,7 +16,7 @@ std::optional<bool> mainHiding(const Config& config, const std::vector<MonitorIn
 std::vector<Strip> reservedStrips(const Config& config, const std::vector<MonitorInfo>& monitors,
                                   const std::vector<TaskbarInfo>& bars, bool windowsHides) {
     std::vector<Strip> strips;
-    if (!config.enabled || !windowsHides) return strips;
+    if (!config.enabled || !windowsHides || mainHiding(config, monitors) == false) return strips;
     for (const auto& monitor : monitors) {
         const auto* const settings = config.find(monitor.id);
         if (monitor.primary || !settings || settings->autoHide != AutoHide::never) continue;

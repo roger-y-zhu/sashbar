@@ -463,6 +463,10 @@ void testReservedStrips() {
     CHECK(reservedStrips(config, monitors, {{nullptr, other, {1600, 1198, 3520, 1246}}}, true).empty());
     CHECK(reservedStrips(config, monitors, {bars[0]}, true).empty());
     CHECK(reservedStrips(config, monitors, bars, false).empty());
+    config.monitors[0].autoHide = AutoHide::never;
+    CHECK(reservedStrips(config, monitors, bars, true).empty());
+    config.monitors[0].autoHide.reset();
+    CHECK(reservedStrips(config, monitors, bars, true).size() == 1);
     config.enabled = false;
     CHECK(reservedStrips(config, monitors, bars, true).empty());
 }

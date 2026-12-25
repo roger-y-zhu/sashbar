@@ -17,9 +17,9 @@ APPBARDATA appBar(HWND window) {
 void Reservations::set(const std::vector<Strip>& strips) {
     std::erase_if(held_, [&](const auto& entry) {
         if (std::ranges::any_of(strips, [&](const Strip& strip) { return strip.device == entry.first; })) return false;
-        APPBARDATA data = appBar(entry.second.window);
+        APPBARDATA data = appBar(entry.second);
         SHAppBarMessage(ABM_REMOVE, &data);
-        DestroyWindow(entry.second.window);
+        DestroyWindow(entry.second);
         return true;
     });
     for (const Strip& strip : strips) {
@@ -34,12 +34,9 @@ void Reservations::set(const std::vector<Strip>& strips) {
                 DestroyWindow(window);
                 continue;
             }
-            held = held_.emplace(strip.device, Held{window}).first;
-        } else if (held->second.strip.edge == strip.edge && EqualRect(&held->second.strip.bounds, &strip.bounds)) {
-            continue;
+            held = held_.emplace(strip.device, window).first;
         }
-        held->second.strip = strip;
-        APPBARDATA data = appBar(held->second.window);
+        APPBARDATA data = appBar(held->second);
         data.uEdge = strip.edge == Edge::left    ? ABE_LEFT
                      : strip.edge == Edge::top   ? ABE_TOP
                      : strip.edge == Edge::right ? ABE_RIGHT
