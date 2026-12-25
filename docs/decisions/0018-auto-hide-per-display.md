@@ -16,9 +16,9 @@ Windows has one auto-hide setting for all taskbars. Inside Explorer, each taskba
 
 ## Decision
 
-Windows' own setting follows the main display's choice, and the app sets it after saving the original. For each other display with a different or explicit choice, the DLL replaces the `GetAutoHideFlags` slot in the `TrayUI` host table and changes only the hiding bit, only when the caller is that display's taskbar. It puts the slot back when no display needs it, when Sashbar exits and when the app ends.
+Windows' own setting follows the main display's choice, and the app sets it after saving the original. For each other display whose choice differs from the main one, the DLL replaces the `GetAutoHideFlags` slot in the `TrayUI` host table and changes only the hiding bit, only when the caller is that display's taskbar. It puts the slot back when no display needs it, when Sashbar exits and when the app ends.
 
-The config stores an optional choice per display, `"never"` or `"always"`, so another choice can be added without changing saved settings. A display without one follows the old single choice, so nothing changes on update.
+The config stores an optional choice per display, `"never"` or `"always"`, so another choice can be added without changing saved settings. A display without one follows the main display, and a main display without one follows the old single choice, so nothing changes on update.
 
 ## Consequences
 

@@ -17,15 +17,12 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
                       bool onAllDisplays) {
     SharedState next{sizeof(SharedState)};
+    const std::optional<bool> mainHides = mainHiding(config, monitors);
     const bool anyHides = std::ranges::any_of(monitors, [&](const auto& monitor) {
         const auto* const settings = config.find(monitor.id);
-        return settings && settings->autoHide ? *settings->autoHide == AutoHide::always : config.autoHide;
+        return settings && settings->autoHide ? *settings->autoHide == AutoHide::always : mainHides.value_or(false);
     });
     next.autoHide = config.enabled && anyHides;
-    const bool mainChosen = std::ranges::any_of(monitors, [&](const auto& monitor) {
-        const auto* const settings = config.find(monitor.id);
-        return monitor.primary && settings && settings->autoHide;
-    });
     const Extras& extras = config.extras;
     if (config.enabled) {
         next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
@@ -40,10 +37,11 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
         const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
         const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
-        const bool hidingChosen = !monitor.primary && (mainChosen || (settings && settings->autoHide));
-        const int hiding = !hidingChosen ? kKeepHiding
-                           : (settings && settings->autoHide ? *settings->autoHide == AutoHide::always : config.autoHide) ? 1
-                           : 0;
+        int hiding = kKeepHiding;
+        if (!monitor.primary && settings && settings->autoHide) {
+            const bool hides = *settings->autoHide == AutoHide::always;
+            if (mainHides != hides) hiding = hides ? 1 : 0;
+        }
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
         const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine || hiding != kKeepHiding ||
                                 ((extras.changesExplorer() || (settings && settings->seeThrough)) && hasBar);

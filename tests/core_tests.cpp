@@ -414,8 +414,15 @@ void testPlannedState() {
 
     hiding.monitors[0].autoHide = AutoHide::never;
     CHECK(mainHiding(hiding, monitors) == false && !plan(hiding).autoHide);
-    CHECK(plan(hiding).barCount == 1 && plan(hiding).bars[0].autoHide == 0);
+    CHECK(plan(hiding).barCount == 0);
+    hiding.monitors[1].autoHide = {};
+    hiding.monitors[0].autoHide = AutoHide::always;
+    CHECK(plan(hiding).autoHide && plan(hiding).barCount == 0);
+    hiding.monitors[1].autoHide = AutoHide::always;
+    CHECK(plan(hiding).barCount == 0);
 
+    hiding.monitors[0].autoHide = AutoHide::never;
+    hiding.monitors[1].autoHide = AutoHide::never;
     hiding.autoHide = true;
     CHECK(!plan(hiding).autoHide);
 

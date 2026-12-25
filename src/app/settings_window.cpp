@@ -191,15 +191,10 @@ void showAutoHide() {
     });
     const bool main = showsHiding(mainHiding(settings.config, settings.displays).value_or(false), isAutoHideOn(),
                                   mainBars);
-    const bool mainChosen = std::ranges::any_of(settings.displays, [](const auto& monitor) {
-        const auto* const saved = settings.config.find(monitor.id);
-        return monitor.primary && saved && saved->autoHide;
-    });
     for (const auto& controls : settings.monitors) {
         const auto* const saved = settings.config.find(controls.id);
-        const bool chosen = saved && saved->autoHide;
-        const bool own = !controls.primary && enabled && (mainChosen || chosen);
-        check(controls.autoHide, !own ? main : chosen ? *saved->autoHide == AutoHide::always : settings.config.autoHide);
+        const bool own = !controls.primary && enabled && saved && saved->autoHide;
+        check(controls.autoHide, own ? *saved->autoHide == AutoHide::always : main);
     }
 }
 
