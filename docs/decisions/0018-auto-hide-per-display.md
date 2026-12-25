@@ -20,7 +20,10 @@ Windows' own setting follows the main display's choice, and the app sets it afte
 
 The config stores an optional choice per display, `"never"` or `"always"`, so another choice can be added without changing saved settings. A display without one follows the main display, and a main display without one follows the old single choice, so nothing changes on update.
 
+While Windows' own setting is on, Explorer leaves every taskbar out of every work area, including one the DLL keeps visible. For each other display set to stay visible, the app registers its own app bar along the same edge, and removes it when that display no longer needs it. The app bar is one pixel thicker than the taskbar. Explorer takes the taskbar's own app bar out of the request, and without the extra pixel an empty rectangle would be left, which some builds ignore.
+
 ## Consequences
 
+- A maximised window on such a display stops one pixel short of its taskbar.
 - Displays other than the main one need custom widths, positions and extras turned on and a tested taskbar version.
 - The caller is recognised by register values specific to one `Taskbar.dll` build, checked by `tools/taskbar_build.py`.

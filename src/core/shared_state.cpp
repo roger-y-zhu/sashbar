@@ -13,6 +13,33 @@ std::optional<bool> mainHiding(const Config& config, const std::vector<MonitorIn
     return config.autoHide ? std::optional(true) : std::nullopt;
 }
 
+std::vector<Strip> reservedStrips(const Config& config, const std::vector<MonitorInfo>& monitors,
+                                  const std::vector<TaskbarInfo>& bars, bool windowsHides) {
+    std::vector<Strip> strips;
+    if (!config.enabled || !windowsHides) return strips;
+    for (const auto& monitor : monitors) {
+        const auto* const settings = config.find(monitor.id);
+        if (monitor.primary || !settings || settings->autoHide != AutoHide::never) continue;
+        for (const auto& bar : bars) {
+            RECT visible{};
+            if (bar.monitor != monitor.handle || !IntersectRect(&visible, &bar.bounds, &monitor.bounds) ||
+                !EqualRect(&visible, &bar.bounds)) {
+                continue;
+            }
+            const bool side = bar.edge == Edge::left || bar.edge == Edge::right;
+            const LONG thickness = 1 + (side ? bar.bounds.right - bar.bounds.left : bar.bounds.bottom - bar.bounds.top);
+            RECT strip = monitor.bounds;
+            if (bar.edge == Edge::left) strip.right = strip.left + thickness;
+            if (bar.edge == Edge::top) strip.bottom = strip.top + thickness;
+            if (bar.edge == Edge::right) strip.left = strip.right - thickness;
+            if (bar.edge == Edge::bottom) strip.top = strip.bottom - thickness;
+            strips.push_back({monitor.device, bar.edge, strip});
+            break;
+        }
+    }
+    return strips;
+}
+
 SharedState planState(const Config& config, const std::vector<MonitorInfo>& monitors, const std::vector<TaskbarInfo>& bars,
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
                       bool onAllDisplays) {

@@ -435,6 +435,38 @@ void testPlannedState() {
     CHECK(planState(Config{}, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
 }
 
+void testReservedStrips() {
+    const HMONITOR primary = reinterpret_cast<HMONITOR>(1);
+    const HMONITOR other = reinterpret_cast<HMONITOR>(2);
+    const std::vector<MonitorInfo> monitors{{L"A", L"", L"\\\\.\\DISPLAY1", primary, {0, 0, 1600, 900}, 96, true},
+                                            {L"B", L"", L"\\\\.\\DISPLAY2", other, {1600, 0, 3520, 1200}, 96, false}};
+    const std::vector<TaskbarInfo> bars{{nullptr, primary, {0, 852, 1600, 900}},
+                                        {nullptr, other, {1600, 1152, 3520, 1200}}};
+    Config config{true, {{L"A"}, {L"B"}}};
+    config.monitors[0].autoHide = AutoHide::always;
+    CHECK(reservedStrips(config, monitors, bars, true).empty());
+
+    config.monitors[1].autoHide = AutoHide::never;
+    const auto bottom = reservedStrips(config, monitors, bars, true);
+    const RECT below{1600, 1151, 3520, 1200};
+    CHECK(bottom.size() == 1 && bottom[0].edge == Edge::bottom && EqualRect(&bottom[0].bounds, &below));
+    CHECK(bottom.size() == 1 && bottom[0].device == monitors[1].device);
+
+    const auto side = [&](Edge edge, const RECT& bar, const RECT& expected) {
+        const auto strips = reservedStrips(config, monitors, {{nullptr, other, bar, edge}}, true);
+        return strips.size() == 1 && strips[0].edge == edge && EqualRect(&strips[0].bounds, &expected);
+    };
+    CHECK(side(Edge::left, {1600, 0, 1696, 1200}, {1600, 0, 1697, 1200}));
+    CHECK(side(Edge::top, {1600, 0, 3520, 48}, {1600, 0, 3520, 49}));
+    CHECK(side(Edge::right, {3424, 0, 3520, 1200}, {3423, 0, 3520, 1200}));
+
+    CHECK(reservedStrips(config, monitors, {{nullptr, other, {1600, 1198, 3520, 1246}}}, true).empty());
+    CHECK(reservedStrips(config, monitors, {bars[0]}, true).empty());
+    CHECK(reservedStrips(config, monitors, bars, false).empty());
+    config.enabled = false;
+    CHECK(reservedStrips(config, monitors, bars, true).empty());
+}
+
 void testStartupTask() {
     const std::wstring xml = startupTaskXml(L"PC\\R&D", L"C:\\a<b>\\sashbar.exe", L"C:\\c&d\\config.json");
     CHECK(xml.find(L"<UserId>PC\\R&amp;D</UserId>") != std::wstring::npos);
@@ -567,6 +599,7 @@ int main() try {
     testMoveCheck();
     testTurnOff();
     testPlannedState();
+    testReservedStrips();
     testStartupTask();
     testWindowsSettings();
     testOldLayoutKeys();

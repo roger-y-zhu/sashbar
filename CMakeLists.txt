@@ -37,7 +37,7 @@ add_library(hook SHARED src/hook/hook.cpp src/hook/autohide.cpp src/hook/combini
 target_link_libraries(hook PRIVATE core comctl32)
 
 add_executable(app src/app/main.cpp src/app/extras_dialog.cpp src/app/look_watch.cpp
-  src/app/mouse_input.cpp
+  src/app/mouse_input.cpp src/app/reservations.cpp
   src/app/restart_explorer.cpp src/app/scroll_view.cpp src/app/see_through_dialog.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/app.manifest src/app/app.rc)
 target_link_libraries(app PRIVATE core secur32 comctl32 dwmapi oleacc oleaut32 rstrtmgr)
 add_dependencies(app hook)
