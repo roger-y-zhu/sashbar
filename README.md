@@ -26,7 +26,7 @@ It keeps the normal Windows taskbar and adjusts it, and one button puts your ori
 
 ## Good to know
 
-- Custom widths, and separate positions for other monitors, work only on [Windows builds Sashbar has been tested with](docs/USER-GUIDE.md#compatibility).
+- Custom widths, see-through and some other features work only on [Windows builds Sashbar has been tested with](docs/USER-GUIDE.md#compatibility).
 - Moving the taskbar off the bottom needs a [recent Windows 11 update](docs/USER-GUIDE.md#moving-the-taskbar) that has not reached every PC. If yours lacks it, run Windows Update.
 - You can undo every change with **Restore original taskbar** in the settings window.
 
