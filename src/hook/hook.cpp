@@ -165,10 +165,14 @@ void keepOnOwnMonitor(HWND bar) {
     SetWindowPos(bar, nullptr, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-void releaseSoon() {
-    releaseHiddenSpace();
+void releaseLater() {
     releasePasses = kReleasePasses;
     SetTimer(mainBar, kReleaseTimer, kReleaseMs, nullptr);
+}
+
+bool isTaskbarSettingsChange(UINT message, LPARAM lParam) {
+    const auto* const area = reinterpret_cast<const wchar_t*>(lParam);
+    return message == WM_SETTINGCHANGE && area && wcscmp(area, L"TraySettings") == 0;
 }
 
 void releaseAgain() {
@@ -204,7 +208,8 @@ bool applySettings() {
     if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
     if (mainReady) {
         overrideHiding(hidingOf);
-        releaseSoon();
+        releaseHiddenSpace();
+        releaseLater();
     }
     return mainReady && readyBars == state.barCount;
 }
@@ -236,6 +241,7 @@ LRESULT CALLBACK barProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam
         releaseAgain();
         return 0;
     }
+    if (isTaskbarSettingsChange(message, lParam)) releaseLater();
     if (message == WM_WINDOWPOSCHANGING) {
         const LRESULT result = DefSubclassProc(window, message, wParam, lParam);
         keepOnOwnMonitor(window, *reinterpret_cast<WINDOWPOS*>(lParam));
