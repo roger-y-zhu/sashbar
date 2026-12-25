@@ -28,7 +28,6 @@ HWND mainBar{};
 HANDLE appProcess{};
 HANDLE appWait{};
 std::optional<POINT> pinnedFrom{};
-std::vector<HWND> shaped;
 
 UINT applyMessage() {
     static const UINT message = RegisterWindowMessageW(kApplyMessage);
@@ -157,33 +156,7 @@ void keepOnOwnMonitor(HWND bar) {
     SetWindowPos(bar, nullptr, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-DWORD testValue(const wchar_t* name, DWORD fallback) {
-    DWORD value = 0;
-    DWORD size = sizeof(value);
-    const LSTATUS read =
-        RegGetValueW(HKEY_CURRENT_USER, L"Software\\SashbarFloatTest", name, RRF_RT_REG_DWORD, nullptr, &value, &size);
-    return read == ERROR_SUCCESS ? value : fallback;
-}
-
-void shape(HWND bar, const FloatTest& floating) {
-    RECT bounds{};
-    if (!GetWindowRect(bar, &bounds)) return;
-    const UINT dpi = GetDpiForWindow(bar);
-    const int gap = MulDiv(floating.gap, dpi, 96);
-    const int corner = 2 * MulDiv(floating.radius, dpi, 96);
-    const HRGN region = CreateRoundRectRgn(gap, gap, bounds.right - bounds.left - gap + 1,
-                                           bounds.bottom - bounds.top - gap + 1, corner, corner);
-    if (!region) return;
-    if (SetWindowRgn(bar, region, TRUE)) {
-        shaped.push_back(bar);
-    } else {
-        DeleteObject(region);
-    }
-}
-
 bool applySettings() {
-    const FloatTest floating{testValue(L"Mode", 0), testValue(L"Gap", 6), testValue(L"Radius", 8)};
-    for (const HWND window : std::exchange(shaped, {})) SetWindowRgn(window, nullptr, TRUE);
     if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
     std::vector<BarWidth> widths;
@@ -195,7 +168,6 @@ bool applySettings() {
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
         looks.push_back({bar, settings->seeThrough, settings->width});
-        if (floating.mode & kFloatShape) shape(bar, floating);
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
         if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
@@ -208,7 +180,7 @@ bool applySettings() {
     keepThicknessPerBar(!edges.empty() || !widths.empty());
     overrideEdges(edges);
     overrideWidths(widths);
-    overrideExtras(looks, state.extras, floating);
+    overrideExtras(looks, state.extras);
     overrideCombining(combining);
     keepOnOwnMonitor(mainBar);
     const bool mainReady = !state.autoHide || isBarReady(mainBar);
