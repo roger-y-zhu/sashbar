@@ -429,6 +429,40 @@ void testOldLayoutKeys() {
     CHECK(parseConfig(saved) == loaded);
 }
 
+void testLoadedModule() {
+    wchar_t path[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
+    const std::filesystem::path self = path;
+    const auto stamp = fileStamp(self);
+    CHECK(stamp.has_value());
+    if (!stamp) return;
+    CHECK(!hasOtherCopy(GetCurrentProcessId(), self, *stamp));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), self, {stamp->time + 1, stamp->size}));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), self, {stamp->time, stamp->size + 0x1000}));
+    CHECK(hasOtherCopy(GetCurrentProcessId(), self.parent_path() / L"elsewhere" / self.filename(), *stamp));
+    CHECK(!hasOtherCopy(GetCurrentProcessId(), L"not-loaded.dll", {}));
+    CHECK(!fileStamp(self.parent_path() / L"not-there.dll"));
+}
+
+void testScrollMath() {
+    const SIZE frame{16, 39};
+    const SIZE bars{17, 17};
+    const Fit roomy = fitWindow({400, 300}, frame, {1280, 752}, bars);
+    CHECK(!roomy.horizontal && !roomy.vertical && roomy.window.cx == 416 && roomy.window.cy == 339);
+    const Fit tall = fitWindow({400, 900}, frame, {1280, 752}, bars);
+    CHECK(!tall.horizontal && tall.vertical && tall.window.cx == 433 && tall.window.cy == 752);
+    const Fit wide = fitWindow({1300, 300}, frame, {1280, 752}, bars);
+    CHECK(wide.horizontal && !wide.vertical && wide.window.cx == 1280 && wide.window.cy == 356);
+    const Fit both = fitWindow({1300, 700}, frame, {1280, 752}, bars);
+    CHECK(both.horizontal && both.vertical && both.window.cx == 1280 && both.window.cy == 752);
+    CHECK(clampScroll(-5, 100, 300) == 0);
+    CHECK(clampScroll(500, 100, 300) == 200);
+    CHECK(clampScroll(50, 400, 300) == 0);
+    CHECK(revealScroll(0, 100, 150, 170, 300) == 70);
+    CHECK(revealScroll(150, 100, 20, 40, 300) == 20);
+    CHECK(revealScroll(10, 100, 20, 40, 300) == 10);
+    CHECK(revealScroll(0, 100, 150, 300, 300) == 150);
+}
 
 int main() try {
     winrt::init_apartment();
