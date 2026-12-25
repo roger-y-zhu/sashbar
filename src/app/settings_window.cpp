@@ -43,7 +43,7 @@ constexpr int kHide = 16;
 constexpr int kRestart = 17;
 constexpr int kStartup = 18;
 constexpr int kRestartWidth = 130;
-constexpr int kStatusHeight = 36;
+constexpr int kStatusHeight = 48;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
 constexpr UINT_PTR kMoveTimer = 2;
@@ -333,7 +333,7 @@ void layOut(size_t columns) {
         settings.accessibility->SetHwndProp(settings.status, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, LiveSetting_Property_GUID, polite);
     }
 
-    int y = addSections(monitors, columns, kMargin + 68);
+    int y = addSections(monitors, columns, kMargin + 80);
     settings.autoHide = add(WC_BUTTONW, L"&Auto-hide on every display", WS_TABSTOP | BS_AUTOCHECKBOX,
                             kMargin, y, settings.width, 22, kHide);
     showAutoHide();
