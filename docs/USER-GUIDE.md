@@ -14,7 +14,7 @@ If you move the folder, clear **Start when I sign in** and tick it again, becaus
 
 ## Upgrade
 
-**From a version you extracted:** right-click the tray icon and choose **Exit**, then sign out and back in, because Windows Explorer keeps `sashbar-hook.dll` in use. Extract the new zip over the old folder and run `sashbar.exe`.
+**From a version you extracted:** clear **Start when I sign in**, so the old version does not start again. Right-click the tray icon and choose **Exit**, then sign out and back in, because Windows Explorer keeps `sashbar-hook.dll` in use. Extract the new zip over the old folder, run `sashbar.exe` and tick the box again if you used it.
 
 **From 0.1.0, which has an installer:** uninstall it before you run the new version.
 
@@ -74,7 +74,7 @@ Sashbar switches about two seconds after your displays change. It remembers each
 
 | To | Do this |
 | --- | --- |
-| Undo all taskbar changes | Select **Restore original taskbar** in the settings window. **Undo restore** brings your settings back while the window is open |
+| Undo all taskbar changes | Select **Restore original taskbar** in the settings window. It also clears **Start when I sign in**. **Undo restore** brings your settings back while the window is open |
 | Stop the taskbar hiding | Clear **Hide the taskbar automatically on every display** |
 | Turn off the positions and widths | Clear **Use custom widths, separate positions, combining and extras** |
 | Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom widths, positions and combining**. Settings that belong to Windows, such as the main display's combining and hiding a bottom taskbar, stay as you chose them |

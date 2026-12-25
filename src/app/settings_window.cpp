@@ -622,6 +622,7 @@ void changeStartup() {
     } else {
         stopStartingWithWindows();
     }
+    forgetUndo();
 }
 
 void applyMouse(const MouseShortcuts& mouse) {
