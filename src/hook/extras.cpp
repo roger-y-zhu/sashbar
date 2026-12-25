@@ -7,6 +7,7 @@
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Data.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
+#include <winrt/Windows.UI.Xaml.Shapes.h>
 
 #include <algorithm>
 #include <chrono>
@@ -29,6 +30,8 @@ using winrt::Windows::UI::Xaml::Controls::WrapGrid;
 using winrt::Windows::UI::Xaml::Data::BindingExpression;
 using winrt::Windows::UI::Xaml::Data::BindingOperations;
 using winrt::Windows::UI::Xaml::Media::VisualTreeHelper;
+using winrt::Windows::UI::Xaml::Shapes::Rectangle;
+using winrt::Windows::UI::Xaml::Thickness;
 
 namespace {
 
@@ -46,7 +49,7 @@ struct DateText {
     std::wstring format;
 };
 
-using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping>;
+using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping, Thickness>;
 
 struct Change {
     DependencyObject element;
@@ -74,6 +77,7 @@ struct State {
     ExtraState extras{};
     std::vector<std::shared_ptr<Held>> held;
     std::vector<Bar> bars;
+    FloatTest floating{};
     std::vector<FrameworkElement::LayoutUpdated_revoker> watches;
     DispatcherTimer timer{nullptr};
 };
@@ -105,6 +109,8 @@ bool write(const DependencyObject& element, const DependencyProperty& property, 
         next = unlessAlready(current, *orientation, Orientation::Vertical);
     } else if (const auto* wrapping = std::get_if<TextWrapping>(&value)) {
         next = unlessAlready(current, *wrapping, TextWrapping::NoWrap);
+    } else if (const auto* margin = std::get_if<Thickness>(&value)) {
+        next = unlessAlready(current, *margin, Thickness{});
     } else {
         const winrt::hstring text = today(std::get<DateText>(value).format);
         if (!text.empty() && winrt::unbox_value_or<winrt::hstring>(current, L"") != text) next = winrt::box_value(text);
@@ -181,9 +187,26 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool b
     if (const auto element = node.try_as<FrameworkElement>()) {
         const winrt::hstring name = element.Name();
         if (background && (name == L"BackgroundFill" || name == L"BackgroundStroke")) {
-            changes.push_back({node, UIElement::OpacityProperty(), opacity});
+            const FloatTest& floating = state().floating;
+            const bool stroke = name == L"BackgroundStroke";
+            const double wanted = floating.mode && stroke ? 0.0 : opacity;
+            if (wanted < 1.0) changes.push_back({node, UIElement::OpacityProperty(), wanted});
+            if ((floating.mode & kFloatBackground) && !stroke) {
+                const double gap = floating.gap;
+                changes.push_back({node, FrameworkElement::MarginProperty(), Thickness{gap, gap, gap, gap}});
+                changes.push_back({node, Rectangle::RadiusXProperty(), static_cast<double>(floating.radius)});
+                changes.push_back({node, Rectangle::RadiusYProperty(), static_cast<double>(floating.radius)});
+            }
         }
-        background = background || (opacity < 1.0 && winrt::get_class_name(element) == L"Taskbar.TaskbarBackground");
+        background = background || ((opacity < 1.0 || state().floating.mode) &&
+                                    winrt::get_class_name(element) == L"Taskbar.TaskbarBackground");
+        if ((state().floating.mode & kFloatContent) && name == L"RootGrid") {
+            const auto parent = VisualTreeHelper::GetParent(node);
+            if (parent && winrt::get_class_name(parent) == L"Taskbar.TaskbarFrame") {
+                const double gap = state().floating.gap;
+                changes.push_back({node, FrameworkElement::MarginProperty(), Thickness{gap, gap, gap, gap}});
+            }
+        }
         if (const auto text = node.try_as<TextBlock>()) {
             const bool date = name == L"DateInnerTextBlock";
             if (date || name == L"TimeInnerTextBlock") {
@@ -287,7 +310,8 @@ void refreshSoon() {
 
 }
 
-void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try {
+void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras, const FloatTest& floating) try {
+    state().floating = floating;
     state().extras = extras;
     state().extras.dateFormat[ARRAYSIZE(extras.dateFormat) - 1] = L'\0';
     state().extras.sideDateFormat[ARRAYSIZE(extras.sideDateFormat) - 1] = L'\0';
@@ -296,7 +320,7 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
     for (const auto& [bar, seeThrough, sideWidth] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
-        if (!extrasOn && !seeThrough && !narrow) continue;
+        if (!extrasOn && !seeThrough && !narrow && !floating.mode) continue;
         const auto frame = frameOf(bar);
         if (!frame) continue;
         const auto root = rootOf(frame);
