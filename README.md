@@ -8,7 +8,7 @@ Sashbar is a Windows 11 taskbar mod allowing you to customise extra taskbar sett
 
 **[Download Sashbar](https://github.com/roger-y-zhu/sashbar/releases)** for Windows 11. Extract the zip to a folder, run `sashbar.exe` and pick your settings. Changes apply straight away.
 
-Sashbar needs very little to run. It uses about 2 to 3 MB of memory itself and about 0% CPU when idle ([measurements](docs/RESOURCE-USAGE.md)).
+Sashbar needs very little to run. It uses about 2 to 3 MB of memory itself and about 0% CPU when idle ([resource usage](docs/RESOURCE-USAGE.md)).
 
 ## What you can change
 
