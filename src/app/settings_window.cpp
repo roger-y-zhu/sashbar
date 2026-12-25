@@ -84,6 +84,7 @@ struct Choices {
     Extras extras;
     bool autoHide = false;
     bool hiding = false;
+    bool startup = false;
     bool operator==(const Choices&) const = default;
 };
 
@@ -657,6 +658,7 @@ Choices currentChoices() {
     choices.mouse = settings.config.mouse;
     choices.extras = settings.config.extras;
     for (const auto& choice : settings.windowsChoices) choices.windows.push_back(choice.shown);
+    choices.startup = isChecked(settings.startup);
     return choices;
 }
 
@@ -686,6 +688,8 @@ void restoreOrUndo() {
         settings.requested = {before->extras, before->seconds != 0, before->mouse};
         applyExtras();
         showAutoHide();
+        check(settings.startup, before->startup);
+        changeStartup();
         rememberForUndo({});
         updateFields();
         return;
@@ -699,6 +703,8 @@ void restoreOrUndo() {
     settings.requested = {{}, readSetting(kClockSeconds) != 0, {}};
     applyExtras();
     if (restoreSettings()) announceSettings();
+    check(settings.startup, false);
+    stopStartingWithWindows();
     showWindowsChoices();
     showAutoHide();
     updateFields();

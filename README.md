@@ -8,7 +8,7 @@ Sashbar is a Windows 11 taskbar mod for multiple monitors, free for personal use
 
 With labels on, the Windows side taskbar is always 160 wide. At 100 it takes 37.5% less room and still shows the start of each name.
 
-**[Download Sashbar](https://github.com/roger-y-zhu/sashbar/releases)** for Windows 11. Run the installer, then choose your settings. Changes apply straight away.
+**[Download Sashbar](https://github.com/roger-y-zhu/sashbar/releases)** for Windows 11. Extract the zip to a folder, run `sashbar.exe`, then choose your settings. Changes apply straight away.
 
 ## What it does
 
@@ -31,7 +31,7 @@ It keeps the normal Windows taskbar and adjusts it. When idle in testing, it use
 
 ## More
 
-- [User guide](docs/USER-GUIDE.md): installing, uninstalling, compatibility and known limitations
+- [User guide](docs/USER-GUIDE.md): installing, removing, compatibility and known limitations
 - [How Sashbar compares](docs/COMPARISON.md) with other taskbar tools
 - [Contributing](CONTRIBUTING.md) and [development](docs/DEVELOPMENT.md)
 
