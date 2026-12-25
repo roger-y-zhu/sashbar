@@ -49,6 +49,10 @@ It works on a taskbar you have changed in no other way, and follows the **Use cu
 
 Clear taskbars can make text hard to read on a busy or light wallpaper. Lower the strength if so.
 
+## Floating taskbar
+
+Tick **Floating** under a display to lift its taskbar off the screen edge and round its corners. It works with a taskbar on any edge. Windows keeps the same space free for the taskbar; only its background is drawn smaller. It follows the **Use custom widths, positions and extras** box.
+
 ## Turn it off or remove it
 
 | To | Do this |
@@ -76,7 +80,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Widths, see-through taskbars, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths, separate settings for other displays and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
+Widths, see-through and floating taskbars, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths, separate settings for other displays and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
 
 ### Moving the taskbar
 
@@ -104,4 +108,4 @@ Changes apply straight away. All except seconds, including the mouse shortcuts, 
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.
 - Connecting or disconnecting a display while the settings window is open clears a width you are still typing.
 - The settings window has no dark mode.
-- Icon size, margins and floating taskbars are not available.
+- Icon size and margins cannot be changed.

@@ -21,4 +21,5 @@ One choice per display, off by default. The gap is 4 and the corner radius 8, in
 ## Consequences
 
 - The window and the space reserved for it keep their size.
+- A hidden taskbar leaves its sliver at the screen edge, inside the gap, so nothing should show there while it is hidden.
 - The element names are private to Windows. If they change, the taskbar stays as Windows draws it.

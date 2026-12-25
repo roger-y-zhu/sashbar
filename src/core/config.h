@@ -23,6 +23,7 @@ struct MonitorConfig {
     std::optional<Combine> combine;
     std::optional<int> seeThrough;
     bool solidWhenMaximised = false;
+    bool floating = false;
     std::optional<AutoHide> autoHide;
     bool operator==(const MonitorConfig&) const = default;
 };

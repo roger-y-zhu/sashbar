@@ -71,7 +71,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         }
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
         const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine || hiding != kKeepHiding ||
-                                ((extras.changesExplorer() || (settings && settings->seeThrough)) && hasBar);
+                                ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->floating))) && hasBar);
         const bool barExpected = hasBar || monitor.primary || onAllDisplays;
         if (!config.enabled || !changesBar || !barExpected || next.barCount == kMaxBars) continue;
         BarState& bar = next.bars[next.barCount++];
@@ -82,6 +82,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         bar.seeThrough = seeThroughFor(settings, std::ranges::find(maximised, monitor.handle) != maximised.end(),
                                        standDown);
         bar.autoHide = hiding;
+        bar.floating = settings && settings->floating;
     }
     return next;
 }
