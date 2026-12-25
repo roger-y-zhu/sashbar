@@ -13,11 +13,10 @@
 #include <utility>
 #include <vector>
 
-#include "app/extras_dialog.h"
 #include "app/resource.h"
 #include "app/scroll_view.h"
-#include "app/see_through_dialog.h"
 #include "app/startup.h"
+#include "app/theme.h"
 #include "core/monitors.h"
 #include "core/shared_state.h"
 #include "core/taskbar_rules.h"
@@ -27,40 +26,57 @@ namespace {
 
 constexpr wchar_t kClass[] = L"Sashbar.Settings";
 constexpr DWORD kStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-constexpr int kContentWidth = 430;
 constexpr int kMargin = 16;
-constexpr int kLabelWidth = 190;
-constexpr int kRow = 34;
-constexpr int kFieldWidth = kContentWidth - kLabelWidth;
-constexpr int kColumnGap = 32;
-constexpr int kMaxSectionsInOneColumn = 3;
-constexpr int kRestore = 10;
-constexpr int kExtras = 40;
-constexpr int kSeeThrough = 41;
+constexpr int kListWidth = 180;
+constexpr int kGap = 24;
+constexpr int kColumnWidth = 340;
+constexpr int kLabelWidth = 150;
+constexpr int kFieldWidth = kColumnWidth - kLabelWidth;
+constexpr int kRow = 32;
+constexpr int kCheckRow = 28;
+constexpr int kStatusHeight = 40;
+constexpr int kMinPageHeight = 260;
+constexpr int kReset = 10;
 constexpr int kCheckbox = 11;
 constexpr int kList = 12;
 constexpr int kWidth = 13;
+constexpr int kPages = 14;
+constexpr int kDateFormat = 15;
 constexpr int kHide = 16;
 constexpr int kRestart = 17;
 constexpr int kStartup = 18;
-constexpr int kFloating = 19;
-constexpr int kRestartWidth = 130;
-constexpr int kStatusHeight = 48;
+constexpr int kSwitch = 19;
+constexpr int kSeconds = 20;
+constexpr int kSlider = 21;
+constexpr int kLine = 22;
+constexpr int kConfirmReset = 100;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
 constexpr UINT_PTR kMoveTimer = 2;
 constexpr UINT kMoveDelayMs = 2500;
 constexpr wchar_t kCannotMove[] = L"This PC cannot move its taskbar yet. Try Windows Update.";
 
-struct MonitorControls {
+struct DisplayControls {
     std::wstring id;
     std::wstring name;
     bool primary = false;
-    HWND autoHide{};
-    HWND floating{};
     HWND edge{};
     HWND width{};
     HWND combine{};
+    HWND autoHide{};
+    HWND floating{};
+    HWND strength{};
+    HWND strengthValue{};
+    HWND solid{};
+};
+
+struct SharedControls {
+    std::vector<std::pair<HWND, bool Extras::*>> extras;
+    std::vector<std::pair<HWND, bool MouseShortcuts::*>> mouse;
+    HWND seconds{};
+    HWND dateFormat{};
+    HWND doubleClick{};
+    HWND startup{};
 };
 
 struct WindowsChoice {
@@ -69,53 +85,49 @@ struct WindowsChoice {
     LRESULT shown{};
 };
 
-struct Choices {
-    bool enabled = false;
-    DWORD alignment = 0;
-    std::vector<LRESULT> windows;
-    DWORD seconds = 0;
-    MouseShortcuts mouse;
-    Extras extras;
-    bool autoHide = false;
-    std::vector<std::pair<std::wstring, AutoHide>> hidingByDisplay;
-    bool hiding = false;
-    bool startup = false;
-    bool operator==(const Choices&) const = default;
-};
-
 struct Settings {
     HWND window{};
     HFONT font{};
     HFONT heading{};
     HWND enabled{};
-    HWND startup{};
+    HWND pages{};
     HWND status{};
-    HWND restore{};
     HWND restart{};
     HWND mainPosition{};
     HWND focus{};
     winrt::com_ptr<IAccPropServices> accessibility;
-    std::vector<MonitorControls> monitors;
+    std::optional<std::wstring> shownDisplay;
+    std::optional<DisplayControls> display;
+    SharedControls shared;
+    std::vector<HWND> pageControls;
     std::vector<WindowsChoice> windowsChoices;
     Config config;
     std::filesystem::path configFile;
     std::function<void(const Config&)> saved;
     std::wstring statusText;
     std::wstring problem;
-    std::optional<Choices> beforeRestore;
-    ExtrasChoices requested;
     std::vector<MonitorInfo> displays;
     MoveCheck moving;
     bool busy = false;
     bool offerRestart = false;
+    int columns = 2;
     int width = 0;
     int height = 0;
+    int footer = 0;
     ScrollView view;
 };
 
 Settings settings;
 
-int scaled(int value) { return MulDiv(value, static_cast<int>(GetDpiForWindow(settings.window)), 96); }
+void watchMove();
+void updateStatus();
+void updateFields();
+RECT workArea();
+std::wstring textOf(HWND control);
+
+int scaled(int value) {
+    return MulDiv(value, static_cast<int>(GetDpiForWindow(settings.window)) * textScale(), 96 * 100);
+}
 
 HWND add(const wchar_t* type, const wchar_t* text, DWORD style, int x, int y, int width, int height, int id = 0,
          DWORD extendedStyle = 0) {
@@ -123,12 +135,15 @@ HWND add(const wchar_t* type, const wchar_t* text, DWORD style, int x, int y, in
                                          scaled(width), scaled(height), settings.window,
                                          reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
     SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(settings.font), FALSE);
+    settings.pageControls.push_back(control);
     return control;
 }
 
 void createFonts() {
     NONCLIENTMETRICSW metrics{sizeof(metrics)};
-    SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, GetDpiForWindow(settings.window));
+    const UINT dpi = GetDpiForWindow(settings.window);
+    SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi);
+    metrics.lfMessageFont.lfHeight = -MulDiv(9, static_cast<int>(dpi) * textScale(), 72 * 100);
     if (settings.font) DeleteObject(settings.font);
     if (settings.heading) DeleteObject(settings.heading);
     settings.font = CreateFontIndirectW(&metrics.lfMessageFont);
@@ -136,31 +151,66 @@ void createFonts() {
     settings.heading = CreateFontIndirectW(&metrics.lfMessageFont);
 }
 
-HWND addHeading(const std::wstring& text, int x, int y) {
-    const HWND heading = add(WC_STATICW, text.c_str(), SS_NOPREFIX | SS_ENDELLIPSIS, x, y, kContentWidth, 20);
-    SendMessageW(heading, WM_SETFONT, reinterpret_cast<WPARAM>(settings.heading), FALSE);
-    return heading;
-}
-
-void addLabel(const wchar_t* text, int x, int y) { add(WC_STATICW, text, 0, x, y + 4, kLabelWidth, 20); }
-
-void describe(HWND control, const std::wstring& label, const std::wstring& section) {
+void describe(HWND control, std::wstring label, const std::wstring& section) {
+    std::erase(label, L'&');
     if (settings.accessibility) {
         settings.accessibility->SetHwndPropStr(control, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, PROPID_ACC_NAME,
-                                               (label + L", " + section).c_str());
+                                               (section.empty() ? label : label + L", " + section).c_str());
     }
-}
-
-HWND addList(const wchar_t* label, std::initializer_list<const wchar_t*> names, const std::wstring& section, int x, int y) {
-    addLabel(label, x, y);
-    const HWND list = add(WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, x + kLabelWidth, y, kFieldWidth, 200, kList);
-    describe(list, label, section);
-    for (const wchar_t* name : names) SendMessageW(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
-    return list;
 }
 
 void check(HWND box, bool on) { SendMessageW(box, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); }
 bool isChecked(HWND box) { return SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED; }
+LRESULT selectionOf(HWND list) { return SendMessageW(list, CB_GETCURSEL, 0, 0); }
+
+struct Column {
+    int x = 0;
+    int y = 0;
+    std::wstring section;
+};
+
+void addHeading(Column& column, const wchar_t* text) {
+    const HWND heading = add(WC_STATICW, text, SS_NOPREFIX, column.x, column.y, kColumnWidth, 20);
+    SendMessageW(heading, WM_SETFONT, reinterpret_cast<WPARAM>(settings.heading), FALSE);
+    column.y += 28;
+}
+
+HWND addCheck(Column& column, const wchar_t* text, int id, bool on) {
+    const HWND box = add(WC_BUTTONW, text, WS_TABSTOP | BS_AUTOCHECKBOX, column.x, column.y, kColumnWidth, 22, id);
+    describe(box, text, column.section);
+    themeControl(box);
+    check(box, on);
+    column.y += kCheckRow;
+    return box;
+}
+
+void addLabel(const Column& column, const wchar_t* text) {
+    add(WC_STATICW, text, 0, column.x, column.y + 4, kLabelWidth, 20);
+}
+
+HWND addList(Column& column, const wchar_t* label, std::initializer_list<const wchar_t*> names) {
+    addLabel(column, label);
+    const HWND list = add(WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, column.x + kLabelWidth, column.y,
+                          kFieldWidth, 200, kList);
+    describe(list, label, column.section);
+    themeControl(list, L"DarkMode_CFD");
+    for (const wchar_t* name : names) SendMessageW(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
+    column.y += kRow;
+    return list;
+}
+
+HWND addEdit(Column& column, const wchar_t* label, const std::wstring& text, DWORD style, int id, int limit,
+             const wchar_t* cue) {
+    addLabel(column, label);
+    const HWND edit = add(WC_EDITW, text.c_str(), WS_TABSTOP | ES_AUTOHSCROLL | style, column.x + kLabelWidth, column.y,
+                          kFieldWidth, 24, id, WS_EX_CLIENTEDGE);
+    describe(edit, label, column.section);
+    themeControl(edit, L"DarkMode_CFD");
+    SendMessageW(edit, EM_SETLIMITTEXT, static_cast<WPARAM>(limit), 0);
+    SendMessageW(edit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(cue));
+    column.y += kRow;
+    return edit;
+}
 
 DWORD mainEdgeSetting() {
     return settings.moving.ignored() ? static_cast<DWORD>(Edge::bottom) : readSetting(kMainPosition);
@@ -169,21 +219,14 @@ DWORD mainEdgeSetting() {
 void showChoice(WindowsChoice& choice) {
     const DWORD value = choice.list == settings.mainPosition ? mainEdgeSetting() : readSetting(choice.setting);
     SendMessageW(choice.list, CB_SETCURSEL, value, 0);
-    choice.shown = SendMessageW(choice.list, CB_GETCURSEL, 0, 0);
+    choice.shown = selectionOf(choice.list);
 }
 
 void showWindowsChoices() {
     for (auto& choice : settings.windowsChoices) showChoice(choice);
 }
 
-HWND mainHidingBox() {
-    for (const auto& controls : settings.monitors) {
-        if (controls.primary) return controls.autoHide;
-    }
-    return nullptr;
-}
-
-void showAutoHide() {
+std::vector<std::pair<const MonitorInfo*, bool>> shownHiding() {
     const bool enabled = isChecked(settings.enabled);
     auto mainBars = listTaskbars();
     std::erase_if(mainBars, [](const auto& bar) {
@@ -193,16 +236,20 @@ void showAutoHide() {
     });
     const bool main = showsHiding(mainHiding(settings.config, settings.displays).value_or(false), isAutoHideOn(),
                                   mainBars);
-    for (const auto& controls : settings.monitors) {
-        const auto* const saved = settings.config.find(controls.id);
-        const bool own = !controls.primary && enabled && saved && saved->autoHide;
-        check(controls.autoHide, own ? *saved->autoHide == AutoHide::always : main);
+    std::vector<std::pair<const MonitorInfo*, bool>> shown;
+    for (const auto& monitor : settings.displays) {
+        const auto* const saved = settings.config.find(monitor.id);
+        const bool own = !monitor.primary && enabled && saved && saved->autoHide;
+        shown.emplace_back(&monitor, own ? *saved->autoHide == AutoHide::always : main);
     }
+    return shown;
 }
 
-void addCombining(const WindowsSetting& setting, const std::wstring& section, int x, int y) {
-    settings.windowsChoices.push_back(
-        {setting, addList(L"Combine buttons, hide labels", {L"Always", L"When the taskbar is full", L"Never"}, section, x, y)});
+void showAutoHide() {
+    if (!settings.display) return;
+    for (const auto& [monitor, hides] : shownHiding()) {
+        if (monitor->id == settings.display->id) check(settings.display->autoHide, hides);
+    }
 }
 
 std::wstring displayName(const MonitorInfo& monitor, const RECT& mainBounds) {
@@ -215,87 +262,153 @@ RECT mainBoundsOf(const std::vector<MonitorInfo>& monitors) {
     return found == monitors.end() ? RECT{} : found->bounds;
 }
 
-int addMonitor(const MonitorInfo& monitor, bool severalOthers, const RECT& mainBounds, int x, int y) {
+bool hasOwnCombining(const MonitorInfo& monitor) {
+    if (monitor.primary) return false;
+    const auto* const current = settings.config.find(monitor.id);
+    return settings.displays.size() > 2 || (current && current->combine);
+}
+
+void addSharedCombining(Column& column, const wchar_t* label) {
+    settings.windowsChoices.push_back(
+        {kOtherCombining, addList(column, label, {L"Always", L"When the taskbar is full", L"Never"})});
+}
+
+std::wstring strengthText(int strength) { return strength ? std::to_wstring(strength) + L"%" : L"Off"; }
+
+int strengthOf(HWND slider) { return static_cast<int>(SendMessageW(slider, TBM_GETPOS, 0, 0)); }
+
+int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     const auto* const current = settings.config.find(monitor.id);
     const RECT& bounds = monitor.bounds;
-    MonitorControls controls{monitor.id, displayName(monitor, mainBounds), monitor.primary};
-    const std::wstring section = controls.name + L", " +
-                                 std::to_wstring(bounds.right - bounds.left) + L" x " + std::to_wstring(bounds.bottom - bounds.top);
-    addHeading(section, x, y);
-    y += 26;
+    DisplayControls controls{monitor.id, displayName(monitor, mainBoundsOf(settings.displays)), monitor.primary};
+    const std::wstring title = controls.name + L", " + std::to_wstring(bounds.right - bounds.left) + L" x " +
+                               std::to_wstring(bounds.bottom - bounds.top);
+    const HWND heading = add(WC_STATICW, title.c_str(), SS_NOPREFIX | SS_ENDELLIPSIS, left, top,
+                             settings.width - left + kMargin, 20);
+    SendMessageW(heading, WM_SETFONT, reinterpret_cast<WPARAM>(settings.heading), FALSE);
+    top += 36;
 
+    Column bar{left, top, controls.name};
+    addHeading(bar, L"Taskbar");
     if (monitor.primary) {
-        settings.mainPosition = addList(L"Taskbar position", {L"Left", L"Top", L"Right", L"Bottom"}, section, x, y);
+        settings.mainPosition = addList(bar, L"&Position", {L"Left", L"Top", L"Right", L"Bottom"});
         settings.windowsChoices.push_back({kMainPosition, settings.mainPosition});
     } else {
-        controls.edge = addList(L"Taskbar position", {L"Same as main display", L"Left", L"Top", L"Right", L"Bottom"}, section, x, y);
+        controls.edge = addList(bar, L"&Position", {L"Same as main display", L"Left", L"Top", L"Right", L"Bottom"});
         const WPARAM selected = current && current->edge ? static_cast<WPARAM>(*current->edge) + 1 : 0;
         SendMessageW(controls.edge, CB_SETCURSEL, selected, 0);
     }
-    y += kRow;
-
-    const std::wstring label = L"Side width (" + std::to_wstring(kMinSideBarWidth) + L" to " +
+    const std::wstring label = L"&Width (" + std::to_wstring(kMinSideBarWidth) + L" to " +
                                std::to_wstring(kMaxSideBarWidth) + L")";
-    addLabel(label.c_str(), x, y);
     const std::wstring width = current && current->sideBarWidth ? std::to_wstring(*current->sideBarWidth) : L"";
-    controls.width = add(WC_EDITW, width.c_str(), WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL, x + kLabelWidth, y, kFieldWidth,
-                         24, kWidth, WS_EX_CLIENTEDGE);
-    describe(controls.width, label, section);
-    SendMessageW(controls.width, EM_SETLIMITTEXT, 3, 0);
-    SendMessageW(controls.width, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Windows default"));
-    y += kRow;
-
-    if (!monitor.primary && (severalOthers || (current && current->combine))) {
-        controls.combine = addList(L"Combine buttons, hide labels",
-                                   {L"Same as other displays", L"Always", L"When the taskbar is full", L"Never"}, section, x, y);
+    controls.width = addEdit(bar, label.c_str(), width, ES_NUMBER, kWidth, 3, L"Windows default");
+    if (monitor.primary) {
+        settings.windowsChoices.push_back(
+            {kMainCombining, addList(bar, L"C&ombine buttons", {L"Always", L"When the taskbar is full", L"Never"})});
+    } else if (hasOwnCombining(monitor)) {
+        controls.combine = addList(bar, L"C&ombine buttons",
+                                   {L"Same as other displays", L"Always", L"When the taskbar is full", L"Never"});
         const WPARAM selected = current && current->combine ? static_cast<WPARAM>(*current->combine) + 1 : 0;
         SendMessageW(controls.combine, CB_SETCURSEL, selected, 0);
-        y += kRow;
+    } else {
+        addSharedCombining(bar, L"C&ombine buttons");
     }
-    settings.monitors.push_back(std::move(controls));
+    controls.autoHide = addCheck(bar, L"Auto-&hide", kHide, false);
 
-    if (monitor.primary) {
-        addCombining(kMainCombining, section, x, y);
-        y += kRow;
-    }
-    const HWND hide = add(WC_BUTTONW, L"Auto-hide", WS_TABSTOP | BS_AUTOCHECKBOX, x, y, kFieldWidth, 22, kHide);
-    describe(hide, L"Auto-hide", section);
-    settings.monitors.back().autoHide = hide;
-    y += 28;
-    const HWND floating = add(WC_BUTTONW, L"Floating", WS_TABSTOP | BS_AUTOCHECKBOX, x, y, kFieldWidth, 22, kFloating);
-    describe(floating, L"Floating", section);
-    check(floating, current && current->floating);
-    settings.monitors.back().floating = floating;
-    y += 28;
-    return y + 12;
+    Column look = settings.columns > 1 ? Column{left + kColumnWidth + kGap, top, controls.name}
+                                       : Column{left, bar.y + 12, controls.name};
+    addHeading(look, L"Look");
+    controls.floating = addCheck(look, L"&Floating", kSwitch, current && current->floating);
+    const int strength = current ? current->seeThrough.value_or(0) : 0;
+    addLabel(look, L"See-throu&gh");
+    controls.strength = add(TRACKBAR_CLASSW, L"", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, look.x + kLabelWidth, look.y,
+                            kFieldWidth - 44, 28, kSlider);
+    describe(controls.strength, L"See-through", controls.name);
+    themeControl(controls.strength);
+    SendMessageW(controls.strength, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
+    SendMessageW(controls.strength, TBM_SETPAGESIZE, 0, 10);
+    SendMessageW(controls.strength, TBM_SETPOS, TRUE, strength);
+    controls.strengthValue = add(WC_STATICW, strengthText(strength).c_str(), SS_RIGHT, look.x + kColumnWidth - 40, look.y + 4,
+                                 40, 20);
+    look.y += kRow;
+    controls.solid = addCheck(look, L"Solid when a window is ma&ximised", kSwitch, current && current->solidWhenMaximised);
+
+    settings.display = std::move(controls);
+    return std::max(bar.y, look.y);
 }
 
-int addOtherDisplays(int x, int y) {
-    const std::wstring section = L"All other displays";
-    addHeading(section, x, y);
-    y += 26;
-    addCombining(kOtherCombining, section, x, y);
-    y += kRow;
-    settings.windowsChoices.push_back(
-        {kWindowsShownOn, addList(L"Show windows on",
-                                  {L"All taskbars", L"Main taskbar and where open", L"Taskbar where open"}, section, x, y)});
-    return y + kRow + 12;
+int addSharedPage(int left, int top) {
+    const Config& config = settings.config;
+    auto& shared = settings.shared;
+    const std::wstring section = L"All displays";
+    const HWND title = add(WC_STATICW, section.c_str(), SS_NOPREFIX, left, top, kColumnWidth, 20);
+    SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(settings.heading), FALSE);
+    top += 36;
+
+    const auto extra = [&](Column& column, const wchar_t* text, bool Extras::* member) {
+        shared.extras.emplace_back(addCheck(column, text, kSwitch, config.extras.*member), member);
+    };
+    const auto mouse = [&](Column& column, const wchar_t* text, bool MouseShortcuts::* member) {
+        shared.mouse.emplace_back(addCheck(column, text, kSwitch, config.mouse.*member), member);
+    };
+
+    Column first{left, top, section};
+    addHeading(first, L"Clock");
+    extra(first, L"C&ompact", &Extras::compactClock);
+    shared.seconds = addCheck(first, L"&Seconds", kSeconds, readSetting(kClockSeconds) != 0);
+    extra(first, L"&Weekday", &Extras::weekday);
+    shared.dateFormat = addEdit(first, L"Date &format", config.extras.dateFormat, 0, kDateFormat, kMaxDateFormatLength,
+                                L"Such as ddd d MMM");
+    first.y += 12;
+    addHeading(first, L"Tray and Start");
+    extra(first, L"&Tighter tray icons", &Extras::tighterTray);
+    extra(first, L"&Hide the Start button", &Extras::hideStart);
+
+    Column second = settings.columns > 1 ? Column{left + kColumnWidth + kGap, top, section}
+                                         : Column{left, first.y + 12, section};
+    addHeading(second, L"Mouse");
+    mouse(second, L"Scroll to change the &volume", &MouseShortcuts::scrollVolume);
+    mouse(second, L"&Middle-click to close", &MouseShortcuts::middleClickClose);
+    mouse(second, L"Click a group to c&ycle windows", &MouseShortcuts::cycleGroup);
+    mouse(second, L"Sc&roll to switch windows", &MouseShortcuts::scrollSwitch);
+    shared.doubleClick = addList(second, L"Dou&ble-click", {L"Do nothing", L"Show the desktop", L"Open Task Manager"});
+    SendMessageW(shared.doubleClick, CB_SETCURSEL, static_cast<WPARAM>(config.mouse.doubleClick), 0);
+    add(WC_STATICW, L"Middle-click and cycling need Windows in English.", SS_NOPREFIX, second.x, second.y, kColumnWidth, 20);
+    second.y += 32;
+
+    addHeading(second, L"Windows and sign-in");
+    if (settings.displays.size() > 1) {
+        if (std::ranges::any_of(settings.displays, hasOwnCombining)) addSharedCombining(second, L"Other displays combi&ne");
+        settings.windowsChoices.push_back(
+            {kWindowsShownOn, addList(second, L"Show &apps on",
+                                      {L"All taskbars", L"Main taskbar and where open", L"Taskbar where open"})});
+    }
+    shared.startup = addCheck(second, L"Start when I s&ign in", kStartup, startsWithWindows());
+    return std::max(first.y, second.y);
 }
 
-int addSections(const std::vector<MonitorInfo>& monitors, size_t columns, int y) {
-    const bool others = monitors.size() > 1;
-    const size_t sections = monitors.size() + (others ? 1 : 0);
-    const RECT mainBounds = mainBoundsOf(monitors);
-    int top = y;
-    int bottom = top;
-    for (size_t i = 0; i < sections; ++i) {
-        const size_t column = i % columns;
-        if (column == 0) top = bottom;
-        const int x = kMargin + static_cast<int>(column) * (kContentWidth + kColumnGap);
-        bottom = std::max(bottom, i < monitors.size() ? addMonitor(monitors[i], monitors.size() > 2, mainBounds, x, top)
-                                                      : addOtherDisplays(x, top));
+void clearPage() {
+    for (const HWND control : settings.pageControls) DestroyWindow(control);
+    settings.pageControls.clear();
+    settings.windowsChoices.clear();
+    settings.display.reset();
+    settings.shared = {};
+    settings.mainPosition = nullptr;
+}
+
+const MonitorInfo* shownMonitor() {
+    if (!settings.shownDisplay) return nullptr;
+    for (const auto& monitor : settings.displays) {
+        if (monitor.id == *settings.shownDisplay) return &monitor;
     }
+    return nullptr;
+}
+
+int addPage(const MonitorInfo* monitor) {
+    const int left = kMargin + kListWidth + kGap;
+    const int bottom = monitor ? addDisplayPage(*monitor, left, kMargin) : addSharedPage(left, kMargin);
     showWindowsChoices();
+    showAutoHide();
     return bottom;
 }
 
@@ -316,8 +429,6 @@ std::wstring currentStatus() {
 void showRestartButton() {
     const bool shown = (GetWindowLongPtrW(settings.restart, GWL_STYLE) & WS_VISIBLE) != 0;
     if (shown == settings.offerRestart) return;
-    const int width = settings.offerRestart ? settings.width - kRestartWidth - 8 : settings.width;
-    SetWindowPos(settings.status, nullptr, 0, 0, scaled(width), scaled(kStatusHeight), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     if (!settings.offerRestart && GetFocus() == settings.restart) SetFocus(settings.enabled);
     ShowWindow(settings.restart, settings.offerRestart ? SW_SHOWNA : SW_HIDE);
 }
@@ -333,52 +444,59 @@ void updateStatus() {
 void updateFields() {
     const bool enabled = isChecked(settings.enabled);
     const bool movable = !settings.moving.ignored();
-    EnableWindow(settings.mainPosition, movable);
-    const LRESULT mainPosition = SendMessageW(settings.mainPosition, CB_GETCURSEL, 0, 0);
-    for (const auto& controls : settings.monitors) {
+    if (settings.display) {
+        const auto& controls = *settings.display;
+        const LRESULT mainPosition =
+            settings.mainPosition ? selectionOf(settings.mainPosition) : static_cast<LRESULT>(mainEdgeSetting());
+        if (settings.mainPosition) EnableWindow(settings.mainPosition, movable);
         EnableWindow(controls.autoHide, enabled || (controls.primary && mainPosition == static_cast<LRESULT>(Edge::bottom)));
-        const LRESULT selected = controls.edge ? SendMessageW(controls.edge, CB_GETCURSEL, 0, 0) : 0;
+        const LRESULT selected = controls.edge ? selectionOf(controls.edge) : 0;
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
         if (controls.edge) EnableWindow(controls.edge, enabled && movable);
         if (controls.combine) EnableWindow(controls.combine, enabled);
-        EnableWindow(controls.floating, enabled);
         EnableWindow(controls.width, enabled && movable && (edge == Edge::left || edge == Edge::right));
+        EnableWindow(controls.floating, enabled);
+        EnableWindow(controls.strength, enabled);
+        EnableWindow(controls.solid, enabled && strengthOf(controls.strength) > 0);
     }
+    for (const auto& [box, member] : settings.shared.extras) EnableWindow(box, enabled);
+    for (const auto& [box, member] : settings.shared.mouse) EnableWindow(box, enabled);
+    if (settings.shared.dateFormat) EnableWindow(settings.shared.dateFormat, enabled);
+    if (settings.shared.doubleClick) EnableWindow(settings.shared.doubleClick, enabled);
 }
 
-void layOut(size_t columns) {
-    const auto& monitors = settings.displays;
-    while (const HWND child = GetWindow(settings.window, GW_CHILD)) DestroyWindow(child);
-    settings.monitors.clear();
-    settings.windowsChoices.clear();
-    settings.mainPosition = nullptr;
-    settings.width = static_cast<int>(columns) * (kContentWidth + kColumnGap) - kColumnGap;
-
-    settings.enabled = add(WC_BUTTONW, L"&Use custom widths, positions and extras", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, kMargin,
-                           settings.width, 22, kCheckbox);
-    check(settings.enabled, settings.config.enabled);
-    settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, kMargin + 26, settings.width, kStatusHeight);
-    settings.restart = add(WC_BUTTONW, L"Restart &Explorer", WS_TABSTOP, kMargin + settings.width - kRestartWidth, kMargin + 30,
-                           kRestartWidth, 28, kRestart);
-    ShowWindow(settings.restart, SW_HIDE);
+void addFooter() {
+    const int top = settings.footer;
+    themeControl(add(WC_STATICW, L"", 0, kMargin, top, settings.width, 1, kLine));
+    settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, top + 10, settings.width,
+                          kStatusHeight);
     if (settings.accessibility) {
         VARIANT polite{};
         polite.vt = VT_I4;
         polite.lVal = Polite;
         settings.accessibility->SetHwndProp(settings.status, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, LiveSetting_Property_GUID, polite);
     }
+    const int buttons = top + 14 + kStatusHeight;
+    const int right = kMargin + settings.width;
+    settings.restart = add(WC_BUTTONW, L"Restart &Explorer", WS_TABSTOP, kMargin, buttons, 140, 28, kRestart);
+    ShowWindow(settings.restart, SW_HIDE);
+    themeControl(settings.restart);
+    themeControl(add(WC_BUTTONW, L"Reset to &default", WS_TABSTOP, right - 96 - 150, buttons, 142, 28, kReset));
+    themeControl(add(WC_BUTTONW, L"&Close", WS_TABSTOP, right - 88, buttons, 88, 28, IDCANCEL));
+    settings.height = buttons + 28 + kMargin;
+}
 
-    int y = addSections(monitors, columns, kMargin + 80);
-    showAutoHide();
-    settings.startup = add(WC_BUTTONW, L"&Start when I sign in", WS_TABSTOP | BS_AUTOCHECKBOX,
-                           kMargin, y, settings.width, 22, kStartup);
-    check(settings.startup, startsWithWindows());
-    y += 38;
-    settings.restore = add(WC_BUTTONW, L"&Restore original taskbar", WS_TABSTOP, kMargin, y, 160, 28, kRestore);
-    add(WC_BUTTONW, L"E&xtras...", WS_TABSTOP, kMargin + 166, y, 72, 28, kExtras);
-    add(WC_BUTTONW, L"See-throug&h...", WS_TABSTOP, kMargin + 244, y, 94, 28, kSeeThrough);
-    add(WC_BUTTONW, L"&Close", WS_TABSTOP, kMargin + settings.width - 88, y, 88, 28, IDCANCEL);
-    settings.height = y + 28 + kMargin;
+void showPage() {
+    const POINT scrolled = settings.view.offset;
+    scrollTo(settings.window, settings.view, {});
+    clearPage();
+    addPage(shownMonitor());
+    addFooter();
+    updateFields();
+    updateStatus();
+    fitScrolling(settings.window, settings.view, {scaled(settings.width + 2 * kMargin), scaled(settings.height)});
+    scrollTo(settings.window, settings.view, scrolled);
+    InvalidateRect(settings.window, nullptr, TRUE);
 }
 
 RECT workArea() {
@@ -419,68 +537,129 @@ void checkMove() {
     }
 }
 
+std::wstring pageName(size_t index) {
+    return L"Display " + std::to_wstring(index + 1) + (settings.displays[index].primary ? L" (main)" : L"");
+}
+
+void layOut() {
+    clearPage();
+    while (const HWND child = GetWindow(settings.window, GW_CHILD)) DestroyWindow(child);
+
+    settings.enabled = add(WC_BUTTONW, L"&Use custom taskbar", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, kMargin, kListWidth,
+                           22, kCheckbox);
+    themeControl(settings.enabled);
+    check(settings.enabled, settings.config.enabled);
+    const int rows = static_cast<int>(settings.displays.size()) + 1;
+    settings.pages = add(WC_LISTBOXW, L"",
+                         WS_TABSTOP | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT, kMargin,
+                         kMargin + 36, kListWidth, rows * 32, kPages);
+    themeControl(settings.pages);
+    describe(settings.pages, L"Displays", L"");
+    SendMessageW(settings.pages, LB_SETITEMHEIGHT, 0, scaled(32));
+    for (size_t i = 0; i < settings.displays.size(); ++i) {
+        SendMessageW(settings.pages, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(pageName(i).c_str()));
+    }
+    SendMessageW(settings.pages, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"All displays"));
+    const MonitorInfo* const shown = shownMonitor();
+    const WPARAM selected = shown ? static_cast<WPARAM>(shown - settings.displays.data()) : settings.displays.size();
+    SendMessageW(settings.pages, LB_SETCURSEL, selected, 0);
+    settings.pageControls.clear();
+
+    int height = std::max(kMinPageHeight, kMargin + 36 + rows * 32);
+    for (const auto& monitor : settings.displays) {
+        height = std::max(height, addPage(&monitor));
+        clearPage();
+    }
+    height = std::max(height, addPage(nullptr));
+    clearPage();
+    settings.footer = height + 8;
+
+    addPage(shown);
+    addFooter();
+}
+
 void build() {
+    const bool busy = settings.busy;
     settings.busy = true;
-    settings.beforeRestore.reset();
     settings.problem.clear();
+    refreshPalette();
+    themeWindow(settings.window);
     createFonts();
     const POINT scrolled = settings.view.offset;
     settings.view.offset = {};
     settings.displays = listMonitors();
-    const size_t count = settings.displays.size();
+    if (settings.shownDisplay && !shownMonitor()) {
+        for (const auto& monitor : settings.displays) {
+            if (monitor.primary) settings.shownDisplay = monitor.id;
+        }
+    }
     const RECT work = workArea();
-    const bool roomForTwo = scaled(2 * kContentWidth + kColumnGap + 2 * kMargin) < work.right - work.left;
-    layOut(roomForTwo && count >= kMaxSectionsInOneColumn ? 2 : 1);
-    if (roomForTwo && count > 1 && scaled(settings.height) > work.bottom - work.top) layOut(2);
+    const int two = kListWidth + kGap + 2 * kColumnWidth + kGap;
+    settings.columns = scaled(two + 2 * kMargin) < work.right - work.left ? 2 : 1;
+    settings.width = settings.columns > 1 ? two : kListWidth + kGap + kColumnWidth;
+    layOut();
     updateFields();
     updateStatus();
     fitScrolling(settings.window, settings.view, {scaled(settings.width + 2 * kMargin), scaled(settings.height)});
     scrollTo(settings.window, settings.view, scrolled);
+    InvalidateRect(settings.window, nullptr, TRUE);
     watchMove();
     settings.focus = GetNextDlgTabItem(settings.window, nullptr, FALSE);
     if (GetFocus() == settings.window) SetFocus(settings.focus);
-    settings.busy = false;
+    settings.busy = busy;
+}
+
+void readDisplay(Config& config, const DisplayControls& controls) {
+    const auto* const previous = settings.config.find(controls.id);
+    MonitorConfig monitor = previous ? *previous : MonitorConfig{controls.id};
+    if (controls.edge) {
+        const LRESULT selected = selectionOf(controls.edge);
+        monitor.edge = selected > 0 ? std::optional(static_cast<Edge>(selected - 1)) : std::nullopt;
+    }
+    const std::wstring text = textOf(controls.width);
+    const int width = _wtoi(text.c_str());
+    if (text.empty()) {
+        monitor.sideBarWidth.reset();
+    } else if (width >= kMinSideBarWidth && width <= kMaxSideBarWidth) {
+        monitor.sideBarWidth = width;
+    } else {
+        settings.problem = L"Width " + text + L" not applied (" + controls.name + L"). Use " +
+                           std::to_wstring(kMinSideBarWidth) + L" to " + std::to_wstring(kMaxSideBarWidth) +
+                           L", or leave it empty.";
+    }
+    if (controls.combine) {
+        const LRESULT selected = selectionOf(controls.combine);
+        monitor.combine = selected > 0 ? std::optional(static_cast<Combine>(selected - 1)) : std::nullopt;
+    }
+    monitor.floating = isChecked(controls.floating);
+    const int strength = strengthOf(controls.strength);
+    monitor.seeThrough = strength > 0 ? std::optional(strength) : std::nullopt;
+    monitor.solidWhenMaximised = strength > 0 && isChecked(controls.solid);
+    if (monitor == (previous ? *previous : MonitorConfig{controls.id})) return;
+    const auto saved = std::find_if(config.monitors.begin(), config.monitors.end(),
+                                    [&](const auto& other) { return other.id == controls.id; });
+    if (saved != config.monitors.end()) *saved = std::move(monitor);
+    else if (monitor != MonitorConfig{controls.id}) config.monitors.push_back(std::move(monitor));
 }
 
 void readControls(Config& config) {
     settings.problem.clear();
     config.enabled = isChecked(settings.enabled);
-    for (const auto& controls : settings.monitors) {
-        const auto* const previous = settings.config.find(controls.id);
-        MonitorConfig monitor = previous ? *previous : MonitorConfig{controls.id};
-        if (controls.edge) {
-            const LRESULT selected = SendMessageW(controls.edge, CB_GETCURSEL, 0, 0);
-            monitor.edge = selected > 0 ? std::optional(static_cast<Edge>(selected - 1)) : std::nullopt;
-        }
-        const std::wstring text = textOf(controls.width);
-        const int width = _wtoi(text.c_str());
-        if (text.empty()) {
-            monitor.sideBarWidth.reset();
-        } else if (width >= kMinSideBarWidth && width <= kMaxSideBarWidth) {
-            monitor.sideBarWidth = width;
-        } else {
-            settings.problem = L"Width " + text + L" not applied (" + controls.name + L"). Use " +
-                               std::to_wstring(kMinSideBarWidth) + L" to " + std::to_wstring(kMaxSideBarWidth) +
-                               L", or leave it empty.";
-        }
-        if (controls.combine) {
-            const LRESULT selected = SendMessageW(controls.combine, CB_GETCURSEL, 0, 0);
-            monitor.combine = selected > 0 ? std::optional(static_cast<Combine>(selected - 1)) : std::nullopt;
-        }
-        monitor.floating = isChecked(controls.floating);
-        const bool differs = monitor != (previous ? *previous : MonitorConfig{controls.id});
-        if (!differs) continue;
-        const auto saved = std::find_if(config.monitors.begin(), config.monitors.end(),
-                                        [&](const auto& other) { return other.id == controls.id; });
-        if (saved != config.monitors.end()) *saved = std::move(monitor);
-        else if (monitor != MonitorConfig{controls.id}) config.monitors.push_back(std::move(monitor));
+    if (settings.display) readDisplay(config, *settings.display);
+    const auto& shared = settings.shared;
+    for (const auto& [box, member] : shared.extras) config.extras.*member = isChecked(box);
+    for (const auto& [box, member] : shared.mouse) config.mouse.*member = isChecked(box);
+    if (shared.dateFormat) config.extras.dateFormat = textOf(shared.dateFormat);
+    if (shared.doubleClick) {
+        const LRESULT selected = selectionOf(shared.doubleClick);
+        if (selected >= 0) config.mouse.doubleClick = static_cast<DoubleClickAction>(selected);
     }
 }
 
-bool changeWindowsSettings() {
+void changeWindowsSettings() {
     bool changed = false;
     for (const auto& choice : settings.windowsChoices) {
-        const LRESULT selected = SendMessageW(choice.list, CB_GETCURSEL, 0, 0);
+        const LRESULT selected = selectionOf(choice.list);
         if (selected != choice.shown) changed |= changeSetting(choice.setting, static_cast<DWORD>(selected));
     }
     if (changed) {
@@ -488,12 +667,6 @@ bool changeWindowsSettings() {
         watchMove();
     }
     showWindowsChoices();
-    return changed;
-}
-
-void rememberForUndo(std::optional<Choices> choices) {
-    settings.beforeRestore = std::move(choices);
-    SetWindowTextW(settings.restore, settings.beforeRestore ? L"&Undo restore" : L"&Restore original taskbar");
 }
 
 void store(const Config& config) {
@@ -512,24 +685,6 @@ void commit(const Config& config) {
     apply(config);
 }
 
-void forgetUndo() { rememberForUndo({}); }
-
-std::vector<std::pair<std::wstring, AutoHide>> savedHidingByDisplay() {
-    std::vector<std::pair<std::wstring, AutoHide>> saved;
-    for (const auto& monitor : settings.config.monitors) {
-        if (monitor.autoHide) saved.emplace_back(monitor.id, *monitor.autoHide);
-    }
-    return saved;
-}
-
-void chooseHiding(bool all, const std::vector<std::pair<std::wstring, AutoHide>>& byDisplay) {
-    Config config = settings.config;
-    holdRestore(config);
-    config.autoHide = all;
-    for (const auto& [id, hide] : byDisplay) entryFor(config, id).autoHide = hide;
-    if (config != settings.config) commit(config);
-}
-
 void applyChanges() {
     KillTimer(settings.window, kApplyTimer);
     Config config = settings.config;
@@ -537,63 +692,25 @@ void applyChanges() {
     updateStatus();
     updateFields();
     showAutoHide();
-    const bool configChanged = config != settings.config;
-    if (configChanged) {
-        store(config);
-        apply(config);
-    }
-    const bool windowsChanged = changeWindowsSettings();
-    if (configChanged || windowsChanged) forgetUndo();
+    if (config != settings.config) commit(config);
+    changeWindowsSettings();
 }
 
 void changeStartup() {
+    const bool start = isChecked(settings.shared.startup);
     applyChanges();
-    if (isChecked(settings.startup)) {
+    if (start) {
         store(settings.config);
         startWithWindows(settings.configFile);
     } else {
         stopStartingWithWindows();
     }
-    forgetUndo();
 }
 
-void applyMouse(const MouseShortcuts& mouse) {
-    if (mouse == settings.config.mouse) return;
-    Config config = settings.config;
-    config.mouse = mouse;
-    commit(config);
-    forgetUndo();
-}
-
-void applyExtras() {
-    applyMouse(settings.requested.mouse);
-    Config config = settings.config;
-    config.extras = settings.requested.extras;
-    if (config != settings.config) {
-        commit(config);
-        forgetUndo();
-    }
-    if (changeSetting(kClockSeconds, settings.requested.seconds ? 1 : 0)) {
-        announceSettings();
-        forgetUndo();
-    }
-}
-
-ExtrasChoices extrasInUse() {
-    return {settings.config.extras, readSetting(kClockSeconds) != 0, settings.config.mouse};
-}
-
-Choices currentChoices() {
-    Choices choices{isChecked(settings.enabled), readSetting(kAlignment)};
-    choices.autoHide = settings.config.autoHide;
-    choices.hidingByDisplay = savedHidingByDisplay();
-    choices.hiding = isAutoHideOn();
-    choices.seconds = readSetting(kClockSeconds);
-    choices.mouse = settings.config.mouse;
-    choices.extras = settings.config.extras;
-    for (const auto& choice : settings.windowsChoices) choices.windows.push_back(choice.shown);
-    choices.startup = isChecked(settings.startup);
-    return choices;
+void changeSeconds() {
+    const bool seconds = isChecked(settings.shared.seconds);
+    applyChanges();
+    if (changeSetting(kClockSeconds, seconds ? 1 : 0)) announceSettings();
 }
 
 void setWindowsHiding(bool hide) {
@@ -601,12 +718,16 @@ void setWindowsHiding(bool hide) {
 }
 
 void changeHiding() {
+    if (!settings.display) return;
     const bool enabled = isChecked(settings.enabled);
-    const HWND main = mainHidingBox();
-    const bool mainHides = main && isChecked(main);
+    const std::wstring changed = settings.display->id;
+    const bool hidesNow = isChecked(settings.display->autoHide);
+    bool mainHides = false;
     std::vector<std::pair<std::wstring, bool>> clicked;
-    for (const auto& controls : settings.monitors) {
-        if (enabled || controls.primary) clicked.emplace_back(controls.id, isChecked(controls.autoHide));
+    for (const auto& [monitor, shown] : shownHiding()) {
+        const bool hides = monitor->id == changed ? hidesNow : shown;
+        if (monitor->primary) mainHides = hides;
+        if (enabled || monitor->primary) clicked.emplace_back(monitor->id, hides);
     }
     applyChanges();
     Config config = settings.config;
@@ -619,42 +740,46 @@ void changeHiding() {
     if (config != settings.config) commit(config);
     setWindowsHiding(mainHides);
     showAutoHide();
-    forgetUndo();
 }
 
-void restoreOrUndo() {
-    if (const auto before = settings.beforeRestore) {
-        check(settings.enabled, before->enabled);
-        if (changeSetting(kAlignment, before->alignment)) announceSettings();
-        for (size_t i = 0; i < before->windows.size(); ++i) {
-            SendMessageW(settings.windowsChoices[i].list, CB_SETCURSEL, static_cast<WPARAM>(before->windows[i]), 0);
-        }
-        applyChanges();
-        chooseHiding(before->autoHide, before->hidingByDisplay);
-        setWindowsHiding(before->hiding);
-        settings.requested = {before->extras, before->seconds != 0, before->mouse};
-        applyExtras();
-        showAutoHide();
-        check(settings.startup, before->startup);
-        changeStartup();
-        rememberForUndo({});
-        updateFields();
-        return;
-    }
+bool confirmReset() {
+    const TASKDIALOG_BUTTON reset{kConfirmReset, L"Reset"};
+    TASKDIALOGCONFIG dialog{sizeof(dialog)};
+    dialog.hwndParent = settings.window;
+    dialog.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
+    dialog.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    dialog.pszWindowTitle = L"Sashbar";
+    dialog.pszMainInstruction = L"Reset to default?";
+    dialog.pszContent =
+        L"This clears Sashbar's settings on every display and puts your taskbar back to how it was before Sashbar.";
+    dialog.cButtons = 1;
+    dialog.pButtons = &reset;
+    dialog.nDefaultButton = IDCANCEL;
+    int chosen = IDCANCEL;
+    winrt::check_hresult(TaskDialogIndirect(&dialog, &chosen, nullptr, nullptr));
+    return chosen == kConfirmReset;
+}
+
+void resetToDefault() {
     applyChanges();
-    const Choices before = currentChoices();
-    check(settings.enabled, false);
-    applyChanges();
-    chooseHiding(false, {});
-    settings.requested = {{}, readSetting(kClockSeconds) != 0, {}};
-    applyExtras();
+    if (!confirmReset()) return;
+    settings.problem.clear();
+    commit(Config{});
+    check(settings.enabled, settings.config.enabled);
     if (restoreSettings()) announceSettings();
-    check(settings.startup, false);
     stopStartingWithWindows();
-    showWindowsChoices();
-    showAutoHide();
-    updateFields();
-    if (before != currentChoices()) rememberForUndo(before);
+    showPage();
+    watchMove();
+}
+
+void switchPage() {
+    const LRESULT selected = SendMessageW(settings.pages, LB_GETCURSEL, 0, 0);
+    if (selected < 0) return;
+    applyChanges();
+    const size_t index = static_cast<size_t>(selected);
+    if (index < settings.displays.size()) settings.shownDisplay = settings.displays[index].id;
+    else settings.shownDisplay.reset();
+    showPage();
 }
 
 template <class Action>
@@ -691,56 +816,36 @@ void close() {
     if (settings.problem.empty() || alreadyShown) DestroyWindow(settings.window);
 }
 
-void showExtras() {
-    run(applyChanges);
-    editExtras(settings.window, extrasInUse(), [](ExtrasChoices& choices) {
-        settings.requested = choices;
-        run(applyExtras);
-        choices = extrasInUse();
-    });
-}
-
-void applyLook(const DisplayLook& look) {
-    Config config = settings.config;
-    MonitorConfig& entry = entryFor(config, look.id);
-    entry.seeThrough = look.strength > 0 ? std::optional(look.strength) : std::nullopt;
-    entry.solidWhenMaximised = look.solidWhenMaximised;
-    commit(config);
-    forgetUndo();
-}
-
-void showSeeThrough() {
-    run(applyChanges);
-    std::vector<DisplayLook> looks;
-    for (const auto& monitor : settings.displays) {
-        const auto* const current = settings.config.find(monitor.id);
-        looks.push_back({monitor.id, displayName(monitor, mainBoundsOf(settings.displays)),
-                         current ? current->seeThrough.value_or(0) : 0, current && current->solidWhenMaximised});
-    }
-    editSeeThrough(settings.window, std::move(looks), [](DisplayLook& look) {
-        run([&] { applyLook(look); });
-        const auto* const current = settings.config.find(look.id);
-        look.strength = current ? current->seeThrough.value_or(0) : 0;
-        look.solidWhenMaximised = current && current->solidWhenMaximised;
-    });
-}
-
 void handleCommand(int id, int event) {
-    if (id == kExtras) showExtras();
-    if (id == kSeeThrough) showSeeThrough();
     if (id == IDOK) run(applyChanges);
     if (id == IDCANCEL) close();
     if (id == kRestart && event == BN_CLICKED) {
         run(applyChanges);
         if (const HWND app = FindWindowW(kAppClass, nullptr)) PostMessageW(app, WM_COMMAND, kCommandRestartExplorer, 0);
     }
-    if (id == kRestore) run(restoreOrUndo);
+    if (id == kReset && event == BN_CLICKED) run(resetToDefault);
+    if (id == kPages && event == LBN_SELCHANGE) run(switchPage);
     if (id == kHide && event == BN_CLICKED) run(changeHiding);
-    if (id == kCheckbox && event == BN_CLICKED) run(applyChanges);
+    if ((id == kCheckbox || id == kSwitch) && event == BN_CLICKED) run(applyChanges);
+    if (id == kSeconds && event == BN_CLICKED) run(changeSeconds);
     if (id == kStartup && event == BN_CLICKED) run(changeStartup);
-    if (id == kFloating && event == BN_CLICKED) run(applyChanges);
     if (id == kList && event == CBN_SELCHANGE && !settings.busy) applySoon();
-    if (id == kWidth && event == EN_KILLFOCUS) run(applyChanges);
+    if ((id == kWidth || id == kDateFormat) && event == EN_KILLFOCUS) run(applyChanges);
+}
+
+void slideStrength(HWND slider, int request) {
+    if (!settings.display || slider != settings.display->strength) return;
+    SetWindowTextW(settings.display->strengthValue, strengthText(strengthOf(slider)).c_str());
+    updateFields();
+    if (request == TB_ENDTRACK) run(applyChanges);
+}
+
+LRESULT colourControl(HDC dc, HWND control, HBRUSH brush, COLORREF background) {
+    const Palette& colours = palette();
+    SetTextColor(dc, colours.text);
+    SetBkColor(dc, background);
+    if (GetDlgCtrlID(control) == kLine) return reinterpret_cast<LRESULT>(colours.lineBrush);
+    return reinterpret_cast<LRESULT>(brush);
 }
 
 LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -762,7 +867,8 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             } else if (!settings.busy) {
                 run([] {
                     applyChanges();
-                    check(settings.startup, startsWithWindows());
+                    if (settings.shared.startup) check(settings.shared.startup, startsWithWindows());
+                    if (settings.shared.seconds) check(settings.shared.seconds, readSetting(kClockSeconds) != 0);
                 });
                 showWindowsChoices();
                 showAutoHide();
@@ -773,9 +879,48 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
         case WM_SETFOCUS:
             SetFocus(IsChild(window, settings.focus) ? settings.focus : GetNextDlgTabItem(window, nullptr, FALSE));
             return 0;
+        case WM_HSCROLL:
+            if (!lParam) break;
+            slideStrength(reinterpret_cast<HWND>(lParam), LOWORD(wParam));
+            return 0;
+        case WM_NOTIFY: {
+            const auto& header = *reinterpret_cast<const NMHDR*>(lParam);
+            const int id = static_cast<int>(header.idFrom);
+            const bool box = id == kCheckbox || id == kSwitch || id == kSeconds || id == kStartup || id == kHide;
+            if (header.code != NM_CUSTOMDRAW || !box || !palette().dark) break;
+            const auto& draw = *reinterpret_cast<const NMCUSTOMDRAW*>(lParam);
+            if (draw.dwDrawStage != CDDS_PREPAINT) break;
+            drawCheckBox(draw, settings.font);
+            return CDRF_SKIPDEFAULT;
+        }
+        case WM_DRAWITEM:
+            if (wParam != kPages) break;
+            drawPageItem(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam), scaled(3), scaled(12));
+            return TRUE;
+        case WM_ERASEBKGND: {
+            RECT client{};
+            GetClientRect(window, &client);
+            FillRect(reinterpret_cast<HDC>(wParam), &client, palette().backgroundBrush);
+            return 1;
+        }
         case WM_CTLCOLORSTATIC:
-            SetBkMode(reinterpret_cast<HDC>(wParam), TRANSPARENT);
-            return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLORLISTBOX:
+            return colourControl(reinterpret_cast<HDC>(wParam), reinterpret_cast<HWND>(lParam), palette().backgroundBrush,
+                                 palette().background);
+        case WM_CTLCOLOREDIT:
+            return colourControl(reinterpret_cast<HDC>(wParam), reinterpret_cast<HWND>(lParam), palette().fieldBrush,
+                                 palette().field);
+        case WM_SETTINGCHANGE:
+            if (wParam == SPI_SETHIGHCONTRAST ||
+                (lParam && std::wstring_view(reinterpret_cast<const wchar_t*>(lParam)) == L"ImmersiveColorSet")) {
+                rebuild();
+                return 0;
+            }
+            break;
+        case WM_SYSCOLORCHANGE:
+            rebuild();
+            return 0;
         case WM_DPICHANGED: {
             const RECT& area = *reinterpret_cast<const RECT*>(lParam);
             SetWindowPos(window, nullptr, area.left, area.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -806,7 +951,6 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
     windowClass.hInstance = instance;
     windowClass.lpszClassName = kClass;
     windowClass.lpfnWndProc = settingsProc;
-    windowClass.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
     windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     windowClass.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(kAppIcon));
     RegisterClassW(&windowClass);
@@ -816,12 +960,19 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
     settings.saved = std::move(saved);
     settings.statusText = status;
     settings.view = {};
+    settings.shownDisplay.reset();
+    for (const auto& monitor : listMonitors()) {
+        if (monitor.primary) settings.shownDisplay = monitor.id;
+    }
+    const INITCOMMONCONTROLSEX classes{sizeof(classes), ICC_STANDARD_CLASSES | ICC_BAR_CLASSES};
+    InitCommonControlsEx(&classes);
     settings.accessibility = winrt::try_create_instance<IAccPropServices>(CLSID_AccPropServices);
     settings.busy = true;
     settings.window = CreateWindowExW(0, kClass, L"Sashbar settings", kStyle, CW_USEDEFAULT, CW_USEDEFAULT, 0, 0, nullptr,
                                       nullptr, instance, nullptr);
     if (!settings.window) winrt::throw_last_error();
     build();
+    settings.busy = false;
     RECT placed{};
     GetWindowRect(settings.window, &placed);
     const RECT work = workArea();

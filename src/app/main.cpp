@@ -184,11 +184,11 @@ const wchar_t* statusText(LRESULT result, bool enabled) {
     switch (result) {
         case kAttached: return enabled ? L"On." : off;
         case kNothingToDo: return enabled ? L"Ready." : off;
-        case kWaitingForBars: return L"Partly on. A taskbar was not found. Untick and tick the top box to retry.";
+        case kWaitingForBars: return L"Partly on. A taskbar was not found. Turn Use custom taskbar off and on to retry.";
         case kStopped: return L"Stopped. Explorer closed twice after Sashbar started. Exit and reopen Sashbar to retry.";
         case kUnsupported: return L"Unavailable. This Windows version is untested, so custom changes are off. Update Windows and Sashbar.";
         case kOtherVersionLoaded: return L"Not on yet. Another Sashbar version is loaded. Restart Explorer; folder windows will close.";
-        default: return L"Not on. The taskbar could not be reached. Untick and tick the top box to retry.";
+        default: return L"Not on. The taskbar could not be reached. Turn Use custom taskbar off and on to retry.";
     }
 }
 
