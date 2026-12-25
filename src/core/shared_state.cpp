@@ -11,7 +11,6 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
     SharedState next{sizeof(SharedState)};
     next.autoHide = config.enabled && config.autoHide;
     const Extras& extras = config.extras;
-    const auto displays = displayIds(monitors);
     if (config.enabled) {
         next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
                             (extras.hideStart ? kHideStart : 0);
@@ -21,7 +20,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         wcsncpy_s(next.extras.sideDateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
     }
     for (const auto& monitor : monitors) {
-        const auto* settings = config.find(monitor.id, displays);
+        const auto* settings = config.find(monitor.id);
         const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
         const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
         const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;

@@ -97,17 +97,6 @@ std::vector<MonitorInfo> listMonitors() {
     return monitors;
 }
 
-std::vector<std::wstring> displayIds(const std::vector<MonitorInfo>& monitors) {
-    std::vector<std::wstring> ids;
-    for (const auto& monitor : monitors) {
-        if (monitor.id.empty()) return {};
-        ids.push_back(monitor.id);
-    }
-    std::ranges::sort(ids);
-    ids.erase(std::ranges::unique(ids).begin(), ids.end());
-    return ids;
-}
-
 HMONITOR monitorOfTaskbar(HWND bar) {
     const auto monitor = static_cast<HMONITOR>(GetPropW(bar, L"TaskbarMonitor"));
     MONITORINFO info{sizeof(info)};

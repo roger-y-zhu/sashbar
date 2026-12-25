@@ -1,6 +1,8 @@
 # 0010: Layouts for each set of displays
 
-Status: Accepted, 2026-12-24
+Removed because it was not useful.
+
+Status: Withdrawn, 2026-12-25 (accepted 2026-12-24)
 
 ## Context
 

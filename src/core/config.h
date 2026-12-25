@@ -25,28 +25,14 @@ struct MonitorConfig {
     bool operator==(const MonitorConfig&) const = default;
 };
 
-struct Setup {
-    std::vector<std::wstring> displays;
-    std::optional<Edge> mainEdge;
-    std::vector<MonitorConfig> monitors;
-    bool operator==(const Setup&) const = default;
-};
-
 struct Config {
     bool enabled = true;
     std::vector<MonitorConfig> monitors;
-    bool layoutPerSetup = false;
-    std::vector<Setup> setups;
     Extras extras;
     MouseShortcuts mouse;
     bool autoHide = false;
     bool operator==(const Config&) const = default;
-    const Setup* setupFor(const std::vector<std::wstring>& displays) const;
-    const MonitorConfig* find(std::wstring_view monitorId, const std::vector<std::wstring>& displays = {}) const;
-    void remember(const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge,
-                  const std::vector<MonitorConfig>& layout);
-    Config effective(const std::vector<std::wstring>& displays) const;
-    void adopt(const Config& changed, const std::vector<std::wstring>& displays, std::optional<Edge> mainEdge);
+    const MonitorConfig* find(std::wstring_view monitorId) const;
 };
 
 int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown);

@@ -168,9 +168,6 @@ private:
 };
 
 constexpr UINT_PTR kApplyTimer = 1;
-constexpr UINT_PTR kSwitchTimer = 2;
-constexpr UINT kSwitchDelayMs = 2000;
-constexpr int kMaxSwitchRetries = 15;
 constexpr UINT kRetryMs = 250;
 constexpr int kMaxRetries = 480;
 constexpr UINT kSettleMs = 1000;
@@ -180,15 +177,15 @@ constexpr UINT kTrayMessage = WM_APP;
 DWORD mainThread = 0;
 
 const wchar_t* statusText(LRESULT result, bool enabled) {
-    constexpr const wchar_t* off = L"Off. Windows controls the widths, and other displays follow the main one.";
+    constexpr const wchar_t* off = L"Off.";
     switch (result) {
-        case kAttached: return enabled ? L"On. Sashbar keeps working after you close this window." : off;
-        case kNothingToDo: return enabled ? L"Ready. Changes apply as you make them." : off;
-        case kWaitingForBars: return L"Partly on. Sashbar could not find every taskbar. To try again, clear the box above and select it again.";
-        case kStopped: return L"Stopped. Windows Explorer closed twice soon after Sashbar started. To try again, exit Sashbar from its icon near the clock, then open it.";
-        case kUnsupported: return L"Unavailable. Sashbar is not tested with this Windows version, so custom widths and its other changes are off. Update Windows and Sashbar.";
-        case kOtherVersionLoaded: return L"Not on yet. Another Sashbar version is still loaded. Restart Explorer in Sashbar's settings; folder windows will close.";
-        default: return L"Not on. Sashbar could not reach the Windows taskbar. To try again, clear the box above and select it again.";
+        case kAttached: return enabled ? L"On." : off;
+        case kNothingToDo: return enabled ? L"Ready." : off;
+        case kWaitingForBars: return L"Partly on. A taskbar was not found. Untick and tick the top box to retry.";
+        case kStopped: return L"Stopped. Explorer closed twice after Sashbar started. Exit and reopen Sashbar to retry.";
+        case kUnsupported: return L"Unavailable. This Windows version is untested, so custom changes are off. Update Windows and Sashbar.";
+        case kOtherVersionLoaded: return L"Not on yet. Another Sashbar version is loaded. Restart Explorer; folder windows will close.";
+        default: return L"Not on. The taskbar could not be reached. Untick and tick the top box to retry.";
     }
 }
 
@@ -209,7 +206,6 @@ public:
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         addTrayIcon();
         setMouseShortcuts();
-        if (!followSetup()) switchSoon(kSwitchDelayMs);
         applySoon();
     }
     ~App() {
@@ -223,14 +219,8 @@ public:
 
     void openSettings() {
         showSettings(attachment_.config(), configFile_, status_, [this](const Config& config) {
-            const Config& old = attachment_.config();
-            const bool activated = config.layoutPerSetup && config.enabled && !(old.layoutPerSetup && old.enabled);
             attachment_.setConfig(config);
             setMouseShortcuts();
-            if (activated) {
-                displays_.clear();
-                switchSoon(0);
-            }
             applySoon();
         });
     }
@@ -240,13 +230,7 @@ private:
         if (message == taskbarCreated_) addTrayIcon();
         if (message == WM_DISPLAYCHANGE) settlingPasses_ = kPassesAfterDisplayChange;
         if (message == WM_SETTINGCHANGE) followTaskbarDisplays();
-        if (message == WM_DISPLAYCHANGE && attachment_.config().layoutPerSetup) switchSoon(kSwitchDelayMs);
         if (message == taskbarCreated_ || message == WM_DISPLAYCHANGE) applySoon();
-        if (message == WM_TIMER && wParam == kSwitchTimer) {
-            KillTimer(window_, kSwitchTimer);
-            if (!followSetup() && switchRetries_-- > 0) SetTimer(window_, kSwitchTimer, kSwitchDelayMs, nullptr);
-            return 0;
-        }
         if ((message == WM_TIMER && (wParam == LookWatch::kChangedTimer || wParam == LookWatch::kPollTimer)) ||
             message == WM_SETTINGCHANGE) {
             const bool windowsOnly = message == WM_TIMER && wParam == LookWatch::kChangedTimer;
@@ -305,7 +289,7 @@ private:
         if (notify) {
             icon.uFlags |= NIF_INFO;
             icon.dwInfoFlags = NIIF_WARNING;
-            wcscpy_s(icon.szInfoTitle, L"Your custom taskbar layout is not in use");
+            wcscpy_s(icon.szInfoTitle, L"Your custom taskbar is off");
             wcsncpy_s(icon.szInfo, status_, _TRUNCATE);
         }
         Shell_NotifyIconW(NIM_MODIFY, &icon);
@@ -314,7 +298,7 @@ private:
     void showMenu(int x, int y) {
         const HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, kCommandSettings, L"&Settings");
-        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and turn off custom widths, positions and combining");
+        AppendMenuW(menu, MF_STRING, kCommandExit, L"E&xit and turn off custom changes");
         SetMenuDefaultItem(menu, kCommandSettings, FALSE);
         SetForegroundWindow(window_);
         TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, x, y, window_, nullptr);
@@ -355,30 +339,6 @@ private:
         fprintf(stderr, "Error: %s\n", error.what());
     }
 
-    void switchSoon(UINT delay) {
-        switchRetries_ = kMaxSwitchRetries;
-        SetTimer(window_, kSwitchTimer, delay, nullptr);
-    }
-
-    bool followSetup() try {
-        const Config& config = attachment_.config();
-        if (!config.layoutPerSetup || !config.enabled) return true;
-        const auto displays = displayIds(listMonitors());
-        if (displays.empty()) return false;
-        if (displays == displays_) return true;
-        const Setup* const setup = config.setupFor(displays);
-        const bool moved = setup && setup->mainEdge && changeSetting(kMainPosition, static_cast<DWORD>(*setup->mainEdge));
-        displays_ = displays;
-        if (moved) {
-            announceSettings();
-            refreshSettings();
-        }
-        return true;
-    } catch (const std::exception& error) {
-        fprintf(stderr, "Error: %s\n", error.what());
-        return false;
-    }
-
     void applySoon() {
         retries_ = kMaxRetries;
         SetTimer(window_, kApplyTimer, 0, nullptr);
@@ -388,10 +348,8 @@ private:
         const Config& config = attachment_.config();
         bool looks = false;
         bool maximised = false;
-        const auto monitors = listMonitors();
-        const auto displays = displayIds(monitors);
-        for (const auto& monitor : monitors) {
-            const auto* const settings = config.find(monitor.id, displays);
+        for (const auto& monitor : listMonitors()) {
+            const auto* const settings = config.find(monitor.id);
             if (!supported_ || !config.enabled || !settings || !settings->seeThrough) continue;
             looks = true;
             maximised |= settings->solidWhenMaximised;
@@ -419,9 +377,9 @@ private:
         const LRESULT shown = !supported_ && config.enabled && config.mouse.any() ? kUnsupported : result;
         status_ = statusText(shown, config.enabled);
         if (looks && shown == kAttached && looks_.conditions().translucentTb) {
-            status_ = L"On. TranslucentTB is running, so Sashbar leaves see-through to it.";
+            status_ = L"On. See-through is left to TranslucentTB.";
         } else if (looks && shown == kAttached && looks_.conditions().highContrast) {
-            status_ = L"On. High contrast is on, so Sashbar keeps the taskbars solid.";
+            status_ = L"On. High contrast keeps the taskbars solid.";
         }
         offerExplorerRestart(shown == kOtherVersionLoaded && !restarting_);
         showStatus(status_);
@@ -451,8 +409,6 @@ private:
     LookWatch looks_;
     const bool supported_ = findLayout(installedTaskbarIdentity()) != nullptr;
     std::filesystem::path configFile_;
-    std::vector<std::wstring> displays_;
-    int switchRetries_ = 0;
     DWORD hidingIn_ = 0;
     bool onAllDisplays_ = readSetting(kTaskbarOnAllDisplays) != 0;
     HWND window_{};
@@ -505,8 +461,7 @@ void open() {
             auto copy = file;
             copy.replace_filename(L"config.damaged.json");
             std::filesystem::copy_file(file, copy, std::filesystem::copy_options::overwrite_existing);
-            const std::wstring text = L"Sashbar could not read your saved widths and positions, so it is starting without them. "
-                                      L"Choose them again in the settings window.\n\nThe old file was kept as " +
+            const std::wstring text = L"Sashbar could not read your settings, so it is starting without them.\n\nThe old file was kept as " +
                                       copy.wstring() + L"\n\nDetails: " + std::wstring(winrt::to_hstring(error.what()));
             MessageBoxW(nullptr, text.c_str(), L"Sashbar", MB_ICONWARNING);
         }

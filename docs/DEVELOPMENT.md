@@ -47,7 +47,7 @@ If CMake cannot find Visual Studio, use Ninja from the same prompt: `cmake --pre
 | `sashbar attach config.json` | Starts the tray icon and applies this file, without opening the settings window. |
 | `sashbar startup on config.json` | Runs `attach` with this file at every sign-in. |
 | `sashbar startup off` | Stops that |
-| `sashbar restore` | Puts back the original Windows taskbar settings and stops automatic start. It does not close a running app, but turns custom widths, positions, combining and extras off in it. It also clears the saved auto-hide choice. If separate layouts per display set are on, it also turns custom widths and positions off, so that connecting a display does not undo the restore. |
+| `sashbar restore` | Puts back the original Windows taskbar settings and stops automatic start. It does not close a running app, but turns custom widths, positions, combining and extras off in it. It also clears the saved auto-hide choice. |
 
 The settings window stores its file in `%LOCALAPPDATA%\Sashbar\config.json`. If you edit it by hand, restart the app. The original Windows settings are saved in the registry under `HKCU\Software\Sashbar\Original`.
 
@@ -74,10 +74,10 @@ Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build `release`, then
 ## Release
 
 1. Set the version in `CMakeLists.txt`. If `src/hook/protocol.h` changed, also change `kStateName` in it.
-2. Merge to `main` and download the `sashbar-setup` artifact from that build.
-3. In a virtual machine, test installing, upgrading from the previous release, the layout, and uninstalling.
-4. In the same virtual machine, with two displays and that build installed, measure what each setting costs: `powershell -ExecutionPolicy Bypass -File tools\measure_resources.ps1`. It takes about three and a half hours, changes taskbar settings, restarts Explorer many times and puts the settings back at the end. Leave the machine alone while it runs. Commit the updated [resource usage page](RESOURCE-USAGE.md) and the new files in `docs/resource-usage`. A release with a new setting adds it to the list in the script first.
-5. Publish that same file with `gh release create`. Mark it as a pre-release until the project leaves preview.
+2. Merge to `main` and download the `sashbar-zip` artifact from that build. It holds the file to release.
+3. In a virtual machine, test the zip as downloaded: extracting and running it, upgrading from the previous release, the layout, and removing it.
+4. In the same virtual machine, with the build extracted, run a short check that Sashbar is still light: `powershell -ExecutionPolicy Bypass -File tools\measure_resources.ps1 -Sashbar <folder>\sashbar.exe -Rounds 1 -Only "Sashbar running, everything off", "Middle-click to close" -Page "$env:TEMP\resource-usage.md" -DataFolder "$env:TEMP"`. Add any new setting in this release to `-Only`; its name is in `Get-Scenarios` in the script. The check changes taskbar settings and restarts Explorer, and it puts the settings back at the end, so leave the machine alone while it runs. If the figures are clearly above those on the [resource usage page](RESOURCE-USAGE.md), look into it before release. The short check writes to the temporary folder, so the page is not changed.
+5. Check the zip with `gh attestation verify <file> --repo roger-y-zhu/sashbar`, then publish that same file and its `SHA256SUMS.txt` with `gh release create`, with no installer beside it. Put the [upgrade](USER-GUIDE.md#upgrade) and [removal](USER-GUIDE.md#turn-it-off-or-remove-it) steps in the release notes. Mark it as a pre-release until the project leaves preview.
 
 ## Safety rules
 
@@ -91,6 +91,6 @@ Code that touches the taskbar can leave a desktop hard to use, so:
 
 ## Manual recovery
 
-1. Right-click the tray icon and choose "Exit and turn off custom widths, positions and combining", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
+1. Right-click the tray icon and choose "Exit and turn off custom changes", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
 2. If the taskbar is still wrong, restart "Windows Explorer" in Task Manager, or sign out and back in. The DLL does not reload without the app.
 3. To put back the original Windows taskbar settings, choose "Restore original taskbar" in the settings window or run `sashbar restore`. You can also change them in Settings > Personalisation > Taskbar.
