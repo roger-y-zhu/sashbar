@@ -6,29 +6,30 @@ Sashbar is a Windows 11 taskbar mod allowing you to customise extra taskbar sett
   <img src="docs/images/narrower.png" alt="Before and after. Before: the Windows side taskbar with labels, 160 px wide. After: the Sashbar taskbar with labels, 100 px wide, leaving more room for the desktop." width="720">
 </p>
 
-**[Download Sashbar](https://github.com/roger-y-zhu/sashbar/releases)** for Windows 11. Extract the zip to a folder, run `sashbar.exe`, then choose your settings. Changes apply straight away.
+**[Download Sashbar](https://github.com/roger-y-zhu/sashbar/releases)** for Windows 11. Extract the zip to a folder, run `sashbar.exe` and pick your settings. Changes apply straight away.
 
-## Set up each monitor your way
+Sashbar needs very little to run. It uses about 2 to 3 MB of memory itself and about 0% CPU when idle ([measurements](docs/RESOURCE-USAGE.md)).
 
-For example, keep a vertical taskbar with labels on your main monitor, and a compact horizontal one with icons only on your second.
+## What you can change
 
-- **Position:** left, top, right or bottom, chosen for each monitor.
-- **Width:** make a side taskbar narrower or wider than Windows allows. With labels on, Windows keeps it at 160; at 100 it takes 37.5% less room and still shows the start of each name.
-- **Buttons:** combine them into icons always, only when the taskbar is full, or never, so each window shows its title.
-- **See-through:** fade the taskbar background as much as you like on each monitor, with the option to turn solid when a window is maximised.
-- **Auto-hide:** hide the taskbar on any edge, including the top and sides. One setting covers every monitor.
-- **Layouts:** pick one of four with a click, and have Sashbar remember a different one for when you dock or undock.
-- **Extras:** scroll to change the volume, middle-click to close a window, shrink the clock or change its date format, tighten the tray icons or hide the Start button. All apply to every monitor and are off until you turn them on.
+You can set up each monitor differently, such as a vertical taskbar with labels on your main one and a compact, icons-only horizontal one on your second.
 
-It keeps the normal Windows taskbar and adjusts it, and one button puts your original settings back. It can start when you sign in. See [how much memory and processor time it uses](docs/RESOURCE-USAGE.md).
+- Put the taskbar on the left, top, right or bottom of each monitor.
+- Make a side taskbar narrower or wider than Windows allows. With labels on, Windows keeps it at 160. At 100 it takes 37.5% less room and you can still read the start of each name.
+- Combine buttons into icons always, only when the taskbar is full, or never, so each window shows its title.
+- Make the taskbar background see-through, as much as you like on each monitor. It can turn solid when a window is maximised.
+- Pick one of four layouts with a click. Sashbar can remember a different one for when you dock or undock.
+
+Auto-hide works on any edge, including the top and sides. It applies to every monitor at once, and so do the extras, which are off until you turn them on: scroll to change the volume, middle-click to close a window, shrink the clock or change its date format, tighten the tray icons, or hide the Start button.
+
+It's still the normal Windows taskbar underneath, and **Restore original taskbar** in the settings window undoes your changes. Sashbar can also start when you sign in.
 
 <img src="docs/images/settings.png" alt="The Sashbar settings window" width="464">
 
 ## Good to know
 
-- Custom widths, separate positions, see-through and some other features work only on [Windows builds Sashbar has been tested with](docs/USER-GUIDE.md#compatibility).
-- Moving the taskbar off the bottom needs a [recent Windows 11 update](docs/USER-GUIDE.md#moving-the-taskbar) that has not reached every PC. If yours lacks it, run Windows Update.
-- You can undo every change with **Restore original taskbar** in the settings window.
+- Custom widths, separate positions, see-through and some other features only work on [Windows builds Sashbar has been tested with](docs/USER-GUIDE.md#compatibility).
+- To move the taskbar off the bottom you need a [recent Windows 11 update](docs/USER-GUIDE.md#moving-the-taskbar) that hasn't reached every PC. If you don't have it yet, run Windows Update.
 
 ## More
 
@@ -36,6 +37,6 @@ It keeps the normal Windows taskbar and adjusts it, and one button puts your ori
 - [How Sashbar compares](docs/COMPARISON.md) with other taskbar tools
 - [Contributing](CONTRIBUTING.md) and [development](docs/DEVELOPMENT.md)
 
-Free for personal use, with public source code. Selling it is not allowed, and business use is not covered: see the [PolyForm Noncommercial licence](LICENSE).
+Sashbar is free for personal use and the source code is public. You can't sell it, and business use isn't covered; see the [PolyForm Noncommercial licence](LICENSE).
 
 This project is not affiliated with or endorsed by Microsoft.
