@@ -4,6 +4,7 @@
 #include <winrt/Windows.Foundation.h>
 
 #include <atomic>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -26,9 +27,9 @@ struct SettingItemAbi : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE SetValue(HSTRING name, void* value) = 0;
 };
 
-class LocationItem final : public SettingItemAbi {
+class NumberItem final : public SettingItemAbi {
 public:
-    LocationItem(SettingItemAbi* original, int edge) : original(original), edge(edge) {}
+    NumberItem(SettingItemAbi* original, int number) : original(original), number(number) {}
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** result) override {
         return original->QueryInterface(id, result);
@@ -55,7 +56,7 @@ public:
     HRESULT STDMETHODCALLTYPE unused11() override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE unused12() override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE GetValue(HSTRING, void** value) override try {
-        *value = winrt::detach_abi(winrt::box_value(edge.load()));
+        *value = winrt::detach_abi(winrt::box_value(number.load()));
         return S_OK;
     } catch (...) {
         return winrt::to_hresult();
@@ -63,14 +64,14 @@ public:
     HRESULT STDMETHODCALLTYPE SetValue(HSTRING name, void* value) override { return original->SetValue(name, value); }
 
     SettingItemAbi* const original;
-    std::atomic<int> edge;
+    std::atomic<int> number;
 
 private:
-    ~LocationItem() = default;
+    ~NumberItem() = default;
     std::atomic<ULONG> references_ = 1;
 };
 
-const void* locationItemVtable = nullptr;
+const void* numberItemVtable = nullptr;
 
 void raiseChanged(void* settings) {
     struct Delegates {
@@ -90,26 +91,26 @@ void raiseChanged(void* settings) {
     }
 }
 
-bool setDrawnEdge(void* settings, const BarEdge* wanted) {
-    auto& slot = field<SettingItemAbi*>(settings, layout->settingsLocationItem);
+bool setNumber(void* settings, size_t offset, std::optional<int> wanted) {
+    auto& slot = field<SettingItemAbi*>(settings, offset);
     if (!slot) return false;
-    if (locationItemVtable && vtableOf(slot) == locationItemVtable) {
-        auto* const item = static_cast<LocationItem*>(slot);
-        if (wanted) return item->edge.exchange(wanted->edge) != wanted->edge;
+    if (numberItemVtable && vtableOf(slot) == numberItemVtable) {
+        auto* const item = static_cast<NumberItem*>(slot);
+        if (wanted) return item->number.exchange(*wanted) != *wanted;
         item->original->AddRef();
         slot = item->original;
         item->Release();
         return true;
     }
     if (!wanted) return false;
-    slot = new LocationItem(slot, wanted->edge);
-    locationItemVtable = vtableOf(slot);
+    slot = new NumberItem(slot, *wanted);
+    numberItemVtable = vtableOf(slot);
     return true;
 }
 
 }
 
-void overrideEdges(std::span<const BarEdge> edges) {
+void overrideEdges(std::span<const BarEdge> edges, std::span<const BarAlignment> alignments) {
     std::vector<RegistryOverride> reads;
     for (const auto& [bar, edge] : edges) {
         if (!taskbarSettingsOf(taskListOf(bar))) continue;
@@ -119,12 +120,19 @@ void overrideEdges(std::span<const BarEdge> edges) {
 
     std::vector<HWND> changed;
     for (const HWND bar : secondaryBars()) {
-        const BarEdge* wanted = nullptr;
+        std::optional<int> edge;
         for (const auto& candidate : edges) {
-            if (candidate.bar == bar) wanted = &candidate;
+            if (candidate.bar == bar) edge = candidate.edge;
+        }
+        std::optional<int> alignment;
+        for (const auto& candidate : alignments) {
+            if (candidate.bar == bar) alignment = candidate.alignment;
         }
         void* const settings = taskbarSettingsOf(taskListOf(bar));
-        if (settings && setDrawnEdge(settings, wanted)) changed.push_back(bar);
+        if (!settings) continue;
+        bool moved = setNumber(settings, layout->settingsLocationItem, edge);
+        moved |= setNumber(settings, layout->settingsAlignmentItem, alignment);
+        if (moved) changed.push_back(bar);
     }
     for (const HWND changedBar : changed) reloadSettings(changedBar);
 }

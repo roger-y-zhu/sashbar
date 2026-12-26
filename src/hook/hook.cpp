@@ -64,7 +64,8 @@ bool readState() {
             valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
                     copy.bars[i].seeThrough <= 100 && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1 &&
                     copy.bars[i].floating >= 0 && copy.bars[i].floating <= 1 && copy.bars[i].fit >= 0 &&
-                    copy.bars[i].fit <= 1;
+                    copy.bars[i].fit <= 1 && copy.bars[i].alignment >= kKeepAlignment && copy.bars[i].alignment <= 1 &&
+                    copy.bars[i].hidden >= 0 && copy.bars[i].hidden <= (kHideSearch | kHideTaskView | kHideWidgets);
         }
         if (valid) state = copy;
     }
@@ -186,6 +187,7 @@ bool applySettings() {
     if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
     std::vector<BarWidth> widths;
+    std::vector<BarAlignment> alignments;
     std::vector<BarLook> looks;
     std::vector<BarCombining> combining;
     DWORD readyBars = 0;
@@ -193,7 +195,9 @@ bool applySettings() {
         const BarState* settings = stateFor(bar);
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
-        looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0, settings->fit != 0});
+        looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0, settings->fit != 0,
+                         settings->alignment, settings->hidden});
+        if (bar != mainBar && settings->alignment != kKeepAlignment) alignments.push_back({bar, settings->alignment});
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
         if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
@@ -201,7 +205,7 @@ bool applySettings() {
     add(mainBar);
     for (const HWND bar : secondaryBars()) add(bar);
     keepThicknessPerBar(!edges.empty() || !widths.empty());
-    overrideEdges(edges);
+    overrideEdges(edges, alignments);
     overrideWidths(widths);
     overrideExtras(looks, state.extras);
     overrideCombining(combining);

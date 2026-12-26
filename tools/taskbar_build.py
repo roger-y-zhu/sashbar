@@ -48,6 +48,7 @@ RELIED_ON = [
     r"implementation::TaskbarModel::TaskbarModel\(",
     r"implementation::TaskbarSettings::TaskbarSettings\(",
     r"implementation::TaskbarSettings::Location\(void\)",
+    r"implementation::TaskbarSettings::Alignment\(void\)",
     r"implementation::TaskbarSettings::DisplayMode\(",
     r"implementation::TaskbarSettings::Location\(enum",
     r"CSecondaryTaskBand::_LoadSettings\(",
@@ -262,6 +263,10 @@ class Build:
             "modelSettings": self.model_settings_offset(),
             "settingsLocationItem": self.offsets(
                 r"implementation::TaskbarSettings::Location\(void\)", r"lea rcx, \[rbx \+ (0x1[0-9a-f]{2})\]"
+            )
+            - INTERFACE_OFFSET,
+            "settingsAlignmentItem": self.offsets(
+                r"implementation::TaskbarSettings::Alignment\(void\)", r"add rcx, (0x[0-9a-f]+)"
             )
             - INTERFACE_OFFSET,
             "settingsChangedEvents": [first_event, first_event + EVENT_SIZE],
