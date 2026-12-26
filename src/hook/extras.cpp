@@ -54,6 +54,7 @@ constexpr double kFloatRadius = 8;
 constexpr double kFitPadding = 4;
 constexpr std::chrono::milliseconds kSettleTime{200};
 constexpr std::chrono::milliseconds kRealignTime{600};
+constexpr ULONGLONG kRealignHoldMs = 500;
 
 using winrt::Windows::UI::Xaml::TextWrapping;
 using winrt::Windows::UI::Xaml::Controls::Orientation;
@@ -101,6 +102,7 @@ struct State {
     std::vector<FrameworkElement::LayoutUpdated_revoker> watches;
     DispatcherTimer timer{nullptr};
     std::optional<bool> centred;
+    ULONGLONG fitAfter = 0;
 };
 
 State& state() {
@@ -405,6 +407,8 @@ void refresh() {
     const bool centred = iconsCentred();
     const bool realign = state().centred.value_or(centred) != centred;
     state().centred = centred;
+    if (realign) state().fitAfter = GetTickCount64() + kRealignHoldMs;
+    const bool settling = GetTickCount64() < state().fitAfter;
     for (const Bar& bar : state().bars) {
         const auto& [window, root, opacity, sideWidth, floating, fit] = bar;
         RECT bounds{};
@@ -413,7 +417,7 @@ void refresh() {
         const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
         std::optional<Thickness> inset;
         const UINT dpi = GetDpiForWindow(window);
-        if (fit && dpi && !realign) inset = fitItems(root, side, floating, centred, dpi / 96.0, changes);
+        if (fit && dpi && !settling) inset = fitItems(root, side, floating, centred, dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, changes);
     }
