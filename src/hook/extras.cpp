@@ -290,7 +290,8 @@ void clipWindow(HWND window, const FrameworkElement& root, bool side, const Thic
     const double scale = (side ? height : width) / length;
     const auto from = static_cast<LONG>(std::floor(((side ? inset.Top : inset.Left) - gap) * scale));
     const auto to = static_cast<LONG>(std::ceil((length - (side ? inset.Bottom : inset.Right) + gap) * scale));
-    const RECT part = side ? RECT{0, from, width, to} : RECT{from, 0, to, height};
+    RECT part = side ? RECT{0, from, width, to} : RECT{from, 0, to, height};
+    if (GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_LAYOUTRTL) part = {width - part.right, part.top, width - part.left, part.bottom};
 
     RECT current{};
     if (GetWindowRgnBox(window, &current) != ERROR && EqualRect(&current, &part)) return;
@@ -315,7 +316,7 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
         const winrt::hstring name = element.Name();
         if (background && (name == L"BackgroundFill" || name == L"BackgroundStroke")) {
             const bool stroke = name == L"BackgroundStroke";
-            const double wanted = floating && stroke ? 0.0 : opacity;
+            const double wanted = stroke && (floating || inset) ? 0.0 : opacity;
             if (wanted < 1.0) changes.push_back({node, UIElement::OpacityProperty(), wanted});
             if (inset && !stroke) changes.push_back({node, FrameworkElement::MarginProperty(), *inset});
             if (floating && !stroke) {
