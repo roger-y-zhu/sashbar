@@ -59,6 +59,12 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         wcsncpy_s(next.extras.dateFormat, clockDateFormat(wide, shortDate).c_str(), _TRUNCATE);
         wcsncpy_s(next.extras.sideDateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
     }
+    Edge mainEdge = Edge::bottom;
+    for (const auto& monitor : monitors) {
+        for (const auto& bar : bars) {
+            if (monitor.primary && bar.monitor == monitor.handle) mainEdge = bar.edge;
+        }
+    }
     for (const auto& monitor : monitors) {
         const auto* settings = config.find(monitor.id);
         const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
@@ -69,9 +75,19 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
             const bool hides = *settings->autoHide == AutoHide::always;
             if (mainHides != hides) hiding = hides ? 1 : 0;
         }
+        int alignment = kKeepAlignment;
+        if (!monitor.primary && settings && settings->alignment) {
+            const Edge drawn = settings->edge.value_or(mainEdge);
+            if (drawn == Edge::top || drawn == Edge::bottom) alignment = static_cast<int>(*settings->alignment);
+        }
+        const int hidden = !settings ? 0
+                                     : (settings->hideSearch ? kHideSearch : 0) |
+                                           (settings->hideTaskView ? kHideTaskView : 0) |
+                                           (settings->hideWidgets ? kHideWidgets : 0);
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
         const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine || hiding != kKeepHiding ||
-                                ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->floating || settings->fit))) &&
+                                alignment != kKeepAlignment ||
+                                ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->floating || settings->fit)) || hidden) &&
                                  hasBar);
         const bool barExpected = hasBar || monitor.primary || onAllDisplays;
         if (!config.enabled || !changesBar || !barExpected || next.barCount == kMaxBars) continue;
@@ -85,6 +101,8 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         bar.autoHide = hiding;
         bar.floating = settings && settings->floating;
         bar.fit = settings && settings->fit && !isMaximised;
+        bar.alignment = alignment;
+        bar.hidden = hidden;
     }
     return next;
 }

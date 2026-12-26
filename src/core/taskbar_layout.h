@@ -22,6 +22,10 @@ struct TaskbarLayout {
     size_t taskListModel;
     size_t modelSettings;
     size_t settingsLocationItem;
+    size_t settingsAlignmentItem;
+    size_t settingsSearchItem;
+    size_t settingsTaskViewItem;
+    size_t settingsWidgetsItem;
     size_t settingsChangedEvents[2];
 
     size_t taskBandFlags;

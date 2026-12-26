@@ -115,6 +115,20 @@ void testFit() {
     }
 }
 
+void testIconsAndButtons() {
+    Config config{true, {{L"A"}, {L"B"}}};
+    config.monitors[1].alignment = Alignment::left;
+    config.monitors[1].hideSearch = true;
+    config.monitors[1].hideTaskView = true;
+    config.monitors[1].hideWidgets = true;
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    CHECK(serialiseConfig(Config{true, {{L"A"}}}).find("hide") == std::string::npos);
+    CHECK(!parseConfig(monitorJson("")).monitors[0].alignment);
+    for (const char* bad : {R"(,"alignment":"right")", R"(,"hideSearch":1)"}) {
+        CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
+    }
+}
+
 void testConfigFile() {
     const auto folder = std::filesystem::temp_directory_path() / ("core_tests_" + std::to_string(GetCurrentProcessId()));
     std::filesystem::create_directory(folder);
@@ -434,6 +448,22 @@ void testPlannedState() {
     fitted.enabled = false;
     CHECK(planState(fitted, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
 
+    Config aligned{true, {{L"A"}, {L"B"}}};
+    aligned.monitors[0].alignment = Alignment::left;
+    aligned.monitors[1].alignment = Alignment::left;
+    const SharedState leftward = planState(aligned, monitors, bars, {}, false, L"dd/MM/yyyy");
+    CHECK(leftward.barCount == 1 && leftward.bars[0].alignment == static_cast<int>(Alignment::left));
+    CHECK(std::wstring_view(leftward.bars[0].device) == L"\\\\.\\DISPLAY2");
+    aligned.monitors[1].edge = Edge::right;
+    CHECK(planState(aligned, monitors, bars, {}, false, L"dd/MM/yyyy").bars[0].alignment == kKeepAlignment);
+
+    Config hidden{true, {{L"A"}, {L"B"}}};
+    hidden.monitors[0].hideSearch = true;
+    hidden.monitors[0].hideWidgets = true;
+    const SharedState fewer = planState(hidden, monitors, bars, {}, false, L"dd/MM/yyyy");
+    CHECK(fewer.barCount == 1 && fewer.bars[0].hidden == (kHideSearch | kHideWidgets));
+    CHECK(planState(hidden, monitors, {}, {}, false, L"dd/MM/yyyy").barCount == 0);
+
     Config tidy;
     tidy.extras.hideStart = true;
     CHECK(planState(tidy, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 2);
@@ -649,6 +679,7 @@ int main() try {
     testSeeThrough();
     testFloating();
     testFit();
+    testIconsAndButtons();
     testConfigFile();
     testMonitors();
     testMouseShortcuts();

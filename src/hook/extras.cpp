@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -89,6 +90,7 @@ struct Bar {
     int sideWidth;
     bool floating;
     bool fit;
+    int alignment;
 };
 
 struct State {
@@ -97,7 +99,7 @@ struct State {
     std::vector<Bar> bars;
     std::vector<FrameworkElement::LayoutUpdated_revoker> watches;
     DispatcherTimer timer{nullptr};
-    std::optional<bool> centred;
+    std::map<HWND, bool> centred;
     ULONGLONG fitAfter = 0;
 };
 
@@ -362,20 +364,28 @@ void arrangeAgain(const FrameworkElement& root) {
 
 void refresh() {
     std::vector<Change> changes;
-    const bool centred = iconsCentred();
-    const bool realign = state().centred.value_or(centred) != centred;
-    state().centred = centred;
+    const bool windowsCentres = iconsCentred();
+    const auto centres = [&](const Bar& bar) {
+        return bar.alignment == kKeepAlignment ? windowsCentres : bar.alignment != 0;
+    };
+    bool realign = false;
+    for (const Bar& bar : state().bars) {
+        const auto [known, added] = state().centred.try_emplace(bar.window, centres(bar));
+        if (added || known->second == centres(bar)) continue;
+        known->second = centres(bar);
+        realign = true;
+    }
     if (realign) state().fitAfter = GetTickCount64() + kRealignHoldMs;
     const bool settling = GetTickCount64() < state().fitAfter;
     for (const Bar& bar : state().bars) {
-        const auto& [window, root, opacity, sideWidth, floating, fit] = bar;
+        const auto& [window, root, opacity, sideWidth, floating, fit, alignment] = bar;
         RECT bounds{};
         GetWindowRect(window, &bounds);
         const bool side = bounds.bottom - bounds.top > bounds.right - bounds.left;
         const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
         std::optional<Thickness> inset;
         const UINT dpi = GetDpiForWindow(window);
-        if (fit && dpi && !settling) inset = fitItems(root, side, floating, centred, dpi / 96.0, changes);
+        if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, changes);
     }
@@ -438,13 +448,13 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().watches.clear();
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
-    for (const auto& [bar, seeThrough, sideWidth, floating, fit] : bars) {
+    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
         if (!extrasOn && !seeThrough && !narrow && !floating && !fit) continue;
         const auto frame = frameOf(bar);
         if (!frame) continue;
         const auto root = rootOf(frame);
-        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth, floating, fit});
+        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth, floating, fit, alignment});
         state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
             try {
                 refreshSoon();

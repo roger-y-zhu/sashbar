@@ -8,5 +8,16 @@ struct BarEdge {
     int edge;
 };
 
-void overrideEdges(std::span<const BarEdge> edges);
+struct BarAlignment {
+    HWND bar;
+    int alignment;
+};
+
+struct BarHidden {
+    HWND bar;
+    int hidden;
+};
+
+void overrideBarSettings(HWND mainBar, std::span<const BarEdge> edges, std::span<const BarAlignment> alignments,
+                         std::span<const BarHidden> hidden);
 void reloadSettings(HWND bar);

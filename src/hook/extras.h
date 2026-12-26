@@ -11,6 +11,7 @@ struct BarLook {
     int sideWidth;
     bool floating = false;
     bool fit = false;
+    int alignment = kKeepAlignment;
 };
 
 void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras);
