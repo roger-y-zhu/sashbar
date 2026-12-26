@@ -17,6 +17,7 @@
 #include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
+#include "hook/fit_layout.h"
 #include "hook/visible_part.h"
 
 namespace {
@@ -606,9 +607,21 @@ void testHiddenTaskbarClip() {
 
 }
 
+void testPacking() {
+    const Span items[] = {{500, 40}, {0, 60}, {540, 40}, {900, 100}};
+    const auto centred = pack(items, 1000, 8, true);
+    CHECK(centred && centred->start == 380 && centred->end == 620);
+    CHECK((centred->shifts == std::vector<double>{-60, 380, -60, -380}));
+    const auto left = pack(items, 1000, 8, false);
+    CHECK(left && left->start == 8 && left->shifts[1] == 8);
+    CHECK(!pack(items, 250, 8, true));
+    CHECK(!pack({}, 1000, 8, true));
+}
+
 int main() try {
     winrt::init_apartment();
     testConfig();
+    testPacking();
     testSeeThrough();
     testFloating();
     testConfigFile();

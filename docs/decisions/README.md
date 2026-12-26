@@ -20,3 +20,4 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0015](0015-float-the-taskbar-by-insetting-its-background.md) | Float the taskbar by drawing its background smaller | Proposed |
 | [0016](0016-rely-on-windows-update-for-the-movable-taskbar.md) | Rely on Windows Update for the movable taskbar | Accepted |
 | [0018](0018-auto-hide-per-display.md) | Choose auto-hide for each display | Proposed |
+| [0020](0020-fit-the-taskbar-to-its-items.md) | Fit the taskbar to its items | Proposed |
