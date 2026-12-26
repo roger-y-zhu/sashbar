@@ -104,6 +104,17 @@ void testFloating() {
     }
 }
 
+void testFit() {
+    Config config{true, {{L"A"}, {L"B"}}};
+    config.monitors[1].fit = true;
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    CHECK(serialiseConfig(Config{true, {{L"A"}}}).find("fit") == std::string::npos);
+    CHECK(!parseConfig(monitorJson("")).monitors[0].fit);
+    for (const char* bad : {R"(,"fit":1)", R"(,"fit":"true")"}) {
+        CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
+    }
+}
+
 void testConfigFile() {
     const auto folder = std::filesystem::temp_directory_path() / ("core_tests_" + std::to_string(GetCurrentProcessId()));
     std::filesystem::create_directory(folder);
@@ -410,6 +421,19 @@ void testPlannedState() {
     floating.enabled = false;
     CHECK(planState(floating, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
 
+    Config fitted{true, {{L"A"}, {L"B"}}};
+    fitted.monitors[0].fit = true;
+    const SharedState shortened = planState(fitted, monitors, bars, {}, false, L"dd/MM/yyyy");
+    CHECK(shortened.barCount == 1 && shortened.bars[0].fit == 1);
+    const auto first = monitors[0].handle;
+    const SharedState full = planState(fitted, monitors, bars, {first}, false, L"dd/MM/yyyy");
+    CHECK(full.barCount == 1 && full.bars[0].fit == 0);
+    CHECK(planState(fitted, monitors, bars, {monitors[1].handle}, false, L"dd/MM/yyyy").bars[0].fit == 1);
+    CHECK(planState(fitted, monitors, bars, {}, true, L"dd/MM/yyyy").bars[0].fit == 1);
+    CHECK(planState(fitted, monitors, {}, {}, false, L"dd/MM/yyyy").barCount == 0);
+    fitted.enabled = false;
+    CHECK(planState(fitted, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
+
     Config tidy;
     tidy.extras.hideStart = true;
     CHECK(planState(tidy, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 2);
@@ -624,6 +648,7 @@ int main() try {
     testPacking();
     testSeeThrough();
     testFloating();
+    testFit();
     testConfigFile();
     testMonitors();
     testMouseShortcuts();

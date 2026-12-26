@@ -70,6 +70,7 @@ struct DisplayControls {
     HWND combine{};
     HWND autoHide{};
     HWND floating{};
+    HWND fit{};
     HWND strength{};
     HWND strengthValue{};
     HWND solid{};
@@ -336,6 +337,7 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
                                        : Column{left, bar.y + 12, controls.name};
     addHeading(look, L"Look");
     controls.floating = addCheck(look, L"&Floating", kSwitch, current && current->floating);
+    controls.fit = addCheck(look, L"Fi&t to items", kSwitch, current && current->fit);
     const int strength = current ? current->seeThrough.value_or(0) : 0;
     addLabel(look, L"See-throu&gh");
     controls.strength = add(TRACKBAR_CLASSW, L"", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, look.x + kLabelWidth, look.y,
@@ -475,6 +477,7 @@ void updateFields() {
         if (controls.combine) EnableWindow(controls.combine, enabled);
         EnableWindow(controls.width, enabled && movable && (edge == Edge::left || edge == Edge::right));
         EnableWindow(controls.floating, enabled);
+        EnableWindow(controls.fit, enabled);
         EnableWindow(controls.strength, enabled);
         EnableWindow(controls.solid, enabled && strengthOf(controls.strength) > 0);
     }
@@ -699,6 +702,7 @@ void readDisplay(Config& config, const DisplayControls& controls) {
         monitor.combine = selected > 0 ? std::optional(static_cast<Combine>(selected - 1)) : std::nullopt;
     }
     monitor.floating = isChecked(controls.floating);
+    monitor.fit = isChecked(controls.fit);
     const int strength = strengthOf(controls.strength);
     monitor.seeThrough = strength > 0 ? std::optional(strength) : std::nullopt;
     monitor.solidWhenMaximised = strength > 0 && isChecked(controls.solid);

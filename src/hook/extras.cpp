@@ -47,7 +47,6 @@ constexpr double kNetworkRowHeight = 38;
 constexpr double kFloatGap = 4;
 constexpr double kFloatRadius = 8;
 constexpr double kFitPadding = 4;
-constexpr DWORD kFitWindow = 2;
 constexpr std::chrono::milliseconds kSettleTime{200};
 
 using winrt::Windows::UI::Xaml::TextWrapping;
@@ -86,7 +85,7 @@ struct Bar {
     double backgroundOpacity;
     int sideWidth;
     bool floating;
-    DWORD fit;
+    bool fit;
 };
 
 struct State {
@@ -95,7 +94,6 @@ struct State {
     std::vector<Bar> bars;
     std::vector<FrameworkElement::LayoutUpdated_revoker> watches;
     DispatcherTimer timer{nullptr};
-    std::vector<HWND> clipped;
 };
 
 State& state() {
@@ -275,37 +273,6 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
     return side ? Thickness{gap, before, gap, after} : Thickness{before, gap, after, gap};
 }
 
-void clipWindow(HWND window, const FrameworkElement& root, bool side, const Thickness& inset) {
-    RECT bounds{};
-    MONITORINFO monitor{};
-    monitor.cbSize = sizeof(monitor);
-    if (!GetWindowRect(window, &bounds) || !GetMonitorInfoW(monitorOfTaskbar(window), &monitor)) return;
-    RECT shown{};
-    if (!IntersectRect(&shown, &bounds, &monitor.rcMonitor) || !EqualRect(&shown, &bounds)) return;
-
-    const double gap = side ? inset.Left : inset.Top;
-    const double length = side ? root.ActualHeight() : root.ActualWidth();
-    const LONG width = bounds.right - bounds.left;
-    const LONG height = bounds.bottom - bounds.top;
-    const double scale = (side ? height : width) / length;
-    const auto from = static_cast<LONG>(std::floor(((side ? inset.Top : inset.Left) - gap) * scale));
-    const auto to = static_cast<LONG>(std::ceil((length - (side ? inset.Bottom : inset.Right) + gap) * scale));
-    RECT part = side ? RECT{0, from, width, to} : RECT{from, 0, to, height};
-    if (GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_LAYOUTRTL) part = {width - part.right, part.top, width - part.left, part.bottom};
-
-    RECT current{};
-    if (GetWindowRgnBox(window, &current) != ERROR && EqualRect(&current, &part)) return;
-    const HRGN region = CreateRectRgnIndirect(&part);
-    if (region && !SetWindowRgn(window, region, TRUE)) DeleteObject(region);
-}
-
-DWORD fitMode() {
-    DWORD mode = 0;
-    DWORD size = sizeof(mode);
-    RegGetValueW(HKEY_CURRENT_USER, L"Software\\SashbarFitTest", L"Mode", RRF_RT_REG_DWORD, nullptr, &mode, &size);
-    return mode <= kFitWindow ? mode : 0;
-}
-
 void findChanges(const DependencyObject& node, bool side, double opacity, bool floating,
                  const std::optional<Thickness>& inset, bool background, int narrowWidth, bool tray,
                  std::vector<Change>& changes) {
@@ -377,16 +344,8 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
     }
 }
 
-struct Clip {
-    HWND window;
-    FrameworkElement root;
-    bool side;
-    Thickness inset;
-};
-
 void refresh() {
     std::vector<Change> changes;
-    std::vector<Clip> clips;
     for (const Bar& bar : state().bars) {
         const auto& [window, root, opacity, sideWidth, floating, fit] = bar;
         RECT bounds{};
@@ -395,7 +354,6 @@ void refresh() {
         const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
         std::optional<Thickness> inset;
         if (fit) inset = fitItems(root, side, floating, changes);
-        if (fit == kFitWindow && inset) clips.push_back({window, root, side, *inset});
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, changes);
     }
@@ -418,15 +376,6 @@ void refresh() {
             (*held)->value = change.value;
             update(**held, change.element);
         }
-    }
-    std::erase_if(state().clipped, [&](HWND window) {
-        const bool wanted = std::ranges::any_of(clips, [&](const Clip& clip) { return clip.window == window; });
-        if (!wanted) SetWindowRgn(window, nullptr, TRUE);
-        return !wanted;
-    });
-    for (const auto& [window, root, side, inset] : clips) {
-        clipWindow(window, root, side, inset);
-        if (std::ranges::find(state().clipped, window) == state().clipped.end()) state().clipped.push_back(window);
     }
 }
 
@@ -459,8 +408,7 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().watches.clear();
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
-    const DWORD fit = fitMode();
-    for (const auto& [bar, seeThrough, sideWidth, floating] : bars) {
+    for (const auto& [bar, seeThrough, sideWidth, floating, fit] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
         if (!extrasOn && !seeThrough && !narrow && !floating && !fit) continue;
         const auto frame = frameOf(bar);

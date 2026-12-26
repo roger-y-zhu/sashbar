@@ -51,6 +51,7 @@ function Get-Scenarios($primary, $other) {
     New-Scenario 'See-through 50%' $bottom @{} (New-SeeThrough 50 $false)
     New-Scenario 'Fully see-through' $bottom @{} (New-SeeThrough 100 $false)
     New-Scenario 'See-through 50%, solid behind a maximised window' $bottom @{} (New-SeeThrough 50 $true)
+    New-Scenario 'Fit to items' $bottom @{} @{ monitors = @(foreach ($id in $primary, $other) { if ($id) { @{ id = $id; fit = $true } } }) }
     New-Scenario 'Auto-hide at the bottom (Windows setting)' $bottom @{ AutoHide = 1 }
     New-Scenario 'Auto-hide on the left' $side $left @{ autoHide = $true }
     New-Scenario 'Compact clock' $side $left @{ extras = @{ compactClock = $true } }

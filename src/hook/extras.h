@@ -10,6 +10,7 @@ struct BarLook {
     int seeThrough;
     int sideWidth;
     bool floating = false;
+    bool fit = false;
 };
 
 void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras);

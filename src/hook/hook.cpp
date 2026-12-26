@@ -63,7 +63,8 @@ bool readState() {
         for (DWORD i = 0; valid && i < copy.barCount; ++i) {
             valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
                     copy.bars[i].seeThrough <= 100 && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1 &&
-                    copy.bars[i].floating >= 0 && copy.bars[i].floating <= 1;
+                    copy.bars[i].floating >= 0 && copy.bars[i].floating <= 1 && copy.bars[i].fit >= 0 &&
+                    copy.bars[i].fit <= 1;
         }
         if (valid) state = copy;
     }
@@ -192,7 +193,7 @@ bool applySettings() {
         const BarState* settings = stateFor(bar);
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
-        looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0});
+        looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0, settings->fit != 0});
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
         if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
         if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
