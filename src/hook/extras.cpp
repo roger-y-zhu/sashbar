@@ -5,6 +5,7 @@
 #include "hook/fit_layout.h"
 #include "hook/frame.h"
 
+#include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.UI.Xaml.Automation.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Data.h>
@@ -226,11 +227,9 @@ void findFitParts(const DependencyObject& node, FitParts& parts) {
 }
 
 Span spanOf(const FrameworkElement& element, const FrameworkElement& root, bool side) {
-    auto at = element.TransformToVisual(root).TransformPoint({0, 0});
-    if (const auto moved = element.RenderTransform().try_as<TranslateTransform>()) {
-        at.X -= static_cast<float>(moved.X());
-        at.Y -= static_cast<float>(moved.Y());
-    }
+    const auto offset = element.ActualOffset();
+    const auto parent = VisualTreeHelper::GetParent(element).as<UIElement>();
+    const auto at = parent.TransformToVisual(root).TransformPoint({offset.x, offset.y});
     return {side ? at.Y : at.X, side ? element.ActualHeight() : element.ActualWidth()};
 }
 
