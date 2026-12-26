@@ -604,7 +604,7 @@ void checkMove() {
 void layOut() {
     clearPage();
     while (const HWND child = GetWindow(settings.window, GW_CHILD)) DestroyWindow(child);
-    settings.panel = CreateWindowExW(WS_EX_CONTROLPARENT, kPanelClass, L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0,
+    settings.panel = CreateWindowExW(WS_EX_CONTROLPARENT, kPanelClass, L"", WS_CHILD | WS_VISIBLE, 0, 0,
                                      0, 0, settings.window, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!settings.panel) winrt::throw_last_error();
     themeControl(settings.panel);
