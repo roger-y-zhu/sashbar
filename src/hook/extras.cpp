@@ -48,6 +48,7 @@ constexpr double kFloatGap = 4;
 constexpr double kFloatRadius = 8;
 constexpr double kFitPadding = 4;
 constexpr std::chrono::milliseconds kSettleTime{200};
+constexpr std::chrono::milliseconds kRealignTime{600};
 
 using winrt::Windows::UI::Xaml::TextWrapping;
 using winrt::Windows::UI::Xaml::Controls::Orientation;
@@ -94,6 +95,7 @@ struct State {
     std::vector<Bar> bars;
     std::vector<FrameworkElement::LayoutUpdated_revoker> watches;
     DispatcherTimer timer{nullptr};
+    std::optional<bool> centred;
 };
 
 State& state() {
@@ -238,7 +240,7 @@ bool iconsCentred() {
     return alignment != 0;
 }
 
-std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool floating, double scale,
+std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool floating, bool centred, double scale,
                                   std::vector<Change>& changes) {
     FitParts parts;
     findFitParts(root, parts);
@@ -263,7 +265,7 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
     if (!icons || (trayShown && elements.size() == icons)) return std::nullopt;
 
     const double gap = floating ? kFloatGap : 0;
-    const auto packed = pack(spans, length, gap + kFitPadding, iconsCentred());
+    const auto packed = pack(spans, length, gap + kFitPadding, centred);
     if (!packed) return std::nullopt;
     for (size_t i = 0; i < elements.size(); ++i) {
         const double shift = std::round(packed->shifts[i] * scale) / scale;
@@ -347,8 +349,21 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
     }
 }
 
+void refreshSoon(std::chrono::milliseconds wait = kSettleTime);
+
+void arrangeAgain(const FrameworkElement& root) {
+    FitParts parts;
+    findFitParts(root, parts);
+    if (!parts.repeater) return;
+    parts.repeater.InvalidateMeasure();
+    parts.repeater.InvalidateArrange();
+}
+
 void refresh() {
     std::vector<Change> changes;
+    const bool centred = iconsCentred();
+    const bool realign = state().centred.value_or(centred) != centred;
+    state().centred = centred;
     for (const Bar& bar : state().bars) {
         const auto& [window, root, opacity, sideWidth, floating, fit] = bar;
         RECT bounds{};
@@ -357,7 +372,7 @@ void refresh() {
         const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
         std::optional<Thickness> inset;
         const UINT dpi = GetDpiForWindow(window);
-        if (fit && dpi) inset = fitItems(root, side, floating, dpi / 96.0, changes);
+        if (fit && dpi && !realign) inset = fitItems(root, side, floating, centred, dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, changes);
     }
@@ -381,6 +396,12 @@ void refresh() {
             update(**held, change.element);
         }
     }
+
+    if (!realign) return;
+    for (const Bar& bar : state().bars) {
+        if (bar.fit) arrangeAgain(bar.root);
+    }
+    refreshSoon(kRealignTime);
 }
 
 FrameworkElement rootOf(FrameworkElement element) {
@@ -388,10 +409,9 @@ FrameworkElement rootOf(FrameworkElement element) {
     return element;
 }
 
-void refreshSoon() {
+void refreshSoon(std::chrono::milliseconds wait) {
     if (!state().timer) {
         state().timer = DispatcherTimer();
-        state().timer.Interval(kSettleTime);
         state().timer.Tick([](const IInspectable&, const IInspectable&) {
             try {
                 state().timer.Stop();
@@ -400,7 +420,10 @@ void refreshSoon() {
             }
         });
     }
-    if (!state().timer.IsEnabled()) state().timer.Start();
+    if (wait == kSettleTime && state().timer.IsEnabled()) return;
+    state().timer.Stop();
+    state().timer.Interval(wait);
+    state().timer.Start();
 }
 
 }
