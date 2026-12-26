@@ -54,6 +54,8 @@ constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
 constexpr UINT_PTR kMoveTimer = 2;
 constexpr UINT kMoveDelayMs = 2500;
+constexpr UINT_PTR kRebuildTimer = 3;
+constexpr UINT kRebuildDelayMs = 100;
 constexpr wchar_t kCannotMove[] = L"This PC cannot move its taskbar yet. Try Windows Update.";
 
 struct DisplayControls {
@@ -816,7 +818,11 @@ void run(Action action) {
 
 void applySoon() { SetTimer(settings.window, kApplyTimer, kApplyDelayMs, nullptr); }
 
+void rebuildSoon() { SetTimer(settings.window, kRebuildTimer, kRebuildDelayMs, nullptr); }
+
 void rebuild() {
+    if (settings.busy) return;
+    KillTimer(settings.window, kRebuildTimer);
     run(applyChanges);
     build();
 }
@@ -868,7 +874,8 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             close();
             return 0;
         case WM_TIMER:
-            if (wParam == kMoveTimer) run(checkMove);
+            if (wParam == kRebuildTimer) rebuild();
+            else if (wParam == kMoveTimer) run(checkMove);
             else if (SendMessageW(GetFocus(), CB_GETDROPPEDSTATE, 0, 0)) applySoon();
             else run(applyChanges);
             return 0;
@@ -925,21 +932,21 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
         case WM_SETTINGCHANGE:
             if (wParam == SPI_SETHIGHCONTRAST || textScale() != settings.textScale ||
                 (lParam && std::wstring_view(reinterpret_cast<const wchar_t*>(lParam)) == L"ImmersiveColorSet")) {
-                rebuild();
+                rebuildSoon();
                 return 0;
             }
             break;
         case WM_SYSCOLORCHANGE:
-            rebuild();
+            rebuildSoon();
             return 0;
         case WM_DPICHANGED: {
             const RECT& area = *reinterpret_cast<const RECT*>(lParam);
             SetWindowPos(window, nullptr, area.left, area.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-            rebuild();
+            rebuildSoon();
             return 0;
         }
         case WM_DISPLAYCHANGE:
-            rebuild();
+            rebuildSoon();
             return 0;
         case WM_DESTROY:
             settings.pageControls.clear();
