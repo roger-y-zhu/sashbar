@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -93,6 +94,8 @@ struct Bar {
     int alignment;
 };
 
+using ButtonSizes = std::vector<std::pair<void*, double>>;
+
 struct State {
     ExtraState extras{};
     std::vector<std::shared_ptr<Held>> held;
@@ -101,6 +104,7 @@ struct State {
     DispatcherTimer timer{nullptr};
     std::map<HWND, bool> centred;
     ULONGLONG fitAfter = 0;
+    std::map<HWND, ButtonSizes> sizes;
 };
 
 State& state() {
@@ -362,6 +366,40 @@ void arrangeAgain(const FrameworkElement& root) {
     parts.repeater.InvalidateArrange();
 }
 
+ButtonSizes buttonSizes(const FitParts& parts, bool side) {
+    ButtonSizes sizes;
+    const auto add = [&](const FrameworkElement& element) {
+        if (!element || element.Visibility() != Visibility::Visible) return;
+        sizes.emplace_back(winrt::get_abi(element), side ? element.ActualHeight() : element.ActualWidth());
+    };
+    const int count = VisualTreeHelper::GetChildrenCount(parts.repeater);
+    for (int i = 0; i < count; ++i) add(VisualTreeHelper::GetChild(parts.repeater, i).try_as<FrameworkElement>());
+    add(parts.tray);
+    return sizes;
+}
+
+void releaseShifts(const FitParts& parts) {
+    std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
+        if (held->property != UIElement::RenderTransformProperty()) return false;
+        const auto element = held->element.get().try_as<FrameworkElement>();
+        if (!element || (element != parts.tray && VisualTreeHelper::GetParent(element) != parts.repeater)) return false;
+        release(*held);
+        return true;
+    });
+}
+
+void arrangeWithoutShifts(const Bar& bar, bool side) {
+    FitParts parts;
+    findFitParts(bar.root, parts);
+    if (!parts.repeater || !parts.tray) return;
+    ButtonSizes& known = state().sizes[bar.window];
+    if (buttonSizes(parts, side) == known) return;
+    releaseShifts(parts);
+    arrangeAgain(bar.root);
+    bar.root.UpdateLayout();
+    known = buttonSizes(parts, side);
+}
+
 void refresh() {
     std::vector<Change> changes;
     const bool windowsCentres = iconsCentred();
@@ -385,7 +423,10 @@ void refresh() {
         const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
         std::optional<Thickness> inset;
         const UINT dpi = GetDpiForWindow(window);
-        if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
+        if (fit && dpi && !settling) {
+            arrangeWithoutShifts(bar, side);
+            inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
+        }
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, changes);
     }
