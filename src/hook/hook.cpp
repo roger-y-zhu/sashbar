@@ -280,6 +280,10 @@ void detach() {
     applySettings();
     if (const int restore = std::exchange(state.restoreHiding, kKeepHiding); restore != kKeepHiding) {
         setAutoHide(restore != 0);
+        try {
+            releaseAutoHide(false);
+        } catch (...) {
+        }
     }
     KillTimer(mainBar, kReleaseTimer);
     RemoveWindowSubclass(mainBar, barProc, kSubclassId);

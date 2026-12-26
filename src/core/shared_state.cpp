@@ -43,8 +43,8 @@ std::optional<bool> barHiding(const Config& config, const std::vector<MonitorInf
     if (taskbarHidden(config, monitors, monitor, onAllDisplays)) return true;
     const std::optional<bool> chosen = chosenHiding(config, monitor, maximised);
     if (chosen || monitor.primary) return chosen;
-    if (mainHidden(config, monitors, onAllDisplays)) return config.autoHide;
     if (mainWaitsForMaximised(config, monitors)) return contains(maximised, monitor.handle);
+    if (mainHidden(config, monitors, onAllDisplays)) return config.autoHide;
     return std::nullopt;
 }
 

@@ -527,6 +527,9 @@ void testPlannedState() {
     following.monitors[0].autoHide = AutoHide::maximised;
     CHECK(at(following, {primary}).autoHide && at(following, {primary}).bars[0].autoHide == 0);
     CHECK(at(following, {other}).bars[0].autoHide == 1);
+    following.monitors[0].hideTaskbar = true;
+    CHECK(at(following, {other}).barCount == 1);
+    CHECK(at(following, {}).barCount == 2 && at(following, {}).bars[1].autoHide == 0);
     CHECK(mainHiding(waiting, monitors, {other}) == false && mainHiding(waiting, monitors, {primary}) == true);
     CHECK(mainHidingIsTemporary(waiting, monitors));
 

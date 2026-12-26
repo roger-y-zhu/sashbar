@@ -35,24 +35,33 @@ bool isFullScreen(HWND window) {
            bounds.right >= monitor.rcMonitor.right && bounds.bottom >= monitor.rcMonitor.bottom;
 }
 
-BOOL CALLBACK addMaximised(HWND window, LPARAM found) {
-    if (!IsWindowVisible(window) || !IsZoomed(window) || IsIconic(window) || isFullScreen(window)) return TRUE;
+struct Windows {
+    std::vector<HMONITOR> maximised;
+    std::vector<HMONITOR> covered;
+};
+
+bool isDesktop(HWND window) {
+    wchar_t name[16]{};
+    GetClassNameW(window, name, static_cast<int>(std::size(name)));
+    return wcscmp(name, L"WorkerW") == 0 || wcscmp(name, L"Progman") == 0;
+}
+
+BOOL CALLBACK addWindow(HWND window, LPARAM found) {
+    if (!IsWindowVisible(window) || IsIconic(window)) return TRUE;
+    const bool fullScreen = isFullScreen(window) && !isDesktop(window);
+    if (!fullScreen && !IsZoomed(window)) return TRUE;
     const LONG_PTR style = GetWindowLongPtrW(window, GWL_EXSTYLE);
-    if ((style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) && !(style & WS_EX_APPWINDOW)) return TRUE;
+    if ((style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) && !(style & WS_EX_APPWINDOW)) return TRUE;
     DWORD cloaked = 0;
     DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
     if (cloaked) return TRUE;
-    reinterpret_cast<std::vector<HMONITOR>*>(found)->push_back(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
+    auto& windows = *reinterpret_cast<Windows*>(found);
+    const HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    auto& other = fullScreen ? windows.maximised : windows.covered;
+    if (std::ranges::find(other, monitor) == other.end()) {
+        (fullScreen ? windows.covered : windows.maximised).push_back(monitor);
+    }
     return TRUE;
-}
-
-HMONITOR fullScreenMonitor() {
-    const HWND window = GetForegroundWindow();
-    if (!window || window == GetShellWindow() || !isFullScreen(window)) return nullptr;
-    wchar_t name[16]{};
-    GetClassNameW(window, name, static_cast<int>(std::size(name)));
-    if (wcscmp(name, L"WorkerW") == 0 || wcscmp(name, L"Progman") == 0) return nullptr;
-    return MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
 }
 
 bool isHighContrast() {
@@ -112,9 +121,10 @@ bool LookWatch::refreshMaximised() {
     LookConditions now = conditions_;
     now.maximised.clear();
     if (!hooks_.empty()) {
-        EnumWindows(addMaximised, reinterpret_cast<LPARAM>(&now.maximised));
-        if (const HMONITOR covered = fullScreenMonitor()) {
-            std::erase(now.maximised, covered);
+        Windows windows;
+        EnumWindows(addWindow, reinterpret_cast<LPARAM>(&windows));
+        now.maximised = std::move(windows.maximised);
+        for (const HMONITOR covered : windows.covered) {
             if (std::ranges::find(conditions_.maximised, covered) != conditions_.maximised.end()) {
                 now.maximised.push_back(covered);
             }
