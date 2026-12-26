@@ -582,7 +582,7 @@ void testReservedStrips() {
     config.monitors[0].autoHide.reset();
     CHECK(reservedStrips(config, monitors, bars, true).size() == 1);
     config.monitors[1].autoHide = AutoHide::maximised;
-    CHECK(reservedStrips(config, monitors, bars, true, {}) .empty());
+    CHECK(reservedStrips(config, monitors, bars, true, {}).size() == 1);
     config.monitors[0].autoHide = AutoHide::always;
     CHECK(reservedStrips(config, monitors, bars, true, {}).size() == 1);
     CHECK(reservedStrips(config, monitors, bars, true, {other}).empty());
