@@ -356,7 +356,8 @@ void refresh() {
         const bool side = bounds.bottom - bounds.top > bounds.right - bounds.left;
         const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
         std::optional<Thickness> inset;
-        if (fit) inset = fitItems(root, side, floating, GetDpiForWindow(window) / 96.0, changes);
+        const UINT dpi = GetDpiForWindow(window);
+        if (fit && dpi) inset = fitItems(root, side, floating, dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, changes);
     }
