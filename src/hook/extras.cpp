@@ -96,6 +96,11 @@ struct Bar {
 
 using ButtonSizes = std::vector<std::pair<void*, double>>;
 
+struct Relayout {
+    ButtonSizes from;
+    ButtonSizes to;
+};
+
 struct State {
     ExtraState extras{};
     std::vector<std::shared_ptr<Held>> held;
@@ -104,7 +109,7 @@ struct State {
     DispatcherTimer timer{nullptr};
     std::map<HWND, bool> centred;
     ULONGLONG fitAfter = 0;
-    std::map<HWND, ButtonSizes> sizes;
+    std::map<HWND, Relayout> relayouts;
 };
 
 State& state() {
@@ -398,12 +403,17 @@ void arrangeWithoutShifts(const Bar& bar, bool side) {
     FitParts parts;
     findFitParts(bar.root, parts);
     if (!parts.repeater || !parts.tray) return;
-    ButtonSizes& known = state().sizes[bar.window];
-    if (buttonSizes(parts, bar.root, side) == known) return;
+    Relayout& last = state().relayouts[bar.window];
+    const ButtonSizes now = buttonSizes(parts, bar.root, side);
+    if (now == last.from || now == last.to) return;
     releaseShifts(parts);
+    const int count = VisualTreeHelper::GetChildrenCount(parts.repeater);
+    for (int i = 0; i < count; ++i) {
+        if (const auto child = VisualTreeHelper::GetChild(parts.repeater, i).try_as<UIElement>()) child.InvalidateMeasure();
+    }
     arrangeAgain(bar.root);
     bar.root.UpdateLayout();
-    known = buttonSizes(parts, bar.root, side);
+    last = {now, buttonSizes(parts, bar.root, side)};
 }
 
 void refresh() {
@@ -494,7 +504,7 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().extras.sideDateFormat[ARRAYSIZE(extras.sideDateFormat) - 1] = L'\0';
     state().watches.clear();
     state().bars.clear();
-    state().sizes.clear();
+    state().relayouts.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
     for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
