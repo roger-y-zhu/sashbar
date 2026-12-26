@@ -5,7 +5,9 @@
 #include "hook/fit_layout.h"
 #include "hook/frame.h"
 
+#include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.UI.Xaml.Automation.h>
+#include <winrt/Windows.UI.Xaml.Controls.Primitives.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Data.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
@@ -14,6 +16,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <format>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -240,11 +245,47 @@ bool iconsCentred() {
     return alignment != 0;
 }
 
+std::string describe(const FrameworkElement& element, const FrameworkElement& root) {
+    const auto at = element.TransformToVisual(root).TransformPoint({0, 0});
+    const auto moved = element.RenderTransform().try_as<TranslateTransform>();
+    const auto offset = element.ActualOffset();
+    const auto translation = element.Translation();
+    const auto slot = winrt::Windows::UI::Xaml::Controls::Primitives::LayoutInformation::GetLayoutSlot(element);
+    const Thickness margin = element.Margin();
+    return std::format(
+        "{} '{}' shown={} at={},{} size={},{} transform={},{} other={} offset={},{} translation={},{} slot={},{},{},{} "
+        "margin={},{},{},{}\n",
+        winrt::to_string(winrt::get_class_name(element)), winrt::to_string(AutomationProperties::GetName(element)),
+        element.Visibility() == Visibility::Visible, at.X, at.Y, element.ActualWidth(), element.ActualHeight(),
+        moved ? moved.X() : 0, moved ? moved.Y() : 0, element.RenderTransform() && !moved, offset.x, offset.y,
+        translation.x, translation.y, slot.X, slot.Y, slot.Width, slot.Height, margin.Left, margin.Top, margin.Right,
+        margin.Bottom);
+}
+
+void logFit(const FrameworkElement& root, const FitParts& parts, bool centred) try {
+    wchar_t temp[MAX_PATH + 1]{};
+    if (!GetTempPathW(ARRAYSIZE(temp), temp)) return;
+    const std::filesystem::path file = std::filesystem::path(temp) / L"sashbar-fit.log";
+    std::error_code error;
+    if (!std::filesystem::exists(file, error)) return;
+    std::ofstream log(file, std::ios::app);
+    log << std::format("fit tick={} centred={} length={},{}\n", GetTickCount64(), centred, root.ActualWidth(),
+                       root.ActualHeight());
+    const int count = VisualTreeHelper::GetChildrenCount(parts.repeater);
+    for (int i = 0; i < count; ++i) {
+        const auto child = VisualTreeHelper::GetChild(parts.repeater, i).try_as<FrameworkElement>();
+        if (child) log << describe(child, root);
+    }
+    log << describe(parts.tray, root);
+} catch (...) {
+}
+
 std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool floating, bool centred, double scale,
                                   std::vector<Change>& changes) {
     FitParts parts;
     findFitParts(root, parts);
     if (!parts.repeater || !parts.tray) return std::nullopt;
+    logFit(root, parts, centred);
     const double length = side ? root.ActualHeight() : root.ActualWidth();
 
     std::vector<FrameworkElement> elements;
