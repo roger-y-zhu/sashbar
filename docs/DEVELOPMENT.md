@@ -93,4 +93,4 @@ Code that touches the taskbar can leave a desktop hard to use, so:
 
 1. Right-click the tray icon and choose "Exit and turn off custom changes", or end `sashbar.exe` in Task Manager. The DLL then undoes its changes by itself.
 2. If the taskbar is still wrong, restart "Windows Explorer" in Task Manager, or sign out and back in. The DLL does not reload without the app.
-3. To put back the original Windows taskbar settings, choose "Restore original taskbar" in the settings window or run `sashbar restore`. You can also change them in Settings > Personalisation > Taskbar.
+3. To put back the original Windows taskbar settings, choose "Reset to default" in the settings window or run `sashbar restore`. You can also change them in Settings > Personalisation > Taskbar.
