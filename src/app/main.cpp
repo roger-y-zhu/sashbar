@@ -364,9 +364,9 @@ private:
         bool maximised = false;
         for (const auto& monitor : listMonitors()) {
             const auto* const settings = config.find(monitor.id);
-            if (!supported_ || !config.enabled || !settings || !settings->seeThrough) continue;
-            looks = true;
-            maximised |= settings->solidWhenMaximised;
+            if (!supported_ || !config.enabled || !settings) continue;
+            looks |= settings->seeThrough.has_value();
+            maximised |= (settings->seeThrough && settings->solidWhenMaximised) || settings->fit;
         }
         looks_.watch(window_, looks, maximised);
         looks_.refresh();

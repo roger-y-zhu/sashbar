@@ -17,6 +17,7 @@
 #include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
+#include "hook/fit_layout.h"
 #include "hook/visible_part.h"
 
 namespace {
@@ -99,6 +100,17 @@ void testFloating() {
     CHECK(serialiseConfig(Config{true, {{L"A"}}}).find("floating") == std::string::npos);
     CHECK(!parseConfig(monitorJson("")).monitors[0].floating);
     for (const char* bad : {R"(,"floating":1)", R"(,"floating":"true")"}) {
+        CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
+    }
+}
+
+void testFit() {
+    Config config{true, {{L"A"}, {L"B"}}};
+    config.monitors[1].fit = true;
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    CHECK(serialiseConfig(Config{true, {{L"A"}}}).find("fit") == std::string::npos);
+    CHECK(!parseConfig(monitorJson("")).monitors[0].fit);
+    for (const char* bad : {R"(,"fit":1)", R"(,"fit":"true")"}) {
         CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
     }
 }
@@ -409,6 +421,19 @@ void testPlannedState() {
     floating.enabled = false;
     CHECK(planState(floating, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
 
+    Config fitted{true, {{L"A"}, {L"B"}}};
+    fitted.monitors[0].fit = true;
+    const SharedState shortened = planState(fitted, monitors, bars, {}, false, L"dd/MM/yyyy");
+    CHECK(shortened.barCount == 1 && shortened.bars[0].fit == 1);
+    const auto first = monitors[0].handle;
+    const SharedState full = planState(fitted, monitors, bars, {first}, false, L"dd/MM/yyyy");
+    CHECK(full.barCount == 1 && full.bars[0].fit == 0);
+    CHECK(planState(fitted, monitors, bars, {monitors[1].handle}, false, L"dd/MM/yyyy").bars[0].fit == 1);
+    CHECK(planState(fitted, monitors, bars, {}, true, L"dd/MM/yyyy").bars[0].fit == 1);
+    CHECK(planState(fitted, monitors, {}, {}, false, L"dd/MM/yyyy").barCount == 0);
+    fitted.enabled = false;
+    CHECK(planState(fitted, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
+
     Config tidy;
     tidy.extras.hideStart = true;
     CHECK(planState(tidy, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 2);
@@ -606,11 +631,24 @@ void testHiddenTaskbarClip() {
 
 }
 
+void testPacking() {
+    const Span items[] = {{500, 40}, {0, 60}, {540, 40}, {900, 100}};
+    const auto centred = pack(items, 1000, 8, true);
+    CHECK(centred && centred->start == 380 && centred->end == 620);
+    CHECK((centred->shifts == std::vector<double>{-60, 380, -60, -380}));
+    const auto left = pack(items, 1000, 8, false);
+    CHECK(left && left->start == 8 && left->shifts[1] == 8);
+    CHECK(!pack(items, 250, 8, true));
+    CHECK(!pack({}, 1000, 8, true));
+}
+
 int main() try {
     winrt::init_apartment();
     testConfig();
+    testPacking();
     testSeeThrough();
     testFloating();
+    testFit();
     testConfigFile();
     testMonitors();
     testMouseShortcuts();

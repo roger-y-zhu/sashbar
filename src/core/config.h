@@ -24,6 +24,7 @@ struct MonitorConfig {
     std::optional<int> seeThrough;
     bool solidWhenMaximised = false;
     bool floating = false;
+    bool fit = false;
     std::optional<AutoHide> autoHide;
     bool operator==(const MonitorConfig&) const = default;
 };

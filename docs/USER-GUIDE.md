@@ -55,6 +55,12 @@ Clear taskbars can make text hard to read on a busy or light wallpaper. Lower th
 
 On a display's page, under **Look**, tick **Floating** to lift its taskbar off the screen edge and round its corners. It works with a taskbar on any edge. Windows keeps the same space free for the taskbar; only its background is drawn smaller. It follows the **Use custom taskbar** box.
 
+## Fit the taskbar to its items
+
+On a display's page, under **Look**, tick **Fit to items** to make its taskbar only as long as what is on it. It grows and shrinks as you open and close apps. It works with a taskbar on any edge, with or without **Floating**, and follows Windows' icon alignment. While a window is maximised on that display the taskbar is full length. It follows the **Use custom taskbar** box.
+
+The space beside a fitted taskbar still belongs to the taskbar, so clicking there does not reach the desktop.
+
 ## Turn it off or remove it
 
 | To | Do this |
@@ -82,7 +88,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Widths, see-through and floating taskbars, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths, separate settings for other displays and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
+Widths, see-through, floating and fitted taskbars, and separate positions and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths, separate settings for other displays and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
 
 ### Moving the taskbar
 

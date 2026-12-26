@@ -138,6 +138,7 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
         if (object.HasKey(L"seeThrough")) monitor.seeThrough = parseSeeThrough(object.GetNamedNumber(L"seeThrough"));
         monitor.solidWhenMaximised = object.GetNamedBoolean(L"solidWhenMaximised", false);
         monitor.floating = object.GetNamedBoolean(L"floating", false);
+        monitor.fit = object.GetNamedBoolean(L"fit", false);
         if (object.HasKey(L"autoHide")) monitor.autoHide = parseAutoHide(object.GetNamedString(L"autoHide"));
         monitors.push_back(std::move(monitor));
     }
@@ -157,6 +158,7 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
         if (monitor.seeThrough) object.Insert(L"seeThrough", JsonValue::CreateNumberValue(*monitor.seeThrough));
         if (monitor.solidWhenMaximised) object.Insert(L"solidWhenMaximised", JsonValue::CreateBooleanValue(true));
         if (monitor.floating) object.Insert(L"floating", JsonValue::CreateBooleanValue(true));
+        if (monitor.fit) object.Insert(L"fit", JsonValue::CreateBooleanValue(true));
         if (monitor.autoHide) {
             object.Insert(L"autoHide", JsonValue::CreateStringValue(kAutoHideNames[static_cast<int>(*monitor.autoHide)]));
         }
