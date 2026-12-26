@@ -37,6 +37,7 @@ constexpr int kRow = 32;
 constexpr int kCheckRow = 28;
 constexpr int kStatusHeight = 40;
 constexpr int kFooterHeight = 14 + kStatusHeight + 28 + 16;
+constexpr int kButtonRow = kMargin + 140 + 8 + 142 + 8 + 88 + kMargin;
 constexpr int kMinPageHeight = 260;
 constexpr int kReset = 10;
 constexpr int kCheckbox = 11;
@@ -516,12 +517,13 @@ void placeFooter(int top, int width) {
     const int margin = scaled(kMargin);
     const int inner = width - 2 * margin;
     const int buttons = top + scaled(14 + kStatusHeight);
-    const int right = width - margin;
+    const int row = scaled(kButtonRow);
+    const auto shrunk = [&](int value) { return width < row ? MulDiv(scaled(value), width, row) : scaled(value); };
     place(footer.line, margin, top, inner, scaled(1));
     place(footer.status, margin, top + scaled(10), inner, scaled(kStatusHeight));
-    place(footer.restart, margin, buttons, scaled(140), scaled(28));
-    place(footer.reset, right - scaled(96 + 150), buttons, scaled(142), scaled(28));
-    place(footer.close, right - scaled(88), buttons, scaled(88), scaled(28));
+    place(footer.restart, shrunk(kMargin), buttons, shrunk(140), scaled(28));
+    place(footer.reset, width - shrunk(kMargin + 88 + 8 + 142), buttons, shrunk(142), scaled(28));
+    place(footer.close, width - shrunk(kMargin + 88), buttons, shrunk(88), scaled(28));
 }
 
 void fitContent() {
@@ -934,6 +936,12 @@ LRESULT CALLBACK panelProc(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         case WM_CTLCOLORLISTBOX:
         case WM_CTLCOLOREDIT:
             return SendMessageW(GetParent(window), message, wParam, lParam);
+        case WM_SETFOCUS:
+            SetFocus(settings.enabled);
+            return 0;
+        case WM_MOUSEWHEEL:
+        case WM_MOUSEHWHEEL:
+            return 0;
         case WM_ERASEBKGND: {
             RECT client{};
             GetClientRect(window, &client);
