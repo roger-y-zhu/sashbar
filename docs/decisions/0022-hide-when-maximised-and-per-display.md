@@ -8,7 +8,7 @@ Windows can't hide one display's taskbar and keep the others, or hide a taskbar 
 
 ## Decision
 
-**When maximised** is a third auto-hide choice from [0018](0018-auto-hide-per-display.md). The app already lists the displays with a maximised window; it waits 500 ms before acting on a change, so switching windows quickly doesn't move the bar. A borderless window that covers the whole screen is treated as full screen and ignored.
+**When maximised** is a third auto-hide choice from [0018](0018-auto-hide-per-display.md). The app already lists the displays with a maximised window; it waits 500 ms before acting on a change, so switching windows quickly doesn't move the bar. A borderless window that covers the whole screen is treated as full screen: that display keeps its previous state until the window goes.
 
 A hidden taskbar is one that auto-hides and whose window has an empty region, so it takes no space and can't slide out. Explorer resets the region of a taskbar on another display while moving it, so the DLL empties it again after each move. One connected display always keeps its taskbar. The settings are saved as `"autoHide": "maximised"` and `"hideTaskbar": true` for a display.
 
