@@ -22,5 +22,7 @@ bool isAutoHideOn();
 void setAutoHide(bool on);
 bool changeAutoHide(bool on, HKEY user = HKEY_CURRENT_USER);
 bool autoHideBefore(HKEY user = HKEY_CURRENT_USER);
+void holdAutoHide(HKEY user = HKEY_CURRENT_USER);
+void releaseAutoHide(bool restore, HKEY user = HKEY_CURRENT_USER);
 bool restoreSettings(HKEY user = HKEY_CURRENT_USER);
 void announceSettings();

@@ -10,6 +10,7 @@ namespace {
 constexpr wchar_t kExplorerKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
 constexpr wchar_t kOriginalsKey[] = L"Software\\Sashbar\\Original";
 constexpr DWORD kNotSet = MAXDWORD;
+constexpr wchar_t kHeldAutoHide[] = L"AutoHideHeld";
 
 void check(LSTATUS status) {
     if (status != ERROR_SUCCESS) {
@@ -71,7 +72,23 @@ bool changeAutoHide(bool on, HKEY user) {
 }
 
 bool autoHideBefore(HKEY user) {
-    return hasOriginal(user, kAutoHide) ? read(user, kOriginalsKey, kAutoHide.name, 0) != 0 : isAutoHideOn();
+    const DWORD held = read(user, kOriginalsKey, kHeldAutoHide, kNotSet);
+    return held == kNotSet ? isAutoHideOn() : held != 0;
+}
+
+void holdAutoHide(HKEY user) {
+    if (read(user, kOriginalsKey, kHeldAutoHide, kNotSet) != kNotSet) return;
+    write(user, kOriginalsKey, kHeldAutoHide, isAutoHideOn() ? 1 : 0);
+}
+
+void releaseAutoHide(bool restore, HKEY user) {
+    const DWORD held = read(user, kOriginalsKey, kHeldAutoHide, kNotSet);
+    if (held == kNotSet) return;
+    if (restore) {
+        if (!FindWindowW(L"Shell_TrayWnd", nullptr)) return;
+        setAutoHide(held != 0);
+    }
+    check(RegDeleteKeyValueW(user, kOriginalsKey, kHeldAutoHide));
 }
 
 bool restoreSettings(HKEY user) {
@@ -79,6 +96,7 @@ bool restoreSettings(HKEY user) {
     if (hasOriginal(user, kAutoHide) && FindWindowW(L"Shell_TrayWnd", nullptr)) {
         setAutoHide(read(user, kOriginalsKey, kAutoHide.name, 0) != 0);
         check(RegDeleteKeyValueW(user, kOriginalsKey, kAutoHide.name));
+        releaseAutoHide(false, user);
         restored = true;
     }
     for (const auto& setting : {kMainPosition, kMainCombining, kOtherCombining, kWindowsShownOn, kClockSeconds, kAlignment}) {

@@ -257,6 +257,7 @@ private:
             apply();
             return 0;
         }
+        if (message == WM_ENDSESSION && wParam) restoreHiding();
         if (message == WM_TIMER && wParam == kMaximisedTimer) {
             KillTimer(window_, kMaximisedTimer);
             maximised_ = pendingMaximised_;
@@ -398,7 +399,7 @@ private:
             KillTimer(window_, kReserveTimer);
             reservations_.clear();
         }
-        if (result == kStopped) restoreHiding();
+        if (result == kStopped || result == kUnsupported) restoreHiding();
         if (result == kWaitingForBars && retries_-- > 0) {
             SetTimer(window_, kApplyTimer, kRetryMs, nullptr);
             return;
@@ -443,10 +444,16 @@ private:
             hidingApplied_.reset();
             return;
         }
-        temporary_ = mainHidingIsTemporary(config, monitors, onAll);
+        const bool temporary = mainHidingIsTemporary(config, monitors, onAll);
+        if (temporary && !supported_) {
+            restoreHiding();
+            return;
+        }
         const std::pair applied{attachment_.explorer(), *wanted};
-        if (hidingApplied_ == applied) return;
         try {
+            if (temporary) holdAutoHide();
+            else releaseAutoHide(false);
+            if (hidingApplied_ == applied) return;
             changeAutoHide(*wanted);
             if (isAutoHideOn() == *wanted) hidingApplied_ = applied;
         } catch (const std::exception& error) {
@@ -455,8 +462,7 @@ private:
     }
 
     void restoreHiding() try {
-        if (!std::exchange(temporary_, false)) return;
-        setAutoHide(autoHideBefore());
+        releaseAutoHide(true);
         hidingApplied_.reset();
     } catch (const std::exception& error) {
         wprintf(L"%hs\n", error.what());
@@ -486,7 +492,6 @@ private:
     std::optional<std::pair<DWORD, bool>> hidingApplied_;
     std::vector<HMONITOR> maximised_;
     std::vector<HMONITOR> pendingMaximised_;
-    bool temporary_ = false;
     bool onAllDisplays_ = readSetting(kTaskbarOnAllDisplays) != 0;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");

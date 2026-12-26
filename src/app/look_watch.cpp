@@ -46,6 +46,15 @@ BOOL CALLBACK addMaximised(HWND window, LPARAM found) {
     return TRUE;
 }
 
+HMONITOR fullScreenMonitor() {
+    const HWND window = GetForegroundWindow();
+    if (!window || window == GetShellWindow() || !isFullScreen(window)) return nullptr;
+    wchar_t name[16]{};
+    GetClassNameW(window, name, static_cast<int>(std::size(name)));
+    if (wcscmp(name, L"WorkerW") == 0 || wcscmp(name, L"Progman") == 0) return nullptr;
+    return MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+}
+
 bool isHighContrast() {
     HIGHCONTRASTW contrast{sizeof(contrast)};
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
@@ -104,6 +113,12 @@ bool LookWatch::refreshMaximised() {
     now.maximised.clear();
     if (!hooks_.empty()) {
         EnumWindows(addMaximised, reinterpret_cast<LPARAM>(&now.maximised));
+        if (const HMONITOR covered = fullScreenMonitor()) {
+            std::erase(now.maximised, covered);
+            if (std::ranges::find(conditions_.maximised, covered) != conditions_.maximised.end()) {
+                now.maximised.push_back(covered);
+            }
+        }
         std::ranges::sort(now.maximised);
         const auto repeated = std::ranges::unique(now.maximised);
         now.maximised.erase(repeated.begin(), repeated.end());

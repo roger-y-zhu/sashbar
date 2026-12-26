@@ -22,6 +22,13 @@ bool mainHidden(const Config& config, const std::vector<MonitorInfo>& monitors, 
     });
 }
 
+bool mainWaitsForMaximised(const Config& config, const std::vector<MonitorInfo>& monitors) {
+    return std::ranges::any_of(monitors, [&](const auto& monitor) {
+        const auto* const settings = config.find(monitor.id);
+        return monitor.primary && settings && settings->autoHide == AutoHide::maximised;
+    });
+}
+
 std::optional<bool> chosenHiding(const Config& config, const MonitorInfo& monitor, const std::vector<HMONITOR>& maximised) {
     const auto* const settings = config.find(monitor.id);
     if (settings && settings->autoHide) {
@@ -35,8 +42,10 @@ std::optional<bool> barHiding(const Config& config, const std::vector<MonitorInf
                               const std::vector<HMONITOR>& maximised, bool onAllDisplays) {
     if (taskbarHidden(config, monitors, monitor, onAllDisplays)) return true;
     const std::optional<bool> chosen = chosenHiding(config, monitor, maximised);
-    if (chosen || monitor.primary || !mainHidden(config, monitors, onAllDisplays)) return chosen;
-    return config.autoHide;
+    if (chosen || monitor.primary) return chosen;
+    if (mainHidden(config, monitors, onAllDisplays)) return config.autoHide;
+    if (mainWaitsForMaximised(config, monitors)) return contains(maximised, monitor.handle);
+    return std::nullopt;
 }
 
 }
@@ -111,7 +120,8 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const auto* const settings = config.find(monitor.id);
         if (taskbarHidden(config, monitors, monitor, onAllDisplays)) return true;
         if (settings && settings->autoHide) return *settings->autoHide != AutoHide::never;
-        return monitor.primary ? config.autoHide : mainHides.value_or(false);
+        if (monitor.primary) return config.autoHide;
+        return mainWaitsForMaximised(config, monitors) || mainHides.value_or(false);
     });
     next.autoHide = config.enabled && canHide;
     const Extras& extras = config.extras;

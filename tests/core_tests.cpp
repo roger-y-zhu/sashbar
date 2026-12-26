@@ -523,6 +523,10 @@ void testPlannedState() {
     CHECK(at(waiting, {other}).barCount == 1 && at(waiting, {other}).bars[0].autoHide == 1);
     CHECK(!mainHidingIsTemporary(waiting, monitors) && at(waiting, {}).restoreHiding == kKeepHiding);
     waiting.monitors[0].autoHide = AutoHide::maximised;
+    Config following{true, {{L"A"}}};
+    following.monitors[0].autoHide = AutoHide::maximised;
+    CHECK(at(following, {primary}).autoHide && at(following, {primary}).bars[0].autoHide == 0);
+    CHECK(at(following, {other}).bars[0].autoHide == 1);
     CHECK(mainHiding(waiting, monitors, {other}) == false && mainHiding(waiting, monitors, {primary}) == true);
     CHECK(mainHidingIsTemporary(waiting, monitors));
 
