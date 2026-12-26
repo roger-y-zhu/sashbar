@@ -188,6 +188,7 @@ bool applySettings() {
     std::vector<BarEdge> edges;
     std::vector<BarWidth> widths;
     std::vector<BarAlignment> alignments;
+    std::vector<BarHidden> hidden;
     std::vector<BarLook> looks;
     std::vector<BarCombining> combining;
     DWORD readyBars = 0;
@@ -196,7 +197,8 @@ bool applySettings() {
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
         looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0, settings->fit != 0,
-                         settings->alignment, settings->hidden});
+                         settings->alignment});
+        if (settings->hidden) hidden.push_back({bar, settings->hidden});
         if (bar != mainBar && settings->alignment != kKeepAlignment) alignments.push_back({bar, settings->alignment});
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
         if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
@@ -205,7 +207,7 @@ bool applySettings() {
     add(mainBar);
     for (const HWND bar : secondaryBars()) add(bar);
     keepThicknessPerBar(!edges.empty() || !widths.empty());
-    overrideEdges(edges, alignments);
+    overrideBarSettings(mainBar, edges, alignments, hidden);
     overrideWidths(widths);
     overrideExtras(looks, state.extras);
     overrideCombining(combining);

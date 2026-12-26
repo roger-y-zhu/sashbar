@@ -67,6 +67,7 @@ struct DisplayControls {
     bool primary = false;
     HWND edge{};
     HWND width{};
+    HWND icons{};
     HWND combine{};
     HWND autoHide{};
     HWND floating{};
@@ -74,6 +75,9 @@ struct DisplayControls {
     HWND strength{};
     HWND strengthValue{};
     HWND solid{};
+    HWND hideSearch{};
+    HWND hideTaskView{};
+    HWND hideWidgets{};
 };
 
 struct SharedControls {
@@ -321,6 +325,14 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     const std::wstring width = current && current->sideBarWidth ? std::to_wstring(*current->sideBarWidth) : L"";
     controls.width = addEdit(bar, label.c_str(), width, ES_NUMBER, kWidth, 3, L"Windows default");
     if (monitor.primary) {
+        controls.icons = addList(bar, L"&Icons", {L"Left", L"Centre"});
+        settings.windowsChoices.push_back({kAlignment, controls.icons});
+    } else {
+        controls.icons = addList(bar, L"&Icons", {L"Same as main display", L"Left", L"Centre"});
+        const WPARAM selected = current && current->alignment ? static_cast<WPARAM>(*current->alignment) + 1 : 0;
+        SendMessageW(controls.icons, CB_SETCURSEL, selected, 0);
+    }
+    if (monitor.primary) {
         settings.windowsChoices.push_back(
             {kMainCombining, addList(bar, L"C&ombine buttons", {L"Always", L"When the taskbar is full", L"Never"})});
     } else if (hasOwnCombining(monitor)) {
@@ -351,6 +363,12 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
                                  40, 20);
     look.y += kRow;
     controls.solid = addCheck(look, L"Solid when a window is ma&ximised", kSwitch, current && current->solidWhenMaximised);
+
+    look.y += 12;
+    addHeading(look, L"Buttons");
+    controls.hideSearch = addCheck(look, L"Hide &Search", kSwitch, current && current->hideSearch);
+    controls.hideTaskView = addCheck(look, L"Hide Task &View", kSwitch, current && current->hideTaskView);
+    controls.hideWidgets = addCheck(look, L"Hide Widg&ets", kSwitch, current && current->hideWidgets);
 
     settings.display = std::move(controls);
     return std::max(bar.y, look.y);
@@ -475,6 +493,11 @@ void updateFields() {
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
         if (controls.edge) EnableWindow(controls.edge, enabled && movable);
         if (controls.combine) EnableWindow(controls.combine, enabled);
+        const bool horizontal = edge == Edge::top || edge == Edge::bottom;
+        EnableWindow(controls.icons, horizontal && (controls.primary || enabled));
+        EnableWindow(controls.hideSearch, enabled);
+        EnableWindow(controls.hideTaskView, enabled);
+        EnableWindow(controls.hideWidgets, enabled);
         EnableWindow(controls.width, enabled && movable && (edge == Edge::left || edge == Edge::right));
         EnableWindow(controls.floating, enabled);
         EnableWindow(controls.fit, enabled);
@@ -701,6 +724,13 @@ void readDisplay(Config& config, const DisplayControls& controls) {
         const LRESULT selected = selectionOf(controls.combine);
         monitor.combine = selected > 0 ? std::optional(static_cast<Combine>(selected - 1)) : std::nullopt;
     }
+    if (!controls.primary) {
+        const LRESULT selected = selectionOf(controls.icons);
+        monitor.alignment = selected > 0 ? std::optional(static_cast<Alignment>(selected - 1)) : std::nullopt;
+    }
+    monitor.hideSearch = isChecked(controls.hideSearch);
+    monitor.hideTaskView = isChecked(controls.hideTaskView);
+    monitor.hideWidgets = isChecked(controls.hideWidgets);
     monitor.floating = isChecked(controls.floating);
     monitor.fit = isChecked(controls.fit);
     const int strength = strengthOf(controls.strength);

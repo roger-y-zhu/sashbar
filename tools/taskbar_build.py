@@ -49,6 +49,9 @@ RELIED_ON = [
     r"implementation::TaskbarSettings::TaskbarSettings\(",
     r"implementation::TaskbarSettings::Location\(void\)",
     r"implementation::TaskbarSettings::Alignment\(void\)",
+    r"implementation::TaskbarSettings::SearchMode\(void\)",
+    r"implementation::TaskbarSettings::ShowTaskView\(void\)",
+    r"implementation::TaskbarSettings::ShowDashboard\(void\)",
     r"implementation::TaskbarSettings::DisplayMode\(",
     r"implementation::TaskbarSettings::Location\(enum",
     r"CSecondaryTaskBand::_LoadSettings\(",
@@ -267,6 +270,18 @@ class Build:
             - INTERFACE_OFFSET,
             "settingsAlignmentItem": self.offsets(
                 r"implementation::TaskbarSettings::Alignment\(void\)", r"add rcx, (0x[0-9a-f]+)"
+            )
+            - INTERFACE_OFFSET,
+            "settingsSearchItem": self.offsets(
+                r"implementation::TaskbarSettings::SearchMode\(void\)", r"(?:add rcx,|lea rbx, \[rcx \+) (0x[0-9a-f]+)\]?"
+            )
+            - INTERFACE_OFFSET,
+            "settingsTaskViewItem": self.offsets(
+                r"implementation::TaskbarSettings::ShowTaskView\(void\)", r"add rcx, (0x[0-9a-f]+)"
+            )
+            - INTERFACE_OFFSET,
+            "settingsWidgetsItem": self.offsets(
+                r"implementation::TaskbarSettings::ShowDashboard\(void\)", r"add rcx, (0x[0-9a-f]+)"
             )
             - INTERFACE_OFFSET,
             "settingsChangedEvents": [first_event, first_event + EVENT_SIZE],

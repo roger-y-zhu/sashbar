@@ -15,9 +15,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <filesystem>
-#include <format>
-#include <fstream>
 #include <map>
 #include <memory>
 #include <optional>
@@ -94,7 +91,6 @@ struct Bar {
     bool floating;
     bool fit;
     int alignment;
-    int hidden;
 };
 
 struct State {
@@ -287,7 +283,7 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
 
 void findChanges(const DependencyObject& node, bool side, double opacity, bool floating,
                  const std::optional<Thickness>& inset, bool background, int narrowWidth, bool tray,
-                 int hidden, std::vector<Change>& changes) {
+                 std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
     const bool compact = side && (extras.flags & kCompactClock);
     const wchar_t* const format = side ? extras.sideDateFormat : extras.dateFormat;
@@ -341,14 +337,6 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
             changes.push_back({node, UIElement::VisibilityProperty(), Visibility::Collapsed});
             return;
         }
-        const winrt::hstring type = winrt::get_class_name(element);
-        if (((hidden & kHideSearch) && type == L"SearchUx.SearchUI.SearchButtonControl") ||
-            ((hidden & kHideWidgets) && type == L"Taskbar.AugmentedEntryPointButton") ||
-            ((hidden & kHideTaskView) && type == L"Taskbar.ExperienceToggleButton" &&
-             AutomationProperties::GetAutomationId(element) != L"StartButton")) {
-            changes.push_back({node, UIElement::VisibilityProperty(), Visibility::Collapsed});
-            return;
-        }
         if (!side && (extras.flags & kTighterTray) && winrt::get_class_name(element) == L"SystemTray.NotifyIconView") {
             changes.push_back({node, FrameworkElement::MinWidthProperty(), kTrayIconWidth});
             changes.push_back({node, FrameworkElement::MaxWidthProperty(), kTrayIconWidth});
@@ -360,40 +348,11 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
     const int count = VisualTreeHelper::GetChildrenCount(node);
     for (int i = 0; i < count; ++i) {
         findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, floating, inset, background, narrowWidth, tray,
-                    hidden, changes);
+                    changes);
     }
 }
 
 void refreshSoon(std::chrono::milliseconds wait = kSettleTime);
-
-void describeTree(const DependencyObject& node, int depth, const FrameworkElement& root, std::ofstream& out) {
-    if (const auto element = node.try_as<FrameworkElement>()) {
-        const auto at = element.TransformToVisual(root).TransformPoint({0, 0});
-        out << std::format("{}{} name={} id={} visible={} at={:.0f},{:.0f} size={:.0f}x{:.0f}\n",
-                           std::string(depth * 2, ' '), winrt::to_string(winrt::get_class_name(element)),
-                           winrt::to_string(element.Name()),
-                           winrt::to_string(AutomationProperties::GetAutomationId(element)),
-                           element.Visibility() == Visibility::Visible, at.X, at.Y, element.ActualWidth(),
-                           element.ActualHeight());
-    }
-    const int count = VisualTreeHelper::GetChildrenCount(node);
-    for (int i = 0; i < count; ++i) describeTree(VisualTreeHelper::GetChild(node, i), depth + 1, root, out);
-}
-
-void dumpTrees() try {
-    const auto path = std::filesystem::temp_directory_path() / L"sashbar-tree.log";
-    std::error_code error;
-    if (std::filesystem::file_size(path, error) != 0 || error) return;
-    std::ofstream out(path);
-    for (const Bar& bar : state().bars) {
-        RECT bounds{};
-        GetWindowRect(bar.window, &bounds);
-        out << std::format("bar {},{},{},{} alignment={} hidden={}\n", bounds.left, bounds.top, bounds.right,
-                           bounds.bottom, bar.alignment, bar.hidden);
-        describeTree(bar.root, 0, bar.root, out);
-    }
-} catch (...) {
-}
 
 void arrangeAgain(const FrameworkElement& root) {
     FitParts parts;
@@ -405,7 +364,6 @@ void arrangeAgain(const FrameworkElement& root) {
 
 void refresh() {
     std::vector<Change> changes;
-    dumpTrees();
     const bool windowsCentres = iconsCentred();
     const auto centres = [&](const Bar& bar) {
         return bar.alignment == kKeepAlignment ? windowsCentres : bar.alignment != 0;
@@ -420,7 +378,7 @@ void refresh() {
     if (realign) state().fitAfter = GetTickCount64() + kRealignHoldMs;
     const bool settling = GetTickCount64() < state().fitAfter;
     for (const Bar& bar : state().bars) {
-        const auto& [window, root, opacity, sideWidth, floating, fit, alignment, hidden] = bar;
+        const auto& [window, root, opacity, sideWidth, floating, fit, alignment] = bar;
         RECT bounds{};
         GetWindowRect(window, &bounds);
         const bool side = bounds.bottom - bounds.top > bounds.right - bounds.left;
@@ -429,7 +387,7 @@ void refresh() {
         const UINT dpi = GetDpiForWindow(window);
         if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
-        findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, hidden, changes);
+        findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
@@ -490,13 +448,13 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().watches.clear();
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
-    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, hidden] : bars) {
+    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
-        if (!extrasOn && !seeThrough && !narrow && !floating && !fit && !hidden && alignment == kKeepAlignment) continue;
+        if (!extrasOn && !seeThrough && !narrow && !floating && !fit) continue;
         const auto frame = frameOf(bar);
         if (!frame) continue;
         const auto root = rootOf(frame);
-        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth, floating, fit, alignment, hidden});
+        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth, floating, fit, alignment});
         state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
             try {
                 refreshSoon();

@@ -22,3 +22,4 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0018](0018-auto-hide-per-display.md) | Choose auto-hide for each display | Proposed |
 | [0019](0019-settings-window.md) | List the displays in the settings window | Accepted |
 | [0020](0020-fit-the-taskbar-to-its-items.md) | Fit the taskbar to its items | Proposed |
+| [0021](0021-set-icons-and-buttons-per-display.md) | Set icons and buttons per display | Proposed |

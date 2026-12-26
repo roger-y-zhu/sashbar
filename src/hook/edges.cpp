@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "hook/explorer_objects.h"
+#include "hook/protocol.h"
 #include "hook/registry.h"
 
 namespace {
@@ -27,9 +28,10 @@ struct SettingItemAbi : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE SetValue(HSTRING name, void* value) = 0;
 };
 
-class NumberItem final : public SettingItemAbi {
+class ValueItem final : public SettingItemAbi {
 public:
-    NumberItem(SettingItemAbi* original, int number) : original(original), number(number) {}
+    ValueItem(SettingItemAbi* original, int number, bool boolean)
+        : original(original), number(number), boolean(boolean) {}
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** result) override {
         return original->QueryInterface(id, result);
@@ -56,7 +58,7 @@ public:
     HRESULT STDMETHODCALLTYPE unused11() override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE unused12() override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE GetValue(HSTRING, void** value) override try {
-        *value = winrt::detach_abi(winrt::box_value(number.load()));
+        *value = winrt::detach_abi(boolean ? winrt::box_value(number.load() != 0) : winrt::box_value(number.load()));
         return S_OK;
     } catch (...) {
         return winrt::to_hresult();
@@ -65,13 +67,14 @@ public:
 
     SettingItemAbi* const original;
     std::atomic<int> number;
+    const bool boolean;
 
 private:
-    ~NumberItem() = default;
+    ~ValueItem() = default;
     std::atomic<ULONG> references_ = 1;
 };
 
-const void* numberItemVtable = nullptr;
+const void* valueItemVtable = nullptr;
 
 void raiseChanged(void* settings) {
     struct Delegates {
@@ -91,11 +94,11 @@ void raiseChanged(void* settings) {
     }
 }
 
-bool setNumber(void* settings, size_t offset, std::optional<int> wanted) {
+bool setValue(void* settings, size_t offset, std::optional<int> wanted, bool boolean = false) {
     auto& slot = field<SettingItemAbi*>(settings, offset);
     if (!slot) return false;
-    if (numberItemVtable && vtableOf(slot) == numberItemVtable) {
-        auto* const item = static_cast<NumberItem*>(slot);
+    if (valueItemVtable && vtableOf(slot) == valueItemVtable) {
+        auto* const item = static_cast<ValueItem*>(slot);
         if (wanted) return item->number.exchange(*wanted) != *wanted;
         item->original->AddRef();
         slot = item->original;
@@ -103,14 +106,15 @@ bool setNumber(void* settings, size_t offset, std::optional<int> wanted) {
         return true;
     }
     if (!wanted) return false;
-    slot = new NumberItem(slot, *wanted);
-    numberItemVtable = vtableOf(slot);
+    slot = new ValueItem(slot, *wanted, boolean);
+    valueItemVtable = vtableOf(slot);
     return true;
 }
 
 }
 
-void overrideEdges(std::span<const BarEdge> edges, std::span<const BarAlignment> alignments) {
+void overrideBarSettings(HWND mainBar, std::span<const BarEdge> edges, std::span<const BarAlignment> alignments,
+                         std::span<const BarHidden> hidden) {
     std::vector<RegistryOverride> reads;
     for (const auto& [bar, edge] : edges) {
         if (!taskbarSettingsOf(taskListOf(bar))) continue;
@@ -118,8 +122,10 @@ void overrideEdges(std::span<const BarEdge> edges, std::span<const BarAlignment>
     }
     if (!overrideRegistryReads(L"TaskbarLocation", kTrayLoadDepth, std::move(reads))) edges = {};
 
+    std::vector<HWND> bars = secondaryBars();
+    bars.push_back(mainBar);
     std::vector<HWND> changed;
-    for (const HWND bar : secondaryBars()) {
+    for (const HWND bar : bars) {
         std::optional<int> edge;
         for (const auto& candidate : edges) {
             if (candidate.bar == bar) edge = candidate.edge;
@@ -128,10 +134,18 @@ void overrideEdges(std::span<const BarEdge> edges, std::span<const BarAlignment>
         for (const auto& candidate : alignments) {
             if (candidate.bar == bar) alignment = candidate.alignment;
         }
+        int hides = 0;
+        for (const auto& candidate : hidden) {
+            if (candidate.bar == bar) hides = candidate.hidden;
+        }
+        const auto off = [&](int flag) { return hides & flag ? std::optional(0) : std::nullopt; };
         void* const settings = taskbarSettingsOf(taskListOf(bar));
         if (!settings) continue;
-        bool moved = setNumber(settings, layout->settingsLocationItem, edge);
-        moved |= setNumber(settings, layout->settingsAlignmentItem, alignment);
+        bool moved = setValue(settings, layout->settingsLocationItem, edge);
+        moved |= setValue(settings, layout->settingsAlignmentItem, alignment);
+        moved |= setValue(settings, layout->settingsSearchItem, off(kHideSearch));
+        moved |= setValue(settings, layout->settingsTaskViewItem, off(kHideTaskView), true);
+        moved |= setValue(settings, layout->settingsWidgetsItem, off(kHideWidgets), true);
         if (moved) changed.push_back(bar);
     }
     for (const HWND changedBar : changed) reloadSettings(changedBar);
