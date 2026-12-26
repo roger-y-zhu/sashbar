@@ -67,6 +67,18 @@ On a display's page, under **Icons**, choose **Left** or **Centre** to move that
 
 Under **Buttons**, tick **Hide Search**, **Hide Task View** or **Hide Widgets** to remove that button from the taskbar on that display. All of these are off by default, and **Reset to default** clears them.
 
+## Hiding the taskbar
+
+Each display has its own **Auto-hide** list:
+
+- **Off:** the taskbar stays on screen.
+- **Always:** it slides away until the pointer reaches its edge.
+- **When maximised:** it hides only while a window is maximised on that display. A full-screen game or video doesn't count.
+
+Tick **Hide this taskbar** to remove the taskbar from a display completely. At least one display keeps its taskbar, so the box is greyed on the last one. Hiding the main display's taskbar also hides the tray, including Sashbar's icon; start Sashbar again to open its settings. The Start menu and quick settings then open on the main display as usual.
+
+Both are off by default. The taskbars come back if Sashbar closes.
+
 Start and Search follow Windows' own icon setting, so on a display with a different icon position they may open away from its icons.
 
 ## Turn it off or remove it
@@ -74,7 +86,7 @@ Start and Search follow Windows' own icon setting, so on a display with a differ
 | To | Do this |
 | --- | --- |
 | Undo all taskbar changes | Select **Reset to default** in the settings window and confirm. It clears Sashbar's settings on every display, puts your Windows taskbar settings back to how they were before Sashbar, and clears **Start when I sign in**. There is no undo |
-| Stop a taskbar hiding | Clear **Auto-hide** for that display |
+| Stop a taskbar hiding | Set **Auto-hide** to **Off** for that display, or clear **Hide this taskbar** |
 | Turn off the positions and widths | Clear **Use custom taskbar** |
 | Close Sashbar | Right-click its tray icon and choose **Exit and turn off custom changes**. Settings that belong to Windows, such as the main display's combining, icon position and hiding a bottom taskbar, stay as you chose them |
 | Remove Sashbar | Follow the steps below |

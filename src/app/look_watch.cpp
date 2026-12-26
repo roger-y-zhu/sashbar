@@ -25,8 +25,18 @@ void CALLBACK windowChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG
     pending = SetTimer(notified, LookWatch::kChangedTimer, kSettleMs, nullptr) != 0;
 }
 
+bool isFullScreen(HWND window) {
+    if (GetWindowLongPtrW(window, GWL_STYLE) & (WS_CAPTION | WS_THICKFRAME)) return false;
+    RECT bounds{};
+    MONITORINFO monitor{sizeof(monitor)};
+    return GetWindowRect(window, &bounds) &&
+           GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor) &&
+           bounds.left <= monitor.rcMonitor.left && bounds.top <= monitor.rcMonitor.top &&
+           bounds.right >= monitor.rcMonitor.right && bounds.bottom >= monitor.rcMonitor.bottom;
+}
+
 BOOL CALLBACK addMaximised(HWND window, LPARAM found) {
-    if (!IsWindowVisible(window) || !IsZoomed(window) || IsIconic(window)) return TRUE;
+    if (!IsWindowVisible(window) || !IsZoomed(window) || IsIconic(window) || isFullScreen(window)) return TRUE;
     const LONG_PTR style = GetWindowLongPtrW(window, GWL_EXSTYLE);
     if ((style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) && !(style & WS_EX_APPWINDOW)) return TRUE;
     DWORD cloaked = 0;
