@@ -5,21 +5,82 @@
 
 #include "core/extras.h"
 
-std::optional<bool> mainHiding(const Config& config, const std::vector<MonitorInfo>& monitors) {
+namespace {
+
+bool contains(const std::vector<HMONITOR>& monitors, HMONITOR wanted) {
+    return std::ranges::find(monitors, wanted) != monitors.end();
+}
+
+bool keepsBar(const Config& config, const MonitorInfo& monitor, bool onAllDisplays) {
+    const auto* const settings = config.find(monitor.id);
+    return (monitor.primary || onAllDisplays) && !(settings && settings->hideTaskbar);
+}
+
+bool mainHidden(const Config& config, const std::vector<MonitorInfo>& monitors, bool onAllDisplays) {
+    return std::ranges::any_of(monitors, [&](const auto& monitor) {
+        return monitor.primary && taskbarHidden(config, monitors, monitor, onAllDisplays);
+    });
+}
+
+std::optional<bool> chosenHiding(const Config& config, const MonitorInfo& monitor, const std::vector<HMONITOR>& maximised) {
+    const auto* const settings = config.find(monitor.id);
+    if (settings && settings->autoHide) {
+        return *settings->autoHide == AutoHide::always ||
+               (*settings->autoHide == AutoHide::maximised && contains(maximised, monitor.handle));
+    }
+    return monitor.primary && config.autoHide ? std::optional(true) : std::nullopt;
+}
+
+std::optional<bool> barHiding(const Config& config, const std::vector<MonitorInfo>& monitors, const MonitorInfo& monitor,
+                              const std::vector<HMONITOR>& maximised, bool onAllDisplays) {
+    if (taskbarHidden(config, monitors, monitor, onAllDisplays)) return true;
+    const std::optional<bool> chosen = chosenHiding(config, monitor, maximised);
+    if (chosen || monitor.primary || !mainHidden(config, monitors, onAllDisplays)) return chosen;
+    return config.autoHide;
+}
+
+}
+
+bool taskbarHidden(const Config& config, const std::vector<MonitorInfo>& monitors, const MonitorInfo& monitor,
+                   bool onAllDisplays) {
+    const auto* const settings = config.find(monitor.id);
+    if (!config.enabled || !settings || !settings->hideTaskbar) return false;
+    return !monitor.primary || std::ranges::any_of(monitors, [&](const auto& other) {
+        return !other.primary && keepsBar(config, other, onAllDisplays);
+    });
+}
+
+bool canHideTaskbar(const Config& config, const std::vector<MonitorInfo>& monitors, const MonitorInfo& monitor,
+                    bool onAllDisplays) {
+    return std::ranges::any_of(monitors, [&](const auto& other) {
+        return other.id != monitor.id && keepsBar(config, other, onAllDisplays);
+    });
+}
+
+std::optional<bool> mainHiding(const Config& config, const std::vector<MonitorInfo>& monitors,
+                               const std::vector<HMONITOR>& maximised, bool onAllDisplays) {
     for (const auto& monitor : monitors) {
-        const auto* const settings = config.find(monitor.id);
-        if (monitor.primary && settings && settings->autoHide) return *settings->autoHide == AutoHide::always;
+        if (monitor.primary) return barHiding(config, monitors, monitor, maximised, onAllDisplays);
     }
     return config.autoHide ? std::optional(true) : std::nullopt;
 }
 
-std::vector<Strip> reservedStrips(const Config& config, const std::vector<MonitorInfo>& monitors,
-                                  const std::vector<TaskbarInfo>& bars, bool windowsHides) {
-    std::vector<Strip> strips;
-    if (!config.enabled || !windowsHides || mainHiding(config, monitors) == false) return strips;
-    for (const auto& monitor : monitors) {
+bool mainHidingIsTemporary(const Config& config, const std::vector<MonitorInfo>& monitors, bool onAllDisplays) {
+    if (!config.enabled) return false;
+    return std::ranges::any_of(monitors, [&](const auto& monitor) {
         const auto* const settings = config.find(monitor.id);
-        if (monitor.primary || !settings || settings->autoHide != AutoHide::never) continue;
+        return monitor.primary && (taskbarHidden(config, monitors, monitor, onAllDisplays) ||
+                                   (settings && settings->autoHide == AutoHide::maximised));
+    });
+}
+
+std::vector<Strip> reservedStrips(const Config& config, const std::vector<MonitorInfo>& monitors,
+                                  const std::vector<TaskbarInfo>& bars, bool windowsHides,
+                                  const std::vector<HMONITOR>& maximised, bool onAllDisplays) {
+    std::vector<Strip> strips;
+    if (!config.enabled || !windowsHides || mainHiding(config, monitors, maximised, onAllDisplays) == false) return strips;
+    for (const auto& monitor : monitors) {
+        if (monitor.primary || barHiding(config, monitors, monitor, maximised, onAllDisplays) != false) continue;
         for (const auto& bar : bars) {
             RECT visible{};
             if (bar.monitor != monitor.handle || !IntersectRect(&visible, &bar.bounds, &monitor.bounds) ||
@@ -42,14 +103,17 @@ std::vector<Strip> reservedStrips(const Config& config, const std::vector<Monito
 
 SharedState planState(const Config& config, const std::vector<MonitorInfo>& monitors, const std::vector<TaskbarInfo>& bars,
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
-                      bool onAllDisplays) {
+                      bool onAllDisplays, const std::vector<HMONITOR>& hidingMaximised) {
     SharedState next{sizeof(SharedState)};
-    const std::optional<bool> mainHides = mainHiding(config, monitors);
-    const bool anyHides = std::ranges::any_of(monitors, [&](const auto& monitor) {
+    next.restoreHiding = kKeepHiding;
+    const std::optional<bool> mainHides = mainHiding(config, monitors, hidingMaximised, onAllDisplays);
+    const bool canHide = std::ranges::any_of(monitors, [&](const auto& monitor) {
         const auto* const settings = config.find(monitor.id);
-        return settings && settings->autoHide ? *settings->autoHide == AutoHide::always : mainHides.value_or(false);
+        if (taskbarHidden(config, monitors, monitor, onAllDisplays)) return true;
+        if (settings && settings->autoHide) return *settings->autoHide != AutoHide::never;
+        return monitor.primary ? config.autoHide : mainHides.value_or(false);
     });
-    next.autoHide = config.enabled && anyHides;
+    next.autoHide = config.enabled && canHide;
     const Extras& extras = config.extras;
     if (config.enabled) {
         next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
@@ -71,10 +135,11 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
         const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
         int hiding = kKeepHiding;
-        if (!monitor.primary && settings && settings->autoHide) {
-            const bool hides = *settings->autoHide == AutoHide::always;
-            if (mainHides != hides) hiding = hides ? 1 : 0;
+        if (!monitor.primary) {
+            const std::optional<bool> own = barHiding(config, monitors, monitor, hidingMaximised, onAllDisplays);
+            if (own && own != mainHides) hiding = *own ? 1 : 0;
         }
+        const bool gone = taskbarHidden(config, monitors, monitor, onAllDisplays);
         int alignment = kKeepAlignment;
         if (!monitor.primary && settings && settings->alignment) {
             const Edge drawn = settings->edge.value_or(mainEdge);
@@ -87,6 +152,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
         const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine || hiding != kKeepHiding ||
                                 alignment != kKeepAlignment ||
+                                (gone && hasBar) ||
                                 ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->floating || settings->fit)) || hidden) &&
                                  hasBar);
         const bool barExpected = hasBar || monitor.primary || onAllDisplays;
@@ -103,6 +169,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         bar.fit = settings && settings->fit && !isMaximised;
         bar.alignment = alignment;
         bar.hidden = hidden;
+        bar.gone = gone;
     }
     return next;
 }

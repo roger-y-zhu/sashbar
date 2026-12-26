@@ -110,7 +110,7 @@ public:
     DWORD explorer() const { return explorer_; }
     void setConfig(Config config) { config_ = std::move(config); }
 
-    LRESULT apply(const LookConditions& looks) {
+    LRESULT apply(const LookConditions& looks, const std::vector<HMONITOR>& hidingMaximised) {
         const HWND bar = mainBar();
         DWORD processId = 0;
         const DWORD thread = bar ? GetWindowThreadProcessId(bar, &processId) : 0;
@@ -121,7 +121,7 @@ public:
         }
         if (stopped_) return kStopped;
 
-        publish(looks);
+        publish(looks, hidingMaximised);
         if (!attached_ && state_->barCount == 0 && !state_->autoHide) return kNothingToDo;
         const UINT message = RegisterWindowMessageW(kApplyMessage);
         if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
@@ -142,12 +142,15 @@ public:
     }
 
 private:
-    void publish(const LookConditions& looks) {
+    void publish(const LookConditions& looks, const std::vector<HMONITOR>& hidingMaximised) {
         wchar_t shortDate[80]{};
         GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, shortDate, ARRAYSIZE(shortDate));
         SharedState next = planState(config_, listMonitors(), listTaskbars(), looks.maximised,
                                      looks.translucentTb || looks.highContrast, shortDate,
-                                     readSetting(kTaskbarOnAllDisplays) != 0);
+                                     readSetting(kTaskbarOnAllDisplays) != 0, hidingMaximised);
+        if (mainHidingIsTemporary(config_, listMonitors(), readSetting(kTaskbarOnAllDisplays) != 0)) {
+            next.restoreHiding = autoHideBefore() ? 1 : 0;
+        }
         next.appProcessId = GetCurrentProcessId();
         *state_ = next;
     }
@@ -170,6 +173,8 @@ private:
 
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT_PTR kReserveTimer = 2;
+constexpr UINT_PTR kMaximisedTimer = 5;
+constexpr UINT kMaximisedMs = 500;
 constexpr UINT kRetryMs = 250;
 constexpr int kMaxRetries = 480;
 constexpr UINT kSettleMs = 1000;
@@ -212,6 +217,7 @@ public:
         applySoon();
     }
     ~App() {
+        restoreHiding();
         reservations_.clear();
         NOTIFYICONDATAW icon = trayIcon();
         Shell_NotifyIconW(NIM_DELETE, &icon);
@@ -249,6 +255,12 @@ private:
         }
         if (message == WM_TIMER && wParam == kApplyTimer) {
             apply();
+            return 0;
+        }
+        if (message == WM_TIMER && wParam == kMaximisedTimer) {
+            KillTimer(window_, kMaximisedTimer);
+            maximised_ = pendingMaximised_;
+            applySoon();
             return 0;
         }
         if (message == WM_TIMER && wParam == kReserveTimer) {
@@ -366,7 +378,8 @@ private:
             const auto* const settings = config.find(monitor.id);
             if (!supported_ || !config.enabled || !settings) continue;
             looks |= settings->seeThrough.has_value();
-            maximised |= (settings->seeThrough && settings->solidWhenMaximised) || settings->fit;
+            maximised |= (settings->seeThrough && settings->solidWhenMaximised) || settings->fit ||
+                         settings->autoHide == AutoHide::maximised;
         }
         looks_.watch(window_, looks, maximised);
         looks_.refresh();
@@ -375,7 +388,8 @@ private:
 
     void apply() {
         const bool looks = watchLooks();
-        const LRESULT result = attachment_.apply(looks_.conditions());
+        settleMaximised();
+        const LRESULT result = attachment_.apply(looks_.conditions(), maximised_);
         if (result == kAttached || result == kWaitingForBars || result == kNothingToDo) keepHiding();
         reserving_ = result == kAttached || result == kWaitingForBars;
         if (reserving_) {
@@ -384,6 +398,7 @@ private:
             KillTimer(window_, kReserveTimer);
             reservations_.clear();
         }
+        if (result == kStopped) restoreHiding();
         if (result == kWaitingForBars && retries_-- > 0) {
             SetTimer(window_, kApplyTimer, kRetryMs, nullptr);
             return;
@@ -410,13 +425,25 @@ private:
         wprintf(L"%s\n", status_);
     }
 
+    void settleMaximised() {
+        const auto& now = looks_.conditions().maximised;
+        if (now == pendingMaximised_) return;
+        pendingMaximised_ = now;
+        SetTimer(window_, kMaximisedTimer, kMaximisedMs, nullptr);
+    }
+
     void keepHiding() {
         const Config& config = attachment_.config();
-        const std::optional<bool> wanted = config.enabled ? mainHiding(config, listMonitors()) : std::nullopt;
+        const auto monitors = listMonitors();
+        const bool onAll = readSetting(kTaskbarOnAllDisplays) != 0;
+        const std::optional<bool> wanted =
+            config.enabled ? mainHiding(config, monitors, maximised_, onAll) : std::nullopt;
         if (!wanted) {
+            restoreHiding();
             hidingApplied_.reset();
             return;
         }
+        temporary_ = mainHidingIsTemporary(config, monitors, onAll);
         const std::pair applied{attachment_.explorer(), *wanted};
         if (hidingApplied_ == applied) return;
         try {
@@ -427,13 +454,22 @@ private:
         }
     }
 
+    void restoreHiding() try {
+        if (!std::exchange(temporary_, false)) return;
+        setAutoHide(autoHideBefore());
+        hidingApplied_.reset();
+    } catch (const std::exception& error) {
+        wprintf(L"%hs\n", error.what());
+    }
+
     void reserveSoon() {
         reservePasses_ = kReservePasses;
         SetTimer(window_, kReserveTimer, kRetryMs, nullptr);
     }
 
     void reserve() {
-        reservations_.set(reservedStrips(attachment_.config(), listMonitors(), listTaskbars(), isAutoHideOn()));
+        reservations_.set(reservedStrips(attachment_.config(), listMonitors(), listTaskbars(), isAutoHideOn(), maximised_,
+                                         readSetting(kTaskbarOnAllDisplays) != 0));
         if (--reservePasses_ > 0) {
             SetTimer(window_, kReserveTimer, kSettleMs, nullptr);
         } else {
@@ -448,6 +484,9 @@ private:
     const bool supported_ = findLayout(installedTaskbarIdentity()) != nullptr;
     std::filesystem::path configFile_;
     std::optional<std::pair<DWORD, bool>> hidingApplied_;
+    std::vector<HMONITOR> maximised_;
+    std::vector<HMONITOR> pendingMaximised_;
+    bool temporary_ = false;
     bool onAllDisplays_ = readSetting(kTaskbarOnAllDisplays) != 0;
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");

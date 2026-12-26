@@ -70,6 +70,10 @@ bool changeAutoHide(bool on, HKEY user) {
     return true;
 }
 
+bool autoHideBefore(HKEY user) {
+    return hasOriginal(user, kAutoHide) ? read(user, kOriginalsKey, kAutoHide.name, 0) != 0 : isAutoHideOn();
+}
+
 bool restoreSettings(HKEY user) {
     bool restored = false;
     if (hasOriginal(user, kAutoHide) && FindWindowW(L"Shell_TrayWnd", nullptr)) {

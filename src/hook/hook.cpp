@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <commctrl.h>
 
+#include <algorithm>
 #include <cwchar>
 #include <optional>
 #include <utility>
@@ -9,6 +10,7 @@
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/taskbar_layout.h"
+#include "core/windows_settings.h"
 #include "hook/autohide.h"
 #include "hook/combining.h"
 #include "hook/edges.h"
@@ -22,6 +24,7 @@
 namespace {
 
 constexpr UINT_PTR kSubclassId = 1;
+constexpr UINT_PTR kEmptiedId = 2;
 constexpr UINT_PTR kReleaseTimer = 0x53617368;
 constexpr UINT kReleaseMs = 500;
 constexpr int kReleasePasses = 6;
@@ -32,6 +35,7 @@ HANDLE appProcess{};
 HANDLE appWait{};
 std::optional<POINT> pinnedFrom{};
 int releasePasses = 0;
+std::vector<HWND> emptied;
 
 UINT applyMessage() {
     static const UINT message = RegisterWindowMessageW(kApplyMessage);
@@ -59,13 +63,15 @@ bool readState() {
         SharedState copy;
         CopyMemory(&copy, view, sizeof(copy));
         UnmapViewOfFile(view);
-        valid = copy.size == sizeof(copy) && copy.barCount <= kMaxBars;
+        valid = copy.size == sizeof(copy) && copy.barCount <= kMaxBars && copy.restoreHiding >= kKeepHiding &&
+                copy.restoreHiding <= 1;
         for (DWORD i = 0; valid && i < copy.barCount; ++i) {
             valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
                     copy.bars[i].seeThrough <= 100 && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1 &&
                     copy.bars[i].floating >= 0 && copy.bars[i].floating <= 1 && copy.bars[i].fit >= 0 &&
                     copy.bars[i].fit <= 1 && copy.bars[i].alignment >= kKeepAlignment && copy.bars[i].alignment <= 1 &&
-                    copy.bars[i].hidden >= 0 && copy.bars[i].hidden <= (kHideSearch | kHideTaskView | kHideWidgets);
+                    copy.bars[i].hidden >= 0 && copy.bars[i].hidden <= (kHideSearch | kHideTaskView | kHideWidgets) && copy.bars[i].gone >= 0 &&
+                    copy.bars[i].gone <= 1;
         }
         if (valid) state = copy;
     }
@@ -112,6 +118,48 @@ int hidingOf(HWND bar) {
     return settings ? settings->autoHide : kKeepHiding;
 }
 
+bool isEmptied(HWND bar) { return std::ranges::find(emptied, bar) != emptied.end(); }
+
+void emptyRegion(HWND bar) {
+    RECT box{};
+    if (GetWindowRgnBox(bar, &box) == NULLREGION) return;
+    const HRGN region = CreateRectRgn(0, 0, 0, 0);
+    if (region && !SetWindowRgn(bar, region, TRUE)) DeleteObject(region);
+}
+
+LRESULT CALLBACK emptiedProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
+    const LRESULT result = DefSubclassProc(window, message, wParam, lParam);
+    if (message == WM_WINDOWPOSCHANGED && isEmptied(window)) emptyRegion(window);
+    if (message == WM_NCDESTROY) {
+        std::erase(emptied, window);
+        RemoveWindowSubclass(window, emptiedProc, kEmptiedId);
+    }
+    return result;
+}
+
+void hideBar(HWND bar, bool hide) {
+    if (hide) {
+        if (!isEmptied(bar)) {
+            if (!SetWindowSubclass(bar, emptiedProc, kEmptiedId, 0)) return;
+            emptied.push_back(bar);
+            if (bar == mainBar) pinnedFrom.reset();
+        }
+        emptyRegion(bar);
+    } else if (std::erase(emptied, bar)) {
+        RemoveWindowSubclass(bar, emptiedProc, kEmptiedId);
+        SetWindowRgn(bar, nullptr, TRUE);
+    }
+}
+
+void hideBars() {
+    const auto apply = [](HWND bar) {
+        const BarState* settings = stateFor(bar);
+        hideBar(bar, settings && settings->gone);
+    };
+    apply(mainBar);
+    for (const HWND bar : secondaryBars()) apply(bar);
+}
+
 void clipTo(HWND bar, RECT part, LONG width) {
     if (GetWindowLongW(bar, GWL_EXSTYLE) & WS_EX_LAYOUTRTL) part = {width - part.right, part.top, width - part.left, part.bottom};
     const HRGN region = CreateRectRgnIndirect(&part);
@@ -139,6 +187,7 @@ bool reachesAnotherMonitor(const RECT& area, HMONITOR own) {
 }
 
 void keepOnOwnMonitor(HWND bar, WINDOWPOS& change) {
+    if (isEmptied(bar)) return;
     if ((change.flags & (SWP_NOMOVE | SWP_NOSIZE)) == (SWP_NOMOVE | SWP_NOSIZE)) return;
     RECT now{};
     MONITORINFO monitor{};
@@ -211,6 +260,7 @@ bool applySettings() {
     overrideWidths(widths);
     overrideExtras(looks, state.extras);
     overrideCombining(combining);
+    hideBars();
     keepOnOwnMonitor(mainBar);
     const bool mainReady = !state.autoHide || isBarReady(mainBar);
     if (state.autoHide && mainReady) allowAutoHideOnAnyEdge(true);
@@ -228,6 +278,9 @@ void detach() {
     state.autoHide = 0;
     state.extras = {};
     applySettings();
+    if (const int restore = std::exchange(state.restoreHiding, kKeepHiding); restore != kKeepHiding) {
+        setAutoHide(restore != 0);
+    }
     KillTimer(mainBar, kReleaseTimer);
     RemoveWindowSubclass(mainBar, barProc, kSubclassId);
     unclip(mainBar);

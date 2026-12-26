@@ -70,6 +70,7 @@ struct DisplayControls {
     HWND icons{};
     HWND combine{};
     HWND autoHide{};
+    HWND hideTaskbar{};
     HWND floating{};
     HWND fit{};
     HWND strength{};
@@ -207,10 +208,10 @@ void addLabel(const Column& column, const wchar_t* text) {
     add(WC_STATICW, text, 0, column.x, column.y + 4, kLabelWidth, 20);
 }
 
-HWND addList(Column& column, const wchar_t* label, std::initializer_list<const wchar_t*> names) {
+HWND addList(Column& column, const wchar_t* label, std::initializer_list<const wchar_t*> names, int id = kList) {
     addLabel(column, label);
     const HWND list = add(WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, column.x + kLabelWidth, column.y,
-                          kFieldWidth, 200, kList);
+                          kFieldWidth, 200, id);
     describe(list, label, column.section);
     themeControl(list, L"DarkMode_CFD");
     for (const wchar_t* name : names) SendMessageW(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
@@ -245,7 +246,9 @@ void showWindowsChoices() {
     for (auto& choice : settings.windowsChoices) showChoice(choice);
 }
 
-std::vector<std::pair<const MonitorInfo*, bool>> shownHiding() {
+bool onAllDisplays() { return readSetting(kTaskbarOnAllDisplays) != 0; }
+
+std::vector<std::pair<const MonitorInfo*, AutoHide>> shownHiding() {
     const bool enabled = isChecked(settings.enabled);
     auto mainBars = listTaskbars();
     std::erase_if(mainBars, [](const auto& bar) {
@@ -253,23 +256,33 @@ std::vector<std::pair<const MonitorInfo*, bool>> shownHiding() {
             return monitor.primary && monitor.handle == bar.monitor;
         });
     });
-    const bool main = showsHiding(mainHiding(settings.config, settings.displays).value_or(false), isAutoHideOn(),
-                                  mainBars);
-    std::vector<std::pair<const MonitorInfo*, bool>> shown;
+    AutoHide main = AutoHide::never;
+    for (const auto& monitor : settings.displays) {
+        if (!monitor.primary) continue;
+        const auto* const saved = settings.config.find(monitor.id);
+        const bool hidden = taskbarHidden(settings.config, settings.displays, monitor, onAllDisplays());
+        if (saved && saved->autoHide) main = *saved->autoHide;
+        else if (showsHiding(settings.config.autoHide, hidden ? autoHideBefore() : isAutoHideOn(), mainBars)) {
+            main = AutoHide::always;
+        }
+    }
+    std::vector<std::pair<const MonitorInfo*, AutoHide>> shown;
     for (const auto& monitor : settings.displays) {
         const auto* const saved = settings.config.find(monitor.id);
         const bool own = !monitor.primary && enabled && saved && saved->autoHide;
-        shown.emplace_back(&monitor, own ? *saved->autoHide == AutoHide::always : main);
+        shown.emplace_back(&monitor, own ? *saved->autoHide : main);
     }
     return shown;
 }
 
 void showAutoHide() {
-    if (!settings.display) return;
+    if (!settings.display || SendMessageW(settings.display->autoHide, CB_GETDROPPEDSTATE, 0, 0)) return;
     const auto shown = shownHiding();
     if (!settings.display) return;
-    for (const auto& [monitor, hides] : shown) {
-        if (monitor->id == settings.display->id) check(settings.display->autoHide, hides);
+    for (const auto& [monitor, choice] : shown) {
+        if (monitor->id == settings.display->id) {
+            SendMessageW(settings.display->autoHide, CB_SETCURSEL, static_cast<WPARAM>(choice), 0);
+        }
     }
 }
 
@@ -343,7 +356,8 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     } else {
         addSharedCombining(bar, L"C&ombine buttons");
     }
-    controls.autoHide = addCheck(bar, L"Auto-&hide", kHide, false);
+    controls.autoHide = addList(bar, L"Auto-&hide", {L"Off", L"Always", L"When maximised"}, kHide);
+    controls.hideTaskbar = addCheck(bar, L"Hide this tas&kbar", kSwitch, current && current->hideTaskbar);
 
     Column look = settings.columns > 1 ? Column{left + kColumnWidth + kGap, top, controls.name}
                                        : Column{left, bar.y + 12, controls.name};
@@ -488,7 +502,17 @@ void updateFields() {
         const LRESULT mainPosition =
             settings.mainPosition ? selectionOf(settings.mainPosition) : static_cast<LRESULT>(mainEdgeSetting());
         if (settings.mainPosition) EnableWindow(settings.mainPosition, movable);
-        EnableWindow(controls.autoHide, enabled || (controls.primary && mainPosition == static_cast<LRESULT>(Edge::bottom)));
+        bool hidden = false;
+        bool canHide = false;
+        for (const auto& monitor : settings.displays) {
+            if (monitor.id != controls.id) continue;
+            hidden = enabled && isChecked(controls.hideTaskbar) &&
+                     taskbarHidden(settings.config, settings.displays, monitor, onAllDisplays());
+            canHide = canHideTaskbar(settings.config, settings.displays, monitor, onAllDisplays());
+        }
+        EnableWindow(controls.autoHide,
+                     !hidden && (enabled || (controls.primary && mainPosition == static_cast<LRESULT>(Edge::bottom))));
+        EnableWindow(controls.hideTaskbar, enabled && (canHide || isChecked(controls.hideTaskbar)));
         const LRESULT selected = controls.edge ? selectionOf(controls.edge) : 0;
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
         if (controls.edge) EnableWindow(controls.edge, enabled && movable);
@@ -728,6 +752,7 @@ void readDisplay(Config& config, const DisplayControls& controls) {
         const LRESULT selected = selectionOf(controls.icons);
         monitor.alignment = selected > 0 ? std::optional(static_cast<Alignment>(selected - 1)) : std::nullopt;
     }
+    monitor.hideTaskbar = isChecked(controls.hideTaskbar);
     monitor.hideSearch = isChecked(controls.hideSearch);
     monitor.hideTaskView = isChecked(controls.hideTaskView);
     monitor.hideWidgets = isChecked(controls.hideWidgets);
@@ -823,25 +848,31 @@ void changeHiding() {
     if (!settings.display) return;
     const bool enabled = isChecked(settings.enabled);
     const std::wstring changed = settings.display->id;
-    const bool hidesNow = isChecked(settings.display->autoHide);
-    bool mainHides = false;
-    std::vector<std::pair<std::wstring, bool>> clicked;
+    const LRESULT selected = selectionOf(settings.display->autoHide);
+    if (selected < 0) return;
+    const auto picked = static_cast<AutoHide>(selected);
+    AutoHide main = AutoHide::never;
+    bool mainHidden = false;
+    std::vector<std::pair<std::wstring, AutoHide>> clicked;
     for (const auto& [monitor, shown] : shownHiding()) {
-        const bool hides = monitor->id == changed ? hidesNow : shown;
-        if (monitor->primary) mainHides = hides;
-        if (enabled || monitor->primary) clicked.emplace_back(monitor->id, hides);
+        const AutoHide choice = monitor->id == changed ? picked : shown;
+        if (monitor->primary) {
+            main = choice;
+            mainHidden = taskbarHidden(settings.config, settings.displays, *monitor, onAllDisplays());
+        }
+        if (enabled || monitor->primary) clicked.emplace_back(monitor->id, choice);
     }
     applyChanges();
     if (!settings.window) return;
     Config config = settings.config;
-    for (const auto& [id, hide] : clicked) {
-        if (!id.empty()) entryFor(config, id).autoHide = hide ? AutoHide::always : AutoHide::never;
+    for (const auto& [id, choice] : clicked) {
+        if (!id.empty()) entryFor(config, id).autoHide = choice;
     }
-    const auto hides = [](const auto& display) { return display.second; };
-    if (std::ranges::all_of(clicked, hides)) config.autoHide = true;
-    if (std::ranges::none_of(clicked, hides)) config.autoHide = false;
+    const auto always = [](const auto& display) { return display.second == AutoHide::always; };
+    if (std::ranges::all_of(clicked, always)) config.autoHide = true;
+    if (std::ranges::none_of(clicked, always)) config.autoHide = false;
     if (config != settings.config) commit(config);
-    setWindowsHiding(mainHides);
+    if (!mainHidden && main != AutoHide::maximised) setWindowsHiding(main == AutoHide::always);
     showAutoHide();
 }
 
@@ -936,7 +967,7 @@ void handleCommand(int id, int event) {
     }
     if (id == kReset && event == BN_CLICKED) run(resetToDefault);
     if (id == kPages && event == LBN_SELCHANGE) run(switchPage);
-    if (id == kHide && event == BN_CLICKED) run(changeHiding);
+    if (id == kHide && event == CBN_SELCHANGE) run(changeHiding);
     if ((id == kCheckbox || id == kSwitch) && event == BN_CLICKED) run(applyChanges);
     if (id == kSeconds && event == BN_CLICKED) run(changeSeconds);
     if (id == kStartup && event == BN_CLICKED) run(changeStartup);
@@ -1025,7 +1056,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
         case WM_NOTIFY: {
             const auto& header = *reinterpret_cast<const NMHDR*>(lParam);
             const int id = static_cast<int>(header.idFrom);
-            const bool box = id == kCheckbox || id == kSwitch || id == kSeconds || id == kStartup || id == kHide;
+            const bool box = id == kCheckbox || id == kSwitch || id == kSeconds || id == kStartup;
             if (header.code != NM_CUSTOMDRAW || !box || !palette().dark) break;
             const auto& draw = *reinterpret_cast<const NMCUSTOMDRAW*>(lParam);
             if (draw.dwDrawStage != CDDS_PREPAINT) break;

@@ -17,12 +17,13 @@ namespace {
 constexpr int kVersion = 1;
 constexpr const wchar_t* kEdgeNames[] = {L"left", L"top", L"right", L"bottom"};
 constexpr const wchar_t* kCombineNames[] = {L"always", L"whenFull", L"never"};
-constexpr const wchar_t* kAutoHideNames[] = {L"never", L"always"};
+constexpr const wchar_t* kAutoHideNames[] = {L"never", L"always", L"maximised"};
 constexpr const wchar_t* kAlignmentNames[] = {L"left", L"centre"};
 constexpr std::pair<const wchar_t*, bool MonitorConfig::*> kHideSwitches[] = {
     {L"hideSearch", &MonitorConfig::hideSearch},
     {L"hideTaskView", &MonitorConfig::hideTaskView},
-    {L"hideWidgets", &MonitorConfig::hideWidgets}};
+    {L"hideWidgets", &MonitorConfig::hideWidgets},
+    {L"hideTaskbar", &MonitorConfig::hideTaskbar}};
 constexpr const wchar_t* kDoubleClickNames[] = {L"none", L"showDesktop", L"taskManager"};
 constexpr std::pair<const wchar_t*, bool MouseShortcuts::*> kMouseSwitches[] = {
     {L"scrollVolume", &MouseShortcuts::scrollVolume},
@@ -262,7 +263,10 @@ void saveConfig(const std::filesystem::path& path, const Config& config) {
 
 bool holdRestore(Config& config) {
     bool held = std::exchange(config.autoHide, false);
-    for (auto& monitor : config.monitors) held |= std::exchange(monitor.autoHide, std::nullopt).has_value();
+    for (auto& monitor : config.monitors) {
+        held |= std::exchange(monitor.autoHide, std::nullopt).has_value();
+        held |= std::exchange(monitor.hideTaskbar, false);
+    }
     return held;
 }
 

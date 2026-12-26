@@ -158,6 +158,14 @@ void testConfigFile() {
     holdRestore(path);
     CHECK(!loadConfig(path).monitors[0].autoHide);
 
+    Config vanished{true, {{L"A", {}, 96}, {L"B"}}};
+    vanished.monitors[0].autoHide = AutoHide::maximised;
+    vanished.monitors[1].hideTaskbar = true;
+    saveConfig(path, vanished);
+    CHECK(loadConfig(path) == vanished);
+    holdRestore(path);
+    CHECK(!loadConfig(path).monitors[0].autoHide && !loadConfig(path).monitors[1].hideTaskbar);
+
     saveConfig(path, first);
     holdRestore(path);
     CHECK(loadConfig(path) == first);
@@ -505,6 +513,37 @@ void testPlannedState() {
     hiding.monitors[1].autoHide = AutoHide::always;
     CHECK(!plan(hiding).autoHide && plan(hiding).barCount == 0);
 
+    const auto at = [&](const Config& chosen, const std::vector<HMONITOR>& maximised) {
+        return planState(chosen, monitors, bars, {}, false, L"dd/MM/yyyy", true, maximised);
+    };
+    Config waiting{true, {{L"A"}, {L"B"}}};
+    waiting.monitors[1].autoHide = AutoHide::maximised;
+    CHECK(at(waiting, {}).autoHide && at(waiting, {}).barCount == 1 && at(waiting, {}).bars[0].autoHide == 0);
+    CHECK(at(waiting, {primary}).bars[0].autoHide == 0);
+    CHECK(at(waiting, {other}).barCount == 1 && at(waiting, {other}).bars[0].autoHide == 1);
+    CHECK(!mainHidingIsTemporary(waiting, monitors) && at(waiting, {}).restoreHiding == kKeepHiding);
+    waiting.monitors[0].autoHide = AutoHide::maximised;
+    CHECK(mainHiding(waiting, monitors, {other}) == false && mainHiding(waiting, monitors, {primary}) == true);
+    CHECK(mainHidingIsTemporary(waiting, monitors));
+
+    Config gone{true, {{L"A"}, {L"B"}}};
+    gone.monitors[1].hideTaskbar = true;
+    const SharedState secondGone = at(gone, {});
+    CHECK(secondGone.autoHide && secondGone.barCount == 1 && secondGone.bars[0].gone == 1);
+    CHECK(secondGone.bars[0].autoHide == 1 && !mainHiding(gone, monitors));
+    CHECK(!canHideTaskbar(gone, monitors, monitors[0]) && canHideTaskbar(gone, monitors, monitors[1]));
+    gone.monitors[0].hideTaskbar = true;
+    CHECK(taskbarHidden(gone, monitors, monitors[1]) && !taskbarHidden(gone, monitors, monitors[0]));
+
+    gone.monitors[1].hideTaskbar = false;
+    CHECK(mainHiding(gone, monitors) == true && mainHidingIsTemporary(gone, monitors));
+    const SharedState mainGone = at(gone, {});
+    CHECK(std::wstring_view(mainGone.bars[0].device) == L"\\\\.\\DISPLAY1" && mainGone.bars[0].gone == 1);
+    CHECK(mainGone.barCount == 2 && mainGone.bars[1].autoHide == 0);
+    CHECK(!taskbarHidden(gone, monitors, monitors[0], false) && !canHideTaskbar(gone, monitors, monitors[0], false));
+    gone.enabled = false;
+    CHECK(!taskbarHidden(gone, monitors, monitors[0]));
+
     config.enabled = false;
     CHECK(planState(config, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
     CHECK(planState(Config{}, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
@@ -542,6 +581,11 @@ void testReservedStrips() {
     CHECK(reservedStrips(config, monitors, bars, true).empty());
     config.monitors[0].autoHide.reset();
     CHECK(reservedStrips(config, monitors, bars, true).size() == 1);
+    config.monitors[1].autoHide = AutoHide::maximised;
+    CHECK(reservedStrips(config, monitors, bars, true, {}) .empty());
+    config.monitors[0].autoHide = AutoHide::always;
+    CHECK(reservedStrips(config, monitors, bars, true, {}).size() == 1);
+    CHECK(reservedStrips(config, monitors, bars, true, {other}).empty());
     config.enabled = false;
     CHECK(reservedStrips(config, monitors, bars, true).empty());
 }

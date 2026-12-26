@@ -10,7 +10,13 @@
 #include "core/monitors.h"
 #include "hook/protocol.h"
 
-std::optional<bool> mainHiding(const Config& config, const std::vector<MonitorInfo>& monitors);
+bool taskbarHidden(const Config& config, const std::vector<MonitorInfo>& monitors, const MonitorInfo& monitor,
+                   bool onAllDisplays = true);
+bool canHideTaskbar(const Config& config, const std::vector<MonitorInfo>& monitors, const MonitorInfo& monitor,
+                    bool onAllDisplays = true);
+std::optional<bool> mainHiding(const Config& config, const std::vector<MonitorInfo>& monitors,
+                               const std::vector<HMONITOR>& maximised = {}, bool onAllDisplays = true);
+bool mainHidingIsTemporary(const Config& config, const std::vector<MonitorInfo>& monitors, bool onAllDisplays = true);
 
 struct Strip {
     std::wstring device;
@@ -19,8 +25,10 @@ struct Strip {
 };
 
 std::vector<Strip> reservedStrips(const Config& config, const std::vector<MonitorInfo>& monitors,
-                                  const std::vector<TaskbarInfo>& bars, bool windowsHides);
+                                  const std::vector<TaskbarInfo>& bars, bool windowsHides,
+                                  const std::vector<HMONITOR>& maximised = {}, bool onAllDisplays = true);
 
 SharedState planState(const Config& config, const std::vector<MonitorInfo>& monitors, const std::vector<TaskbarInfo>& bars,
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
-                      bool onAllDisplays = true);
+                      bool onAllDisplays = true,
+                      const std::vector<HMONITOR>& hidingMaximised = {});

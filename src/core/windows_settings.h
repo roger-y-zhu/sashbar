@@ -21,5 +21,6 @@ bool changeSetting(const WindowsSetting& setting, DWORD value, HKEY user = HKEY_
 bool isAutoHideOn();
 void setAutoHide(bool on);
 bool changeAutoHide(bool on, HKEY user = HKEY_CURRENT_USER);
+bool autoHideBefore(HKEY user = HKEY_CURRENT_USER);
 bool restoreSettings(HKEY user = HKEY_CURRENT_USER);
 void announceSettings();
