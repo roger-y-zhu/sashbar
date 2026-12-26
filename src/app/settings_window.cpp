@@ -251,7 +251,9 @@ std::vector<std::pair<const MonitorInfo*, bool>> shownHiding() {
 
 void showAutoHide() {
     if (!settings.display) return;
-    for (const auto& [monitor, hides] : shownHiding()) {
+    const auto shown = shownHiding();
+    if (!settings.display) return;
+    for (const auto& [monitor, hides] : shown) {
         if (monitor->id == settings.display->id) check(settings.display->autoHide, hides);
     }
 }
@@ -704,6 +706,7 @@ void applyChanges() {
     updateStatus();
     updateFields();
     showAutoHide();
+    if (!settings.window) return;
     if (config != settings.config) commit(config);
     changeWindowsSettings();
 }
@@ -742,6 +745,7 @@ void changeHiding() {
         if (enabled || monitor->primary) clicked.emplace_back(monitor->id, hides);
     }
     applyChanges();
+    if (!settings.window) return;
     Config config = settings.config;
     for (const auto& [id, hide] : clicked) {
         if (!id.empty()) entryFor(config, id).autoHide = hide ? AutoHide::always : AutoHide::never;
@@ -810,8 +814,11 @@ void run(Action action) {
     if (!detail.empty()) {
         MessageBoxW(settings.window, (L"Sashbar could not apply this change.\n\nDetails: " + detail).c_str(),
                     L"Sashbar", MB_ICONERROR);
-        build();
-        updateStatus();
+        try {
+            build();
+            updateStatus();
+        } catch (...) {
+        }
     }
     settings.busy = false;
 }
@@ -821,10 +828,10 @@ void applySoon() { SetTimer(settings.window, kApplyTimer, kApplyDelayMs, nullptr
 void rebuildSoon() { SetTimer(settings.window, kRebuildTimer, kRebuildDelayMs, nullptr); }
 
 void rebuild() {
-    if (settings.busy) return;
+    if (settings.busy || SendMessageW(GetFocus(), CB_GETDROPPEDSTATE, 0, 0)) return;
     KillTimer(settings.window, kRebuildTimer);
     run(applyChanges);
-    build();
+    if (settings.window) run(build);
 }
 
 void close() {
