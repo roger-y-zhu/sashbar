@@ -25,6 +25,7 @@
 namespace {
 
 constexpr wchar_t kClass[] = L"Sashbar.Settings";
+constexpr wchar_t kPanelClass[] = L"Sashbar.SettingsPanel";
 constexpr DWORD kStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 constexpr int kMargin = 16;
 constexpr int kListWidth = 180;
@@ -35,6 +36,7 @@ constexpr int kFieldWidth = kColumnWidth - kLabelWidth;
 constexpr int kRow = 32;
 constexpr int kCheckRow = 28;
 constexpr int kStatusHeight = 40;
+constexpr int kFooterHeight = 14 + kStatusHeight + 28 + 16;
 constexpr int kMinPageHeight = 260;
 constexpr int kReset = 10;
 constexpr int kCheckbox = 11;
@@ -81,6 +83,14 @@ struct SharedControls {
     HWND startup{};
 };
 
+struct Footer {
+    HWND line{};
+    HWND status{};
+    HWND restart{};
+    HWND reset{};
+    HWND close{};
+};
+
 struct WindowsChoice {
     WindowsSetting setting;
     HWND list{};
@@ -89,12 +99,12 @@ struct WindowsChoice {
 
 struct Settings {
     HWND window{};
+    HWND panel{};
     HFONT font{};
     HFONT heading{};
     HWND enabled{};
     HWND pages{};
-    HWND status{};
-    HWND restart{};
+    Footer footer;
     HWND mainPosition{};
     HWND focus{};
     winrt::com_ptr<IAccPropServices> accessibility;
@@ -102,7 +112,6 @@ struct Settings {
     std::optional<DisplayControls> display;
     SharedControls shared;
     std::vector<HWND> pageControls;
-    std::vector<HWND> footerControls;
     std::vector<WindowsChoice> windowsChoices;
     Config config;
     std::filesystem::path configFile;
@@ -115,8 +124,8 @@ struct Settings {
     bool offerRestart = false;
     int columns = 2;
     int width = 0;
-    int height = 0;
-    int footer = 0;
+    int pageHeight = 0;
+    bool refitOnRestore = false;
     int textScale = 100;
     ScrollView view;
 };
@@ -136,7 +145,7 @@ int scaled(int value) {
 HWND add(const wchar_t* type, const wchar_t* text, DWORD style, int x, int y, int width, int height, int id = 0,
          DWORD extendedStyle = 0) {
     const HWND control = CreateWindowExW(extendedStyle, type, text, WS_CHILD | WS_VISIBLE | style, scaled(x), scaled(y),
-                                         scaled(width), scaled(height), settings.window,
+                                         scaled(width), scaled(height), settings.panel,
                                          reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
     SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(settings.font), FALSE);
     settings.pageControls.push_back(control);
@@ -258,11 +267,6 @@ void showAutoHide() {
     }
 }
 
-std::wstring displayName(const MonitorInfo& monitor, const RECT& mainBounds) {
-    return (monitor.name.empty() ? L"Display" : monitor.name) + L", " +
-           (monitor.primary ? L"main display" : placeBeside(monitor.bounds, mainBounds));
-}
-
 RECT mainBoundsOf(const std::vector<MonitorInfo>& monitors) {
     const auto found = std::find_if(monitors.begin(), monitors.end(), [](const auto& monitor) { return monitor.primary; });
     return found == monitors.end() ? RECT{} : found->bounds;
@@ -283,12 +287,18 @@ std::wstring strengthText(int strength) { return strength ? std::to_wstring(stre
 
 int strengthOf(HWND slider) { return static_cast<int>(SendMessageW(slider, TBM_GETPOS, 0, 0)); }
 
+std::wstring pageName(size_t index) {
+    return L"Display " + std::to_wstring(index + 1) + (settings.displays[index].primary ? L" (main)" : L"");
+}
+
 int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     const auto* const current = settings.config.find(monitor.id);
     const RECT& bounds = monitor.bounds;
-    DisplayControls controls{monitor.id, displayName(monitor, mainBoundsOf(settings.displays)), monitor.primary};
-    const std::wstring title = controls.name + L", " + std::to_wstring(bounds.right - bounds.left) + L" x " +
-                               std::to_wstring(bounds.bottom - bounds.top);
+    const size_t index = static_cast<size_t>(&monitor - settings.displays.data());
+    DisplayControls controls{monitor.id, pageName(index), monitor.primary};
+    std::wstring title = controls.name;
+    if (!monitor.primary) title += std::wstring(L", ") + placeBeside(bounds, mainBoundsOf(settings.displays));
+    title += L", " + std::to_wstring(bounds.right - bounds.left) + L" x " + std::to_wstring(bounds.bottom - bounds.top);
     const HWND heading = add(WC_STATICW, title.c_str(), SS_NOPREFIX | SS_ENDELLIPSIS, left, top,
                              settings.width - left + kMargin, 20);
     SendMessageW(heading, WM_SETFONT, reinterpret_cast<WPARAM>(settings.heading), FALSE);
@@ -433,18 +443,20 @@ std::wstring currentStatus() {
 }
 
 void showRestartButton() {
-    const bool shown = (GetWindowLongPtrW(settings.restart, GWL_STYLE) & WS_VISIBLE) != 0;
+    const HWND restart = settings.footer.restart;
+    const bool shown = (GetWindowLongPtrW(restart, GWL_STYLE) & WS_VISIBLE) != 0;
     if (shown == settings.offerRestart) return;
-    if (!settings.offerRestart && GetFocus() == settings.restart) SetFocus(settings.enabled);
-    ShowWindow(settings.restart, settings.offerRestart ? SW_SHOWNA : SW_HIDE);
+    if (!settings.offerRestart && GetFocus() == restart) SetFocus(settings.enabled);
+    ShowWindow(restart, settings.offerRestart ? SW_SHOWNA : SW_HIDE);
 }
 
 void updateStatus() {
     showRestartButton();
     const std::wstring text = !settings.problem.empty() ? settings.problem : currentStatus();
-    if (textOf(settings.status) == text) return;
-    SetWindowTextW(settings.status, text.c_str());
-    NotifyWinEvent(EVENT_OBJECT_LIVEREGIONCHANGED, settings.status, OBJID_CLIENT, CHILDID_SELF);
+    const HWND status = settings.footer.status;
+    if (textOf(status) == text) return;
+    SetWindowTextW(status, text.c_str());
+    NotifyWinEvent(EVENT_OBJECT_LIVEREGIONCHANGED, status, OBJID_CLIENT, CHILDID_SELF);
 }
 
 void updateFields() {
@@ -471,42 +483,81 @@ void updateFields() {
     if (settings.shared.doubleClick) EnableWindow(settings.shared.doubleClick, enabled);
 }
 
+HWND addToFooter(const wchar_t* type, const wchar_t* text, DWORD style, int id = 0) {
+    const HWND control = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, settings.window,
+                                         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
+    SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(settings.font), FALSE);
+    return control;
+}
+
 void addFooter() {
-    const size_t pageCount = settings.pageControls.size();
-    const int top = settings.footer;
-    themeControl(add(WC_STATICW, L"", 0, kMargin, top, settings.width, 1, kLine));
-    settings.status = add(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX, kMargin, top + 10, settings.width,
-                          kStatusHeight);
+    auto& footer = settings.footer;
+    footer.line = addToFooter(WC_STATICW, L"", 0, kLine);
+    themeControl(footer.line);
+    footer.status = addToFooter(WC_STATICW, settings.statusText.c_str(), SS_NOPREFIX);
     if (settings.accessibility) {
         VARIANT polite{};
         polite.vt = VT_I4;
         polite.lVal = Polite;
-        settings.accessibility->SetHwndProp(settings.status, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, LiveSetting_Property_GUID, polite);
+        settings.accessibility->SetHwndProp(footer.status, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, LiveSetting_Property_GUID, polite);
     }
-    const int buttons = top + 14 + kStatusHeight;
-    const int right = kMargin + settings.width;
-    settings.restart = add(WC_BUTTONW, L"Restart &Explorer", WS_TABSTOP, kMargin, buttons, 140, 28, kRestart);
-    ShowWindow(settings.restart, SW_HIDE);
-    themeControl(settings.restart);
-    themeControl(add(WC_BUTTONW, L"Reset to &default", WS_TABSTOP, right - 96 - 150, buttons, 142, 28, kReset));
-    themeControl(add(WC_BUTTONW, L"&Close", WS_TABSTOP, right - 88, buttons, 88, 28, IDCANCEL));
-    settings.height = buttons + 28 + kMargin;
-    settings.footerControls.assign(settings.pageControls.begin() + pageCount, settings.pageControls.end());
-    settings.pageControls.resize(pageCount);
+    footer.restart = addToFooter(WC_BUTTONW, L"Restart &Explorer", WS_TABSTOP, kRestart);
+    ShowWindow(footer.restart, SW_HIDE);
+    footer.reset = addToFooter(WC_BUTTONW, L"Reset to &default", WS_TABSTOP, kReset);
+    footer.close = addToFooter(WC_BUTTONW, L"&Close", WS_TABSTOP, IDCANCEL);
+    for (const HWND button : {footer.restart, footer.reset, footer.close}) themeControl(button);
+}
+
+void placeFooter(int top, int width) {
+    const auto place = [](HWND control, int x, int y, int across, int down) {
+        SetWindowPos(control, nullptr, x, y, across, down, SWP_NOZORDER | SWP_NOACTIVATE);
+    };
+    const auto& footer = settings.footer;
+    const int margin = scaled(kMargin);
+    const int inner = width - 2 * margin;
+    const int buttons = top + scaled(14 + kStatusHeight);
+    const int right = width - margin;
+    place(footer.line, margin, top, inner, scaled(1));
+    place(footer.status, margin, top + scaled(10), inner, scaled(kStatusHeight));
+    place(footer.restart, margin, buttons, scaled(140), scaled(28));
+    place(footer.reset, right - scaled(96 + 150), buttons, scaled(142), scaled(28));
+    place(footer.close, right - scaled(88), buttons, scaled(88), scaled(28));
+}
+
+void fitContent() {
+    settings.refitOnRestore = IsIconic(settings.window) != FALSE;
+    if (settings.refitOnRestore) return;
+    const POINT scrolled = settings.view.offset;
+    scrollTo(settings.panel, settings.view, {});
+    const UINT dpi = GetDpiForWindow(settings.window);
+    const RECT work = workArea();
+    RECT frame{};
+    AdjustWindowRectExForDpi(&frame, kStyle, FALSE, 0, dpi);
+    const int across = frame.right - frame.left;
+    const int down = frame.bottom - frame.top;
+    const int footer = scaled(kFooterHeight);
+    const SIZE panel = fitScrolling(settings.panel, settings.view,
+                                    {scaled(settings.width + 2 * kMargin), scaled(settings.pageHeight)},
+                                    {work.right - work.left - across, work.bottom - work.top - down - footer});
+    const SIZE window{panel.cx + across, panel.cy + footer + down};
+    RECT now{};
+    GetWindowRect(settings.window, &now);
+    SetWindowPos(settings.window, nullptr, std::max(work.left, std::min(now.left, work.right - window.cx)),
+                 std::max(work.top, std::min(now.top, work.bottom - window.cy)), window.cx, window.cy,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    placeFooter(panel.cy, panel.cx);
+    scrollTo(settings.panel, settings.view, scrolled);
 }
 
 void showPage() {
     const POINT scrolled = settings.view.offset;
-    scrollTo(settings.window, settings.view, {});
+    scrollTo(settings.panel, settings.view, {});
     clearPage();
     addPage(shownMonitor());
-    for (const HWND control : settings.footerControls) {
-        SetWindowPos(control, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
     updateFields();
     updateStatus();
-    fitScrolling(settings.window, settings.view, {scaled(settings.width + 2 * kMargin), scaled(settings.height)});
-    scrollTo(settings.window, settings.view, scrolled);
+    fitContent();
+    scrollTo(settings.panel, settings.view, scrolled);
     InvalidateRect(settings.window, nullptr, TRUE);
 }
 
@@ -548,13 +599,13 @@ void checkMove() {
     }
 }
 
-std::wstring pageName(size_t index) {
-    return L"Display " + std::to_wstring(index + 1) + (settings.displays[index].primary ? L" (main)" : L"");
-}
-
 void layOut() {
     clearPage();
     while (const HWND child = GetWindow(settings.window, GW_CHILD)) DestroyWindow(child);
+    settings.panel = CreateWindowExW(WS_EX_CONTROLPARENT, kPanelClass, L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0,
+                                     0, 0, settings.window, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!settings.panel) winrt::throw_last_error();
+    themeControl(settings.panel);
 
     settings.enabled = add(WC_BUTTONW, L"&Use custom taskbar", WS_TABSTOP | BS_AUTOCHECKBOX, kMargin, kMargin, kListWidth,
                            22, kCheckbox);
@@ -585,7 +636,7 @@ void layOut() {
     }
     height = std::max(height, addPage(nullptr));
     clearPage();
-    settings.footer = height + 8;
+    settings.pageHeight = height + 8;
 
     addPage(shown);
     addFooter();
@@ -614,8 +665,8 @@ void build() {
     layOut();
     updateFields();
     updateStatus();
-    fitScrolling(settings.window, settings.view, {scaled(settings.width + 2 * kMargin), scaled(settings.height)});
-    scrollTo(settings.window, settings.view, scrolled);
+    fitContent();
+    scrollTo(settings.panel, settings.view, scrolled);
     InvalidateRect(settings.window, nullptr, TRUE);
     watchMove();
     settings.focus = GetNextDlgTabItem(settings.window, nullptr, FALSE);
@@ -872,6 +923,27 @@ LRESULT colourControl(HDC dc, HWND control, HBRUSH brush, COLORREF background) {
     return reinterpret_cast<LRESULT>(brush);
 }
 
+LRESULT CALLBACK panelProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+    switch (message) {
+        case WM_COMMAND:
+        case WM_NOTIFY:
+        case WM_DRAWITEM:
+        case WM_HSCROLL:
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLORLISTBOX:
+        case WM_CTLCOLOREDIT:
+            return SendMessageW(GetParent(window), message, wParam, lParam);
+        case WM_ERASEBKGND: {
+            RECT client{};
+            GetClientRect(window, &client);
+            FillRect(reinterpret_cast<HDC>(wParam), &client, palette().backgroundBrush);
+            return 1;
+        }
+    }
+    return DefWindowProcW(window, message, wParam, lParam);
+}
+
 LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
         case WM_COMMAND:
@@ -936,7 +1008,15 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
         case WM_CTLCOLOREDIT:
             return colourControl(reinterpret_cast<HDC>(wParam), reinterpret_cast<HWND>(lParam), palette().fieldBrush,
                                  palette().field);
+        case WM_MOUSEWHEEL:
+        case WM_MOUSEHWHEEL:
+            if (settings.panel) SendMessageW(settings.panel, message, wParam, lParam);
+            return 0;
+        case WM_SIZE:
+            if (wParam == SIZE_RESTORED && settings.refitOnRestore) fitContent();
+            break;
         case WM_SETTINGCHANGE:
+            if (wParam == SPI_SETWORKAREA && settings.panel) fitContent();
             if (wParam == SPI_SETHIGHCONTRAST || textScale() != settings.textScale ||
                 (lParam && std::wstring_view(reinterpret_cast<const wchar_t*>(lParam)) == L"ImmersiveColorSet")) {
                 rebuildSoon();
@@ -957,13 +1037,12 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             return 0;
         case WM_DESTROY:
             settings.pageControls.clear();
-            settings.footerControls.clear();
             settings.windowsChoices.clear();
             settings.display.reset();
             settings.shared = {};
             settings.mainPosition = nullptr;
-            settings.status = nullptr;
-            settings.restart = nullptr;
+            settings.footer = {};
+            settings.panel = nullptr;
             settings.focus = nullptr;
             settings.window = nullptr;
             return 0;
@@ -988,6 +1067,12 @@ void showSettings(const Config& config, const std::filesystem::path& configFile,
     windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     windowClass.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(kAppIcon));
     RegisterClassW(&windowClass);
+    WNDCLASSW panelClass{};
+    panelClass.hInstance = instance;
+    panelClass.lpszClassName = kPanelClass;
+    panelClass.lpfnWndProc = panelProc;
+    panelClass.hCursor = windowClass.hCursor;
+    RegisterClassW(&panelClass);
 
     settings.config = config;
     settings.configFile = configFile;

@@ -28,7 +28,7 @@ The settings window was one long page. Each display's options sat on it, and the
 
 ## Consequences
 
-- Each page is shorter than the old window. The window scrolls when the screen is too small for it.
+- Each page is shorter than the old window. When the screen is too small, the area above the status line and buttons scrolls, so **Reset to default** and **Close** stay visible.
 - Changes still apply straight away. Every new setting must apply at once and be covered by **Reset to default**.
 - The only way to undo all changes is **Reset to default**, so one mistake cannot be undone on its own.
 - Since the dark theme depends on undocumented names, it may stop working after a Windows update.

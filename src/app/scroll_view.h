@@ -4,9 +4,7 @@
 struct ScrollView {
     SIZE content{};
     POINT offset{};
-    bool followsDpi = false;
-    bool refitOnRestore = false;
 };
 
-void fitScrolling(HWND window, ScrollView& view, SIZE content);
+SIZE fitScrolling(HWND panel, ScrollView& view, SIZE content, SIZE available);
 void scrollTo(HWND window, ScrollView& view, POINT offset);
