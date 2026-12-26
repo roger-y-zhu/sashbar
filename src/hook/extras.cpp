@@ -239,6 +239,10 @@ Span spanOf(const FrameworkElement& element, const FrameworkElement& root, bool 
     return {side ? at.Y : at.X, side ? element.ActualHeight() : element.ActualWidth()};
 }
 
+bool onBar(const Span& span, double length) {
+    return span.length > 0 && span.start >= -1 && span.start + span.length <= length + 1;
+}
+
 bool iconsCentred() {
     DWORD alignment = 1;
     DWORD size = sizeof(alignment);
@@ -259,7 +263,7 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
     const auto add = [&](const FrameworkElement& element) {
         if (!element || element.Visibility() != Visibility::Visible) return;
         const Span span = spanOf(element, root, side);
-        if (span.length <= 0 || span.start < -1 || span.start + span.length > length + 1) return;
+        if (!onBar(span, length)) return;
         elements.push_back(element);
         spans.push_back(span);
     };
@@ -366,11 +370,13 @@ void arrangeAgain(const FrameworkElement& root) {
     parts.repeater.InvalidateArrange();
 }
 
-ButtonSizes buttonSizes(const FitParts& parts, bool side) {
+ButtonSizes buttonSizes(const FitParts& parts, const FrameworkElement& root, bool side) {
     ButtonSizes sizes;
+    const double length = side ? root.ActualHeight() : root.ActualWidth();
     const auto add = [&](const FrameworkElement& element) {
         if (!element || element.Visibility() != Visibility::Visible) return;
-        sizes.emplace_back(winrt::get_abi(element), side ? element.ActualHeight() : element.ActualWidth());
+        const Span span = spanOf(element, root, side);
+        if (onBar(span, length)) sizes.emplace_back(winrt::get_abi(element), span.length);
     };
     const int count = VisualTreeHelper::GetChildrenCount(parts.repeater);
     for (int i = 0; i < count; ++i) add(VisualTreeHelper::GetChild(parts.repeater, i).try_as<FrameworkElement>());
@@ -393,11 +399,11 @@ void arrangeWithoutShifts(const Bar& bar, bool side) {
     findFitParts(bar.root, parts);
     if (!parts.repeater || !parts.tray) return;
     ButtonSizes& known = state().sizes[bar.window];
-    if (buttonSizes(parts, side) == known) return;
+    if (buttonSizes(parts, bar.root, side) == known) return;
     releaseShifts(parts);
     arrangeAgain(bar.root);
     bar.root.UpdateLayout();
-    known = buttonSizes(parts, side);
+    known = buttonSizes(parts, bar.root, side);
 }
 
 void refresh() {
@@ -488,6 +494,7 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().extras.sideDateFormat[ARRAYSIZE(extras.sideDateFormat) - 1] = L'\0';
     state().watches.clear();
     state().bars.clear();
+    state().sizes.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
     for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
