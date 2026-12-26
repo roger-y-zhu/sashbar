@@ -10,26 +10,12 @@ namespace {
 
 constexpr UINT_PTR kWindowSubclass = 1;
 constexpr UINT_PTR kChildSubclass = 2;
-constexpr UINT kRefit = WM_APP + 40;
 constexpr int kLine = 34;
-constexpr int kEdge = 12;
 
 SIZE clientSize(HWND window) {
     RECT client{};
     GetClientRect(window, &client);
     return {client.right, client.bottom};
-}
-
-SIZE childExtent(HWND window) {
-    SIZE extent{};
-    for (HWND child = GetWindow(window, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
-        RECT area{};
-        GetWindowRect(child, &area);
-        MapWindowPoints(nullptr, window, reinterpret_cast<POINT*>(&area), 2);
-        extent = {std::max(extent.cx, area.right), std::max(extent.cy, area.bottom)};
-    }
-    const int edge = MulDiv(kEdge, static_cast<int>(GetDpiForWindow(window)), 96);
-    return {extent.cx + edge, extent.cy + edge};
 }
 
 void showPosition(HWND window, const ScrollView& view) {
@@ -108,31 +94,12 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         scrollTo(window, view, sideways ? POINT{view.offset.x + across, view.offset.y} : POINT{view.offset.x, view.offset.y - distance});
         return TRUE;
     }
-    if (view.followsDpi && message == WM_DPICHANGED) {
-        scrollTo(window, view, {});
-        PostMessageW(window, kRefit, 0, 0);
-    }
-    if (message == kRefit) {
-        fitScrolling(window, view, childExtent(window));
-        return 0;
-    }
-    if (message == WM_SIZE && wParam == SIZE_RESTORED && view.refitOnRestore) {
-        view.refitOnRestore = false;
-        fitScrolling(window, view, view.content);
-    }
-    if (message == WM_SETTINGCHANGE && wParam == SPI_SETWORKAREA) {
-        const POINT offset = view.offset;
-        scrollTo(window, view, {});
-        fitScrolling(window, view, view.content);
-        scrollTo(window, view, offset);
-    }
     return DefSubclassProc(window, message, wParam, lParam);
 }
 
 }
 
 void scrollTo(HWND window, ScrollView& view, POINT offset) {
-    if (IsIconic(window)) return;
     const SIZE page = clientSize(window);
     const POINT next{clampScroll(offset.x, page.cx, view.content.cx), clampScroll(offset.y, page.cy, view.content.cy)};
     if (next.x == view.offset.x && next.y == view.offset.y) return;
@@ -143,35 +110,20 @@ void scrollTo(HWND window, ScrollView& view, POINT offset) {
     showPosition(window, view);
 }
 
-void fitScrolling(HWND window, ScrollView& view, SIZE content) {
+SIZE fitScrolling(HWND panel, ScrollView& view, SIZE content, SIZE available) {
     view.content = content;
-    SetWindowSubclass(window, windowProc, kWindowSubclass, reinterpret_cast<DWORD_PTR>(&view));
-    EnumChildWindows(window, [](HWND child, LPARAM data) -> BOOL {
-        if (GetParent(child) == GetAncestor(child, GA_ROOT)) {
-            SetWindowSubclass(child, childProc, kChildSubclass, static_cast<DWORD_PTR>(data));
-        }
+    SetWindowSubclass(panel, windowProc, kWindowSubclass, reinterpret_cast<DWORD_PTR>(&view));
+    EnumChildWindows(panel, [](HWND child, LPARAM data) -> BOOL {
+        SetWindowSubclass(child, childProc, kChildSubclass, static_cast<DWORD_PTR>(data));
         return TRUE;
     }, reinterpret_cast<LPARAM>(&view));
 
-    view.refitOnRestore = IsIconic(window) != FALSE;
-    if (view.refitOnRestore) return;
-
-    const UINT dpi = GetDpiForWindow(window);
-    MONITORINFO monitor{sizeof(monitor)};
-    GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &monitor);
-    const RECT& work = monitor.rcWork;
-    const DWORD style = static_cast<DWORD>(GetWindowLongPtrW(window, GWL_STYLE)) & ~(WS_HSCROLL | WS_VSCROLL);
-    RECT frame{};
-    AdjustWindowRectExForDpi(&frame, style, FALSE, static_cast<DWORD>(GetWindowLongPtrW(window, GWL_EXSTYLE)), dpi);
-    const Fit fit = fitWindow(content, {frame.right - frame.left, frame.bottom - frame.top},
-                              {work.right - work.left, work.bottom - work.top},
+    const UINT dpi = GetDpiForWindow(panel);
+    const Fit fit = fitWindow(content, {}, available,
                               {GetSystemMetricsForDpi(SM_CXVSCROLL, dpi), GetSystemMetricsForDpi(SM_CYHSCROLL, dpi)});
-    ShowScrollBar(window, SB_HORZ, fit.horizontal);
-    ShowScrollBar(window, SB_VERT, fit.vertical);
-    RECT now{};
-    GetWindowRect(window, &now);
-    SetWindowPos(window, nullptr, std::max(work.left, std::min(now.left, work.right - fit.window.cx)),
-                 std::max(work.top, std::min(now.top, work.bottom - fit.window.cy)), fit.window.cx, fit.window.cy,
-                 SWP_NOZORDER | SWP_NOACTIVATE);
-    showPosition(window, view);
+    ShowScrollBar(panel, SB_HORZ, fit.horizontal);
+    ShowScrollBar(panel, SB_VERT, fit.vertical);
+    SetWindowPos(panel, nullptr, 0, 0, fit.window.cx, fit.window.cy, SWP_NOZORDER | SWP_NOACTIVATE);
+    showPosition(panel, view);
+    return fit.window;
 }
