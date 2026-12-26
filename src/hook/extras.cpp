@@ -238,7 +238,8 @@ bool iconsCentred() {
     return alignment != 0;
 }
 
-std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool floating, std::vector<Change>& changes) {
+std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool floating, double scale,
+                                  std::vector<Change>& changes) {
     FitParts parts;
     findFitParts(root, parts);
     if (!parts.repeater || !parts.tray) return std::nullopt;
@@ -257,13 +258,15 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
     for (int i = 0; i < count; ++i) add(VisualTreeHelper::GetChild(parts.repeater, i).try_as<FrameworkElement>());
     const size_t icons = elements.size();
     add(parts.tray);
-    if (!icons || elements.size() == icons) return std::nullopt;
+    const bool trayShown = parts.tray.Visibility() == Visibility::Visible &&
+                           (side ? parts.tray.ActualHeight() : parts.tray.ActualWidth()) > 0;
+    if (!icons || (trayShown && elements.size() == icons)) return std::nullopt;
 
     const double gap = floating ? kFloatGap : 0;
     const auto packed = pack(spans, length, gap + kFitPadding, iconsCentred());
     if (!packed) return std::nullopt;
     for (size_t i = 0; i < elements.size(); ++i) {
-        const double shift = std::round(packed->shifts[i]);
+        const double shift = std::round(packed->shifts[i] * scale) / scale;
         if (shift == 0) continue;
         changes.push_back({elements[i], UIElement::RenderTransformProperty(),
                            side ? Shift{0, shift} : Shift{shift, 0}});
@@ -353,7 +356,7 @@ void refresh() {
         const bool side = bounds.bottom - bounds.top > bounds.right - bounds.left;
         const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
         std::optional<Thickness> inset;
-        if (fit) inset = fitItems(root, side, floating, changes);
+        if (fit) inset = fitItems(root, side, floating, GetDpiForWindow(window) / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, changes);
     }
