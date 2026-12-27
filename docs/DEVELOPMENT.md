@@ -14,6 +14,65 @@
 | [decisions/](decisions/README.md) | Decision records |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | How to contribute |
 
+## Code map
+
+Where to find code, by folder. Each line names the file or pair of files.
+
+**src/app** (tray app, settings window and command line)
+
+- `main.cpp`: entry point (`wmain`), the tray app class, and the `attach` and `diagnose` commands.
+- `look_watch.h/.cpp`: watches for maximised and full-screen windows and theme changes.
+- `mouse_input.h/.cpp`: sends mouse and key input to taskbar buttons and inspects them through accessibility.
+- `reservations.h/.cpp`: reserves screen edge space with the Windows app bar API.
+- `restart_explorer.h/.cpp`: shuts down and restarts Windows Explorer.
+- `scroll_view.h/.cpp`: scrolling for the settings window panels.
+- `settings_window.h/.cpp`: the settings window, its controls and status text.
+- `startup.h/.cpp`: starts Sashbar at sign-in through a scheduled task.
+- `theme.h/.cpp`: colours and custom drawing for settings controls.
+- `resource.h`, `app.rc`, `app.ico`, `app.manifest`: resource IDs, icon and Windows manifest.
+
+**src/core** (shared logic, also used by tests)
+
+- `config.h/.cpp`: configuration types, and reading and writing the JSON file.
+- `extras.h/.cpp`: clock date format text for the extras.
+- `loaded_module.h/.cpp`: finds other copies of the DLL already loaded in Explorer.
+- `module_identity.h/.cpp`: builds an identity string for a loaded module.
+- `monitors.h/.cpp`: lists monitors and taskbars, and works out which edge a bar is on.
+- `mouse_shortcuts.h/.cpp`: wheel and double-click actions, and the window order for app buttons.
+- `scroll_math.h/.cpp`: scroll position arithmetic.
+- `shared_state.h/.cpp`: builds the state the app sends to the hook, for each display.
+- `startup_task.h/.cpp`: builds the XML for the sign-in task.
+- `taskbar_layout.h/.cpp`: table of tested private offsets for each `Taskbar.dll` build.
+- `taskbar_rules.h/.cpp`: crash guard, move check, and tray, network and clock sizing.
+- `windows_settings.h/.cpp`: reads, changes and restores the Windows taskbar registry settings.
+
+**src/hook** (the DLL that runs inside Explorer)
+
+- `hook.cpp`: applies state sent by the app, hides bars and keeps them on their own monitor.
+- `hook.def`: the functions the DLL exports.
+- `protocol.h`: constants and state structs shared by the app and the DLL.
+- `autohide.h/.cpp`: auto-hide choice and the space it leaves.
+- `combining.h/.cpp`: button combining for each bar.
+- `edges.h/.cpp`: bar edge, alignment and hidden state, through Windows settings objects.
+- `explorer_objects.h/.cpp`: reads Explorer's internal objects and their function tables.
+- `extras.h/.cpp`: clock, date and tray extras text and layout.
+- `registry.h/.cpp`: overrides the taskbar's registry reads.
+- `thickness.h/.cpp`: bar thickness for each bar.
+- `widths.h/.cpp`: bar widths, set on the XAML frames.
+- `fit_layout.h`: packs taskbar items into the bar length.
+- `frame.h`: finds the XAML frame of a bar.
+- `visible_part.h`: works out the visible part of a window rectangle on a monitor.
+
+**tests**
+
+- `core_tests.cpp`: automated tests for the core code and the pure helpers in `src/hook`.
+
+**tools**
+
+- `measure_resources.ps1`: measures Sashbar's memory and CPU use in test scenarios.
+- `taskbar_build.py`: downloads a Windows build, and prints its entry for `taskbar_layout.cpp`.
+- `requirements.txt`: Python packages that `taskbar_build.py` needs.
+
 ## Environment
 
 - 64-bit Windows 11
