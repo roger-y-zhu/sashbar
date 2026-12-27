@@ -6,6 +6,7 @@
 struct BarWidth {
     HWND bar;
     int width;
+    bool height = false;
 };
 
 bool isBarReady(HWND bar);

@@ -91,6 +91,7 @@ struct Bar {
     bool floating;
     bool fit;
     int alignment;
+    int iconSize;
 };
 
 struct State {
@@ -283,7 +284,7 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
 
 void findChanges(const DependencyObject& node, bool side, double opacity, bool floating,
                  const std::optional<Thickness>& inset, bool background, int narrowWidth, bool tray,
-                 std::vector<Change>& changes) {
+                 int iconSize, std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
     const bool compact = side && (extras.flags & kCompactClock);
     const wchar_t* const format = side ? extras.sideDateFormat : extras.dateFormat;
@@ -333,6 +334,10 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
                 changes.push_back({button, FrameworkElement::HeightProperty(), heightToStack(node)});
             }
         }
+        if (iconSize && name == L"Icon" && element.Width() > 0) {
+            changes.push_back({node, FrameworkElement::WidthProperty(), static_cast<double>(iconSize)});
+            changes.push_back({node, FrameworkElement::HeightProperty(), static_cast<double>(iconSize)});
+        }
         if ((extras.flags & kHideStart) && AutomationProperties::GetAutomationId(element) == L"StartButton") {
             changes.push_back({node, UIElement::VisibilityProperty(), Visibility::Collapsed});
             return;
@@ -348,7 +353,7 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
     const int count = VisualTreeHelper::GetChildrenCount(node);
     for (int i = 0; i < count; ++i) {
         findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, floating, inset, background, narrowWidth, tray,
-                    changes);
+                    iconSize, changes);
     }
 }
 
@@ -378,7 +383,7 @@ void refresh() {
     if (realign) state().fitAfter = GetTickCount64() + kRealignHoldMs;
     const bool settling = GetTickCount64() < state().fitAfter;
     for (const Bar& bar : state().bars) {
-        const auto& [window, root, opacity, sideWidth, floating, fit, alignment] = bar;
+        const auto& [window, root, opacity, sideWidth, floating, fit, alignment, iconSize] = bar;
         RECT bounds{};
         GetWindowRect(window, &bounds);
         const bool side = bounds.bottom - bounds.top > bounds.right - bounds.left;
@@ -387,7 +392,7 @@ void refresh() {
         const UINT dpi = GetDpiForWindow(window);
         if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
-        findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, changes);
+        findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, iconSize, changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
@@ -448,13 +453,13 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().watches.clear();
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
-    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment] : bars) {
+    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, iconSize] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
-        if (!extrasOn && !seeThrough && !narrow && !floating && !fit) continue;
+        if (!extrasOn && !seeThrough && !narrow && !floating && !fit && !iconSize) continue;
         const auto frame = frameOf(bar);
         if (!frame) continue;
         const auto root = rootOf(frame);
-        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth, floating, fit, alignment});
+        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth, floating, fit, alignment, iconSize});
         state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
             try {
                 refreshSoon();

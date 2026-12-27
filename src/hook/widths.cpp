@@ -25,6 +25,7 @@ constexpr size_t kSiteSearchSize = 0x100;
 
 struct Frame {
     winrt::weak_ref<FrameworkElement> element;
+    DependencyProperty property;
     double wanted;
     double fromWindows;
     int64_t token;
@@ -65,23 +66,26 @@ namespace {
 void keepWidth(Frame& frame) {
     const auto element = frame.element.get();
     if (!element) return;
-    const double width = element.Width();
+    const double width = winrt::unbox_value<double>(element.GetValue(frame.property));
     if (width == frame.wanted) return;
     frame.fromWindows = width;
-    if (!std::isnan(width)) element.Width(frame.wanted);
+    if (!std::isnan(width)) element.SetValue(frame.property, winrt::box_value(frame.wanted));
 }
 
 void release(Frame& frame) {
     const auto element = frame.element.get();
     if (!element) return;
-    element.UnregisterPropertyChangedCallback(FrameworkElement::WidthProperty(), frame.token);
-    if (element.Width() == frame.wanted) element.Width(frame.fromWindows);
+    element.UnregisterPropertyChangedCallback(frame.property, frame.token);
+    if (winrt::unbox_value<double>(element.GetValue(frame.property)) == frame.wanted) {
+        element.SetValue(frame.property, winrt::box_value(frame.fromWindows));
+    }
 }
 
-void hold(const FrameworkElement& element, int width) {
-    const auto frame = std::make_shared<Frame>(Frame{element, static_cast<double>(width), element.Width(), 0});
+void hold(const FrameworkElement& element, const DependencyProperty& property, int size) {
+    const double current = winrt::unbox_value<double>(element.GetValue(property));
+    const auto frame = std::make_shared<Frame>(Frame{element, property, static_cast<double>(size), current, 0});
     frame->token = element.RegisterPropertyChangedCallback(
-        FrameworkElement::WidthProperty(), [frame](const DependencyObject&, const DependencyProperty&) {
+        property, [frame](const DependencyObject&, const DependencyProperty&) {
             try {
                 keepWidth(*frame);
             } catch (...) {
@@ -101,20 +105,29 @@ bool isBarReady(HWND bar) try {
 }
 
 void overrideWidths(std::span<const BarWidth> widths) try {
-    std::vector<FrameworkElement> wanted;
-    for (const auto& [bar, width] : widths) {
+    std::vector<std::pair<FrameworkElement, DependencyProperty>> wanted;
+    for (const auto& [bar, width, height] : widths) {
         const auto element = frameOf(bar);
         if (!element) continue;
-        wanted.push_back(element);
-        const auto held = std::ranges::find_if(frames(), [&](const auto& frame) { return frame->element.get() == element; });
+        const auto property = height ? FrameworkElement::HeightProperty() : FrameworkElement::WidthProperty();
+        wanted.emplace_back(element, property);
+        const auto held = std::ranges::find_if(frames(), [&](const auto& frame) {
+            return frame->element.get() == element && frame->property == property;
+        });
         if (held == frames().end()) {
-            hold(element, width);
-        } else if (const double previous = std::exchange((*held)->wanted, width); element.Width() == previous) {
-            element.Width(width);
+            hold(element, property, width);
+        } else if (const double previous = std::exchange((*held)->wanted, width);
+                   winrt::unbox_value<double>(element.GetValue(property)) == previous) {
+            element.SetValue(property, winrt::box_value(static_cast<double>(width)));
         }
     }
     std::erase_if(frames(), [&](const auto& frame) {
-        if (std::ranges::find(wanted, frame->element.get()) != wanted.end()) return false;
+        const auto element = frame->element.get();
+        if (std::ranges::any_of(wanted, [&](const auto& other) {
+                return other.first == element && other.second == frame->property;
+            })) {
+            return false;
+        }
         release(*frame);
         return true;
     });

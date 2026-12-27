@@ -232,6 +232,14 @@ void releaseAgain() {
     if (--releasePasses <= 0) KillTimer(mainBar, kReleaseTimer);
 }
 
+int testValue(const wchar_t* name) {
+    DWORD value = 0;
+    DWORD size = sizeof(value);
+    const LSTATUS read =
+        RegGetValueW(HKEY_CURRENT_USER, L"Software\\SashbarHeightTest", name, RRF_RT_REG_DWORD, nullptr, &value, &size);
+    return read == ERROR_SUCCESS && value >= 16 && value <= 128 ? static_cast<int>(value) : 0;
+}
+
 bool applySettings() {
     if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
@@ -245,8 +253,13 @@ bool applySettings() {
         const BarState* settings = stateFor(bar);
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
+        RECT bounds{};
+        GetWindowRect(bar, &bounds);
+        const bool flat = bounds.right - bounds.left > bounds.bottom - bounds.top;
+        const int height = flat ? testValue(bar == mainBar ? L"Main" : L"Second") : 0;
         looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0, settings->fit != 0,
-                         settings->alignment});
+                         settings->alignment, height ? testValue(L"Icon") : 0});
+        if (height) widths.push_back({bar, height, true});
         if (settings->hidden) hidden.push_back({bar, settings->hidden});
         if (bar != mainBar && settings->alignment != kKeepAlignment) alignments.push_back({bar, settings->alignment});
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
