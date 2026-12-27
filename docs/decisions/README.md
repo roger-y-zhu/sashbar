@@ -23,3 +23,4 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0019](0019-settings-window.md) | List the displays in the settings window | Accepted |
 | [0020](0020-fit-the-taskbar-to-its-items.md) | Fit the taskbar to its items | Proposed |
 | [0021](0021-set-icons-and-buttons-per-display.md) | Set icons and buttons per display | Proposed |
+| [0022](0022-hide-when-maximised-and-per-display.md) | Hide the taskbar when maximised or per display | Accepted |

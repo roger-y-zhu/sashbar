@@ -25,14 +25,42 @@ void CALLBACK windowChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG
     pending = SetTimer(notified, LookWatch::kChangedTimer, kSettleMs, nullptr) != 0;
 }
 
-BOOL CALLBACK addMaximised(HWND window, LPARAM found) {
-    if (!IsWindowVisible(window) || !IsZoomed(window) || IsIconic(window)) return TRUE;
+bool isFullScreen(HWND window) {
+    if (GetWindowLongPtrW(window, GWL_STYLE) & (WS_CAPTION | WS_THICKFRAME)) return false;
+    RECT bounds{};
+    MONITORINFO monitor{sizeof(monitor)};
+    return GetWindowRect(window, &bounds) &&
+           GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor) &&
+           bounds.left <= monitor.rcMonitor.left && bounds.top <= monitor.rcMonitor.top &&
+           bounds.right >= monitor.rcMonitor.right && bounds.bottom >= monitor.rcMonitor.bottom;
+}
+
+struct Windows {
+    std::vector<HMONITOR> maximised;
+    std::vector<HMONITOR> covered;
+};
+
+bool isDesktop(HWND window) {
+    wchar_t name[16]{};
+    GetClassNameW(window, name, static_cast<int>(std::size(name)));
+    return wcscmp(name, L"WorkerW") == 0 || wcscmp(name, L"Progman") == 0;
+}
+
+BOOL CALLBACK addWindow(HWND window, LPARAM found) {
+    if (!IsWindowVisible(window) || IsIconic(window)) return TRUE;
+    const bool fullScreen = isFullScreen(window) && !isDesktop(window);
+    if (!fullScreen && !IsZoomed(window)) return TRUE;
     const LONG_PTR style = GetWindowLongPtrW(window, GWL_EXSTYLE);
-    if ((style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) && !(style & WS_EX_APPWINDOW)) return TRUE;
+    if ((style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) && !(style & WS_EX_APPWINDOW)) return TRUE;
     DWORD cloaked = 0;
     DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
     if (cloaked) return TRUE;
-    reinterpret_cast<std::vector<HMONITOR>*>(found)->push_back(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
+    auto& windows = *reinterpret_cast<Windows*>(found);
+    const HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    auto& other = fullScreen ? windows.maximised : windows.covered;
+    if (std::ranges::find(other, monitor) == other.end()) {
+        (fullScreen ? windows.covered : windows.maximised).push_back(monitor);
+    }
     return TRUE;
 }
 
@@ -93,7 +121,14 @@ bool LookWatch::refreshMaximised() {
     LookConditions now = conditions_;
     now.maximised.clear();
     if (!hooks_.empty()) {
-        EnumWindows(addMaximised, reinterpret_cast<LPARAM>(&now.maximised));
+        Windows windows;
+        EnumWindows(addWindow, reinterpret_cast<LPARAM>(&windows));
+        now.maximised = std::move(windows.maximised);
+        for (const HMONITOR covered : windows.covered) {
+            if (std::ranges::find(conditions_.maximised, covered) != conditions_.maximised.end()) {
+                now.maximised.push_back(covered);
+            }
+        }
         std::ranges::sort(now.maximised);
         const auto repeated = std::ranges::unique(now.maximised);
         now.maximised.erase(repeated.begin(), repeated.end());

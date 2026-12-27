@@ -20,7 +20,7 @@ For each monitor:
 - Make the taskbar background see-through. It can turn solid when a window is maximised.
 - Float the taskbar with rounded corners, shrink it to fit its items, move its icons and hide some of its buttons.
 
-Each monitor can also auto-hide its taskbar on any edge. Under **All displays**, you can turn on scrolling to change the volume, middle-clicking to close a window, a smaller clock, tighter tray icons or hiding the Start button.
+Each monitor can also auto-hide its taskbar on any edge, all the time or only while a window is maximised, or hide it completely. Under **All displays**, you can turn on scrolling to change the volume, middle-clicking to close a window, a smaller clock, tighter tray icons or hiding the Start button.
 
 **Reset to default** in the settings window undoes your changes and puts your Windows taskbar settings back to how they were before Sashbar.
 

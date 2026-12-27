@@ -1,7 +1,7 @@
 #pragma once
 #include <windows.h>
 
-inline constexpr wchar_t kStateName[] = L"Local\\Sashbar.State.11";
+inline constexpr wchar_t kStateName[] = L"Local\\Sashbar.State.12";
 inline constexpr wchar_t kApplyMessage[] = L"Sashbar.Apply";
 inline constexpr wchar_t kDetachMessage[] = L"Sashbar.Detach";
 inline constexpr LRESULT kAttached = 0x7461736B;
@@ -29,6 +29,7 @@ struct BarState {
     int fit;
     int alignment;
     int hidden;
+    int gone;
 };
 
 inline constexpr DWORD kCompactClock = 1;
@@ -48,4 +49,5 @@ struct SharedState {
     DWORD autoHide;
     BarState bars[kMaxBars];
     ExtraState extras;
+    int restoreHiding = -1;
 };

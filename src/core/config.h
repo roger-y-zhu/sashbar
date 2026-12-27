@@ -11,7 +11,7 @@
 enum class Edge { left = 0, top = 1, right = 2, bottom = 3 };
 
 enum class Combine { always = 0, whenFull = 1, never = 2 };
-enum class AutoHide { never = 0, always = 1 };
+enum class AutoHide { never = 0, always = 1, maximised = 2 };
 enum class Alignment { left = 0, centre = 1 };
 
 inline constexpr int kMinSideBarWidth = 48;
@@ -31,6 +31,7 @@ struct MonitorConfig {
     bool hideSearch = false;
     bool hideTaskView = false;
     bool hideWidgets = false;
+    bool hideTaskbar = false;
     bool operator==(const MonitorConfig&) const = default;
 };
 
