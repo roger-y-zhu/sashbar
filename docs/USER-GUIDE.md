@@ -4,7 +4,7 @@
 
 1. Download `sashbar-<version>.zip` from the [releases page](https://github.com/roger-y-zhu/sashbar/releases).
 2. Extract it to a folder you will keep, such as `%LOCALAPPDATA%\Programs\Sashbar`. Use a folder on this PC that only you can change, because Sashbar can run from it when you sign in.
-3. Run `sashbar.exe` and choose your settings. Each change applies straight away. A typed width applies when you press Enter or move to another setting.
+3. Run `sashbar.exe` and choose your settings. Each change applies straight away. A typed width or height applies when you press Enter or move to another setting.
 
 To open the settings again, select the Sashbar icon near the clock, which may be among the hidden icons, or run `sashbar.exe` again. Nothing is added to the Start menu.
 
@@ -16,7 +16,7 @@ If you move the folder, clear **Start when I sign in** and tick it again, becaus
 
 ## Upgrade
 
-**From a version you extracted:** clear **Start when I sign in**, so the old version does not start again. Right-click the tray icon and choose **Exit**, then sign out and back in, because Windows Explorer keeps `sashbar-hook.dll` in use. Extract the new zip over the old folder, run `sashbar.exe` and tick the box again if you used it.
+**From a version you extracted:** clear **Start when I sign in**, so the old version does not start again. Right-click the tray icon and choose **Exit and turn off custom changes**, then sign out and back in, because Windows Explorer keeps `sashbar-hook.dll` in use. Extract the new zip over the old folder, run `sashbar.exe` and tick the box again if you used it.
 
 **From 0.1.0, which has an installer:** uninstall it before you run the new version.
 
@@ -47,9 +47,9 @@ Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has 
 
 Select a display in the list on the left of the settings window. Under **Look**, move the **See-through** slider. At **Off** the taskbar looks as Windows draws it, and at 100% its background is fully clear. Icons and text stay solid. Tick **Solid when a window is maximised** to get the normal background back while a maximised window is on that display.
 
-**Blur** softens what shows through the taskbar, from Off to 60. It is greyed out while See-through is Off. **Tint colour** sets the colour of the bar. Choose Windows default, a colour you have picked, or **Choose a colour**. With no colour picked, the tint is dark or light to match your Windows theme. With See-through Off, or while a maximised window is on that display with **Solid when a window is maximised** ticked, a picked colour gives a solid bar in that colour.
+**Blur** softens what shows through the taskbar, from Off to 60. It and **Solid when a window is maximised** are greyed out while See-through is Off. **Tint colour** sets the colour of the bar: pick **Choose a colour** to set one, or **Windows default** to go back. A blurred bar with no colour picked is tinted dark or light to match your Windows theme. With See-through Off, or while a maximised window is on that display with **Solid when a window is maximised** ticked, a picked colour gives a solid bar in that colour.
 
-It works on a taskbar you have changed in no other way, and follows the **Use custom taskbar** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
+These work even if you change nothing else about the taskbar, and follow the **Use custom taskbar** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
 
 Clear taskbars can make text hard to read on a busy or light wallpaper. Lower the strength if so.
 
@@ -63,9 +63,9 @@ On a display's page, type a **Height** from 40 to 96 for a top or bottom taskbar
 
 ## Fit the taskbar to its items
 
-On a display's page, under **Look**, tick **Fit to items** to make its taskbar only as long as what is on it. It grows and shrinks as you open and close apps. It works with a taskbar on any edge, with or without **Floating**, and follows Windows' icon alignment. While a window is maximised on that display the taskbar is full length. It follows the **Use custom taskbar** box.
+On a display's page, under **Look**, tick **Fit to items** to make its taskbar only as long as what is on it. It grows and shrinks as you open and close apps. It works with a taskbar on any edge, with or without **Floating**, and follows that taskbar's **Alignment**. While a window is maximised on that display the taskbar is full length. It follows the **Use custom taskbar** box.
 
-The space beside a fitted taskbar still belongs to the taskbar, so clicking there does not reach the desktop.
+The space beside a fitted taskbar still belongs to the taskbar, so clicking there does not reach the desktop, and right-clicking there opens the taskbar menu.
 
 ## Icons and buttons
 
@@ -83,7 +83,7 @@ Each display has its own **Auto-hide** list:
 
 Tick **Hide this taskbar** to remove the taskbar from a display completely. At least one display keeps its taskbar, so the box is greyed on the last one. Hiding the main display's taskbar also hides the tray, including Sashbar's icon; start Sashbar again to open its settings. The Start menu and quick settings then open on the main display as usual.
 
-Both are off by default. The taskbars come back if Sashbar closes.
+Both are off by default. Hidden taskbars come back if Sashbar closes, except that the main display stays on Windows' own auto-hide if you chose **Always** for it.
 
 Start and Search follow Windows' own icon setting, so on a display with a different icon position they may open away from its icons.
 
@@ -100,7 +100,7 @@ Start and Search follow Windows' own icon setting, so on a display with a differ
 To remove Sashbar, do not just delete the folder: that leaves your changed Windows settings and the sign-in task behind.
 
 1. Select **Reset to default** in the settings window and confirm. This clears Sashbar's settings, puts your Windows settings back and stops Sashbar starting when you sign in.
-2. Right-click the tray icon and choose **Exit**.
+2. Right-click the tray icon and choose **Exit and turn off custom changes**.
 3. Sign out and back in, so Windows Explorer lets go of the DLL.
 4. Delete the folder. Delete `%LOCALAPPDATA%\Sashbar` too if you do not want to keep your settings.
 
@@ -140,5 +140,5 @@ Changes apply straight away. All except seconds, including the mouse shortcuts, 
 - When buttons are always combined, a side taskbar on another display shows only icons, even when it is wide.
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps. On a narrow side taskbar the tray icons stack and the date text shrinks. At a width of 48 the network and speaker icons lose a few pixels.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.
-- Connecting or disconnecting a display while the settings window is open clears a width you are still typing.
+- Connecting or disconnecting a display while the settings window is open clears a width or height you are still typing.
 - Icon size follows the taskbar height and cannot be set on its own. Margins cannot be changed.
