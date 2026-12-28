@@ -28,8 +28,10 @@ using winrt::Windows::UI::Xaml::DependencyProperty;
 using winrt::Windows::UI::Xaml::DispatcherTimer;
 using winrt::Windows::UI::Xaml::FrameworkElement;
 using winrt::Windows::UI::Xaml::UIElement;
+using winrt::Windows::UI::Xaml::VerticalAlignment;
 using winrt::Windows::UI::Xaml::Visibility;
 using winrt::Windows::UI::Xaml::Automation::AutomationProperties;
+using winrt::Windows::UI::Xaml::Controls::FontIcon;
 using winrt::Windows::UI::Xaml::Controls::ItemsPresenter;
 using winrt::Windows::UI::Xaml::Controls::TextBlock;
 using winrt::Windows::UI::Xaml::Controls::WrapGrid;
@@ -65,7 +67,8 @@ struct Shift {
     double y;
 };
 
-using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping, Thickness, Shift>;
+using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping, Thickness, Shift,
+                           VerticalAlignment>;
 
 struct Change {
     DependencyObject element;
@@ -141,6 +144,8 @@ bool write(const DependencyObject& element, const DependencyProperty& property, 
             transform.Y(shift->y);
             next = transform;
         }
+    } else if (const auto* aligned = std::get_if<VerticalAlignment>(&value)) {
+        next = unlessAlready(current, *aligned, VerticalAlignment::Stretch);
     } else {
         const winrt::hstring text = today(std::get<DateText>(value).format);
         if (!text.empty() && winrt::unbox_value_or<winrt::hstring>(current, L"") != text) next = winrt::box_value(text);
@@ -196,15 +201,21 @@ FrameworkElement ancestorNamed(DependencyObject node, std::wstring_view name) {
     return nullptr;
 }
 
-bool besideSearchText(const DependencyObject& icon) {
-    const auto parent = VisualTreeHelper::GetParent(icon);
-    if (!parent) return false;
-    const int count = VisualTreeHelper::GetChildrenCount(parent);
+bool hasShownText(const DependencyObject& node) {
+    if (const auto element = node.try_as<FrameworkElement>()) {
+        if (element.Visibility() != Visibility::Visible || node.try_as<FontIcon>()) return false;
+        if (node.try_as<TextBlock>()) return element.ActualWidth() > 0;
+    }
+    const int count = VisualTreeHelper::GetChildrenCount(node);
     for (int i = 0; i < count; ++i) {
-        const auto sibling = VisualTreeHelper::GetChild(parent, i).try_as<FrameworkElement>();
-        if (sibling && sibling.Name() == L"SearchIconLabelText") {
-            return sibling.Visibility() == Visibility::Visible && sibling.ActualWidth() > 0;
-        }
+        if (hasShownText(VisualTreeHelper::GetChild(node, i))) return true;
+    }
+    return false;
+}
+
+bool besideSearchText(DependencyObject node) {
+    while ((node = VisualTreeHelper::GetParent(node))) {
+        if (std::wstring_view{winrt::get_class_name(node)}.starts_with(L"SearchUx.")) return hasShownText(node);
     }
     return false;
 }
@@ -346,6 +357,9 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
                 changes.push_back({node, StackPanel::OrientationProperty(), Orientation::Vertical});
                 changes.push_back({button, FrameworkElement::HeightProperty(), heightToStack(node)});
             }
+        }
+        if (iconSize && winrt::get_class_name(element) == L"SystemTray.SystemTrayFrame") {
+            changes.push_back({node, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Center});
         }
         if (iconSize && name == L"Icon" && element.Width() > 0 && !besideSearchText(node)) {
             changes.push_back({node, FrameworkElement::WidthProperty(), static_cast<double>(iconSize)});

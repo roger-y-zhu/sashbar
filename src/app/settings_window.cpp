@@ -362,7 +362,7 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     const std::wstring heightLabel = L"&Height (" + std::to_wstring(kMinBarHeight) + L" to " +
                                      std::to_wstring(kMaxBarHeight) + L")";
     const std::wstring height = current && current->barHeight ? std::to_wstring(*current->barHeight) : L"";
-    controls.height = addEdit(bar, heightLabel.c_str(), height, ES_NUMBER, kHeight, 2, L"Windows default");
+    controls.height = addEdit(bar, heightLabel.c_str(), height, ES_NUMBER, kHeight, 3, L"Windows default");
     if (monitor.primary) {
         controls.alignment = addList(bar, L"&Alignment", {L"Left", L"Centre"});
         settings.windowsChoices.push_back({kAlignment, controls.alignment});
