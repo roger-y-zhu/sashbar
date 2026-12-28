@@ -51,6 +51,7 @@ constexpr double kNetworkRowHeight = 38;
 constexpr double kFloatGap = 4;
 constexpr double kFitPadding = 4;
 constexpr double kIndicatorGap = 3;
+constexpr double kWindowsIcon = 24;
 constexpr std::chrono::milliseconds kSettleTime{200};
 constexpr std::chrono::milliseconds kRealignTime{600};
 constexpr ULONGLONG kRealignHoldMs = 500;
@@ -273,7 +274,8 @@ void pinIndicators(const DependencyObject& node, const FrameworkElement& root, b
         const double thickness = side ? root.ActualWidth() : root.ActualHeight();
         const Span across = spanOf(element, root, !side);
         if (across.start < -1 || across.start + across.length > thickness + 1) return;
-        const double wanted = edgeShift(across, thickness, kFloatGap + kIndicatorGap);
+        const double wanted = edgeShift(
+            across, thickness, markerEdge(thickness, across.length, kWindowsIcon, kFloatGap + kIndicatorGap, kFloatGap));
         const double shift = std::round(wanted * scale) / scale;
         if (shift == 0) return;
         changes.push_back({node, UIElement::RenderTransformProperty(), side ? Shift{shift, 0} : Shift{0, shift}});

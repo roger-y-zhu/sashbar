@@ -22,6 +22,10 @@ inline double edgeShift(Span item, double barThickness, double edge) {
     return before <= after ? edge - before : after - edge;
 }
 
+inline double markerEdge(double barThickness, double marker, double icon, double preferred, double smallest) {
+    return std::clamp((barThickness - icon) / 2 - marker, smallest, preferred);
+}
+
 inline std::optional<Packed> pack(std::span<const Span> items, double barLength, double edge, bool centred) {
     double total = 0;
     for (const Span& item : items) total += item.length;
