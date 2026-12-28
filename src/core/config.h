@@ -28,8 +28,6 @@ struct MonitorConfig {
     std::optional<int> sideBarWidth;
     std::optional<Combine> combine;
     std::optional<int> seeThrough;
-    int blur = 0;
-    std::optional<unsigned> colour;
     bool solidWhenMaximised = false;
     bool floating = false;
     bool squareWhenMaximised = true;
@@ -42,6 +40,8 @@ struct MonitorConfig {
     bool hideWidgets = false;
     bool hideTaskbar = false;
     std::optional<int> barHeight;
+    int blur = 0;
+    std::optional<unsigned> colour;
     bool operator==(const MonitorConfig&) const = default;
 };
 

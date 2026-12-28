@@ -149,7 +149,7 @@ void testBlurAndColour() {
     const std::vector<MonitorInfo> monitors{{L"A", L"", L"\\\\.\\DISPLAY1", primary, {0, 0, 1920, 1080}, 96, true}};
     const std::vector<TaskbarInfo> bars{{nullptr, primary}};
     const auto plan = [&](const Config& chosen, const std::vector<HMONITOR>& maximised) {
-        return planState(chosen, monitors, bars, {}, false, L"dd/MM/yyyy", true, maximised);
+        return planState(chosen, monitors, bars, maximised, false, L"dd/MM/yyyy");
     };
 
     Config tinted{true, {{L"A"}}};
@@ -164,7 +164,8 @@ void testBlurAndColour() {
     const SharedState frosted = plan(blurred, {});
     CHECK(frosted.barCount == 1 && frosted.bars[0].blur == 20 && frosted.bars[0].colour == kKeepColour);
     blurred.monitors[0].solidWhenMaximised = true;
-    CHECK(plan(blurred, {primary}).barCount == 0);
+    const SharedState covered = plan(blurred, {primary});
+    CHECK(covered.barCount == 1 && covered.bars[0].seeThrough == 0 && covered.bars[0].blur == 0);
     blurred.enabled = false;
     CHECK(plan(blurred, {}).barCount == 0);
 }

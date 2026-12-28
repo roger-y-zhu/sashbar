@@ -10,6 +10,7 @@
 #include <winrt/Windows.UI.Xaml.Automation.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Data.h>
+#include <winrt/Windows.UI.Xaml.Media.Animation.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.UI.Xaml.Shapes.h>
 
@@ -41,6 +42,10 @@ using winrt::Windows::UI::Xaml::Data::BindingOperations;
 using winrt::Windows::UI::Xaml::Media::Brush;
 using winrt::Windows::UI::Xaml::Media::TranslateTransform;
 using winrt::Windows::UI::Xaml::Media::VisualTreeHelper;
+using winrt::Windows::UI::Xaml::Media::Animation::DiscreteObjectKeyFrame;
+using winrt::Windows::UI::Xaml::Media::Animation::KeyTimeHelper;
+using winrt::Windows::UI::Xaml::Media::Animation::ObjectAnimationUsingKeyFrames;
+using winrt::Windows::UI::Xaml::Media::Animation::Storyboard;
 using winrt::Windows::UI::Xaml::Shapes::Rectangle;
 using winrt::Windows::UI::Xaml::Shapes::Shape;
 using winrt::Windows::UI::Xaml::Thickness;
@@ -88,6 +93,8 @@ struct Held {
     IInspectable fromWindows;
     int64_t token = 0;
     bool writing = false;
+    Brush shown{nullptr};
+    Storyboard animation{nullptr};
 };
 
 struct Bar {
@@ -144,8 +151,6 @@ bool write(const DependencyObject& element, const DependencyProperty& property, 
         next = unlessAlready(current, *wrapping, TextWrapping::NoWrap);
     } else if (const auto* margin = std::get_if<Thickness>(&value)) {
         next = unlessAlready(current, *margin, Thickness{});
-    } else if (const auto* brush = std::get_if<Brush>(&value)) {
-        if (current.try_as<Brush>() != *brush) next = *brush;
     } else if (const auto* shift = std::get_if<Shift>(&value)) {
         const auto moved = current.try_as<TranslateTransform>();
         if (!moved || moved.X() != shift->x || moved.Y() != shift->y) {
@@ -164,13 +169,39 @@ bool write(const DependencyObject& element, const DependencyProperty& property, 
     return next != nullptr;
 }
 
+void animate(Held& held, const DependencyObject& element, const Brush& brush) {
+    DiscreteObjectKeyFrame frame;
+    frame.KeyTime(KeyTimeHelper::FromTimeSpan({}));
+    frame.Value(brush);
+    ObjectAnimationUsingKeyFrames keys;
+    keys.KeyFrames().Append(frame);
+    Storyboard::SetTarget(keys, element);
+    Storyboard::SetTargetProperty(keys, L"Fill");
+    Storyboard board;
+    board.Children().Append(keys);
+    if (held.animation) held.animation.Stop();
+    board.Begin();
+    held.shown = brush;
+    held.animation = board;
+}
+
 void update(Held& held, const DependencyObject& element) {
+    if (const auto* brush = std::get_if<Brush>(&held.value)) {
+        if (held.shown != *brush) animate(held, element, *brush);
+        return;
+    }
     held.writing = true;
     write(element, held.property, held.value);
     held.writing = false;
 }
 
 void hold(const Change& change) {
+    if (const auto* brush = std::get_if<Brush>(&change.value)) {
+        const auto painted = std::make_shared<Held>(Held{change.element, change.property, change.value, nullptr});
+        animate(*painted, change.element, *brush);
+        state().held.push_back(painted);
+        return;
+    }
     const auto held = std::make_shared<Held>(
         Held{change.element, change.property, change.value, change.element.ReadLocalValue(change.property)});
     write(change.element, change.property, held->value);
@@ -192,6 +223,10 @@ void hold(const Change& change) {
 void release(const Held& held) try {
     const auto element = held.element.get();
     if (!element) return;
+    if (held.animation) {
+        held.animation.Stop();
+        return;
+    }
     element.UnregisterPropertyChangedCallback(held.property, held.token);
     if (const auto bound = held.fromWindows.try_as<BindingExpression>()) {
         BindingOperations::SetBinding(element, held.property, bound.ParentBinding());

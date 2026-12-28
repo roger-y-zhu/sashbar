@@ -987,6 +987,11 @@ void resetToDefault() {
     watchMove();
 }
 
+void forgetChoosing(HWND list) {
+    const LRESULT count = SendMessageW(list, CB_GETCOUNT, 0, 0);
+    if (selectionOf(list) == count - 1) SendMessageW(list, CB_SETCURSEL, count - 2, 0);
+}
+
 std::optional<unsigned> pickColour(std::optional<unsigned> current) {
     static COLORREF custom[16]{};
     const auto swapped = [](unsigned value) { return RGB(value >> 16 & 0xFF, value >> 8 & 0xFF, value & 0xFF); };
@@ -1083,6 +1088,9 @@ void handleCommand(int id, int event) {
     if (id == kSeconds && event == BN_CLICKED) run(changeSeconds);
     if (id == kStartup && event == BN_CLICKED) run(changeStartup);
     if ((id == kList || id == kColour) && event == CBN_SELCHANGE && !settings.busy) applySoon();
+    if (id == kColour && (event == CBN_DROPDOWN || event == CBN_KILLFOCUS) && settings.display) {
+        forgetChoosing(settings.display->colour);
+    }
     if (id == kColour && event == CBN_CLOSEUP && !settings.busy) SetTimer(settings.window, kColourTimer, 0, nullptr);
     if ((id == kWidth || id == kHeight || id == kDateFormat) && event == EN_KILLFOCUS) run(applyChanges);
 }
