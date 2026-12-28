@@ -468,10 +468,12 @@ private:
         wake_.notify_one();
     }
 
+    bool fresh(POINT point) const { return PtInRect(&hit_.area, point) && GetTickCount64() - hitAt_ <= kHitLifetimeMs; }
+
     Hit cached(const Event& event, bool clicking) {
         std::unique_lock lock(mutex_);
         const bool covered = PtInRect(&hit_.area, event.point);
-        if (covered && GetTickCount64() - hitAt_ <= kHitLifetimeMs) {
+        if (fresh(event.point)) {
             hover_.reset();
             return hit_;
         }
@@ -612,6 +614,22 @@ private:
         return std::nullopt;
     }
 
+    Hit inspect(const Event& event, const Inspector& inspector) {
+        if (event.kind == Kind::wheel) {
+            const std::lock_guard lock(mutex_);
+            if (fresh(event.point)) return hit_;
+        }
+        const Hit hit = inspector.hit(event.point, event.bar ? event.bar : barAt(event.point));
+        {
+            const std::lock_guard lock(mutex_);
+            hit_ = hit;
+            hitAt_ = GetTickCount64();
+            ++lookups_;
+        }
+        answered_.notify_all();
+        return hit;
+    }
+
     void run(const Event& event, const Inspector& inspector, Actions& actions, DoubleClick& clicks) {
         if (event.kind == Kind::emptyClick &&
             !clicks.click(event.point, event.time, GetDoubleClickTime(),
@@ -623,14 +641,7 @@ private:
             return;
         }
         if (event.kind == Kind::hover && barAt(event.point) != event.bar) return;
-        const Hit hit = inspector.hit(event.point, event.bar ? event.bar : barAt(event.point));
-        {
-            const std::lock_guard lock(mutex_);
-            hit_ = hit;
-            hitAt_ = GetTickCount64();
-            ++lookups_;
-        }
-        answered_.notify_all();
+        const Hit hit = inspect(event, inspector);
         if (event.kind == Kind::wheel) actions.wheel(event, hit.target);
         if (event.kind == Kind::middlePress) {
             pressed_ = GetTickCount() - event.time <= kStaleClickMs ? hit.button : Button{};
