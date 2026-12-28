@@ -6,6 +6,7 @@
 #include "hook/fit_layout.h"
 #include "hook/frame.h"
 
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.UI.Xaml.Automation.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
@@ -279,6 +280,16 @@ double heightToStack(const DependencyObject& panel) {
     return stackedButtonHeight(total, rows);
 }
 
+FrameworkElement backgroundOf(const DependencyObject& node) {
+    const auto element = node.try_as<FrameworkElement>();
+    if (element && element.Name() == L"BackgroundFill") return element;
+    const int count = VisualTreeHelper::GetChildrenCount(node);
+    for (int i = 0; i < count; ++i) {
+        if (const auto found = backgroundOf(VisualTreeHelper::GetChild(node, i))) return found;
+    }
+    return nullptr;
+}
+
 struct FitParts {
     FrameworkElement repeater{nullptr};
     FrameworkElement tray{nullptr};
@@ -501,7 +512,8 @@ void refresh() {
         const UINT dpi = GetDpiForWindow(window);
         if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
-        const Fill fill = barFill(window, root, seeThrough, blur, colour);
+        const auto painted = backgroundOf(root);
+        const Fill fill = barFill(window, root, painted ? painted : root, seeThrough, blur, colour);
         findChanges(root, side, (100 - seeThrough) / 100.0, floating, radius, inset, false, narrowWidth, false,
                     side ? 0 : iconSize, fill, changes);
         if (floating && dpi) pinIndicators(root, root, side, dpi / 96.0, changes);
@@ -580,7 +592,8 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
             }
         }));
         if (!blur || colour != kKeepColour) continue;
-        state().themeWatches.push_back(root.ActualThemeChanged(winrt::auto_revoke, [](const FrameworkElement&, const IInspectable&) {
+        const auto painted = backgroundOf(root);
+        state().themeWatches.push_back((painted ? painted : root).ActualThemeChanged(winrt::auto_revoke, [](const FrameworkElement&, const IInspectable&) {
             try {
                 refreshSoon();
             } catch (...) {

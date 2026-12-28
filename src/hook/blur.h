@@ -9,5 +9,6 @@ struct Fill {
     bool opaque = false;
 };
 
-Fill barFill(HWND bar, const winrt::Windows::UI::Xaml::FrameworkElement& root, int seeThrough, int blur, int colour);
+Fill barFill(HWND bar, const winrt::Windows::UI::Xaml::FrameworkElement& root,
+             const winrt::Windows::UI::Xaml::FrameworkElement& background, int seeThrough, int blur, int colour);
 void forgetFills();

@@ -142,12 +142,12 @@ Color colourOf(unsigned rgb, uint8_t alpha) {
 
 }
 
-Fill barFill(HWND bar, const FrameworkElement& root, int seeThrough, int blur, int colour) try {
+Fill barFill(HWND bar, const FrameworkElement& root, const FrameworkElement& background, int seeThrough, int blur, int colour) try {
     if (!blur && colour == kKeepColour) {
         made().erase(bar);
         return {};
     }
-    const unsigned themed = root.ActualTheme() == ElementTheme::Light ? kLightTint : kDarkTint;
+    const unsigned themed = background.ActualTheme() == ElementTheme::Light ? kLightTint : kDarkTint;
     const unsigned rgb = colour == kKeepColour ? themed : static_cast<unsigned>(colour);
     const auto alpha = static_cast<uint8_t>(blur ? (100 - seeThrough) * 255 / 100 : 255);
     const Look look{blur, colourOf(rgb, alpha)};

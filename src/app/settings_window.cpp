@@ -420,7 +420,7 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
         addSlider(look, L"See-throu&gh", L"See-through", kSlider, 100, strength, strengthText(strength));
     const int blur = current ? current->blur : 0;
     std::tie(controls.blur, controls.blurValue) = addSlider(look, L"B&lur", L"Blur", kBlur, kMaxBlur, blur, blurText(blur));
-    controls.colour = addList(look, L"Colo&ur", {}, kColour);
+    controls.colour = addList(look, L"T&int colour", {}, kColour);
     showColour(controls.colour, current ? current->colour : std::nullopt);
     controls.solid = addCheck(look, L"Solid when a window is ma&ximised", kSwitch, current && current->solidWhenMaximised);
 
@@ -840,7 +840,10 @@ void readDisplay(Config& config, const DisplayControls& controls) {
     monitor.seeThrough = strength > 0 ? std::optional(strength) : std::nullopt;
     monitor.solidWhenMaximised = strength > 0 && isChecked(controls.solid);
     monitor.blur = positionOf(controls.blur);
-    if (selectionOf(controls.colour) == 0) monitor.colour.reset();
+    if (selectionOf(controls.colour) == 0) {
+        monitor.colour.reset();
+        if (SendMessageW(controls.colour, CB_GETCOUNT, 0, 0) > 2) showColour(controls.colour, std::nullopt);
+    }
     if (monitor == (previous ? *previous : MonitorConfig{controls.id})) return;
     const auto saved = std::find_if(config.monitors.begin(), config.monitors.end(),
                                     [&](const auto& other) { return other.id == controls.id; });
