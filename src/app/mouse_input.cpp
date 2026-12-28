@@ -487,7 +487,7 @@ private:
         urgent_ = clicking;
         wake_.notify_one();
         const auto before = lookups_;
-        const auto found = [&] { return lookups_ != before && PtInRect(&hit_.area, event.point); };
+        const auto found = [&] { return lookups_ != before && fresh(event.point); };
         if (clicking && unansweredAt_ != lookups_) {
             if (answered_.wait_for(lock, kClickLookupLimit, found)) return hit_;
             unansweredAt_ = lookups_;
