@@ -28,7 +28,9 @@ struct Frame {
     DependencyProperty property;
     double wanted;
     double fromWindows;
+    HWND horizontalOnly;
     int64_t token;
+    winrt::event_token resized;
 };
 
 std::vector<std::shared_ptr<Frame>>& frames() {
@@ -63,10 +65,23 @@ FrameworkElement frameOf(HWND bar) {
 
 namespace {
 
-void keepWidth(Frame& frame) {
+bool onSide(HWND bar) {
+    RECT bounds{};
+    return GetWindowRect(bar, &bounds) && bounds.bottom - bounds.top > bounds.right - bounds.left;
+}
+
+void keepSize(Frame& frame) {
     const auto element = frame.element.get();
     if (!element) return;
     const double width = winrt::unbox_value<double>(element.GetValue(frame.property));
+    if (frame.horizontalOnly && onSide(frame.horizontalOnly)) {
+        if (width == frame.wanted) {
+            element.SetValue(frame.property, winrt::box_value(frame.fromWindows));
+        } else {
+            frame.fromWindows = width;
+        }
+        return;
+    }
     if (width == frame.wanted) return;
     frame.fromWindows = width;
     if (!std::isnan(width)) element.SetValue(frame.property, winrt::box_value(frame.wanted));
@@ -76,23 +91,32 @@ void release(Frame& frame) {
     const auto element = frame.element.get();
     if (!element) return;
     element.UnregisterPropertyChangedCallback(frame.property, frame.token);
+    if (frame.horizontalOnly) element.SizeChanged(frame.resized);
     if (winrt::unbox_value<double>(element.GetValue(frame.property)) == frame.wanted) {
         element.SetValue(frame.property, winrt::box_value(frame.fromWindows));
     }
 }
 
-void hold(const FrameworkElement& element, const DependencyProperty& property, int size) {
+void hold(const FrameworkElement& element, const DependencyProperty& property, int size, HWND horizontalOnly) {
     const double current = winrt::unbox_value<double>(element.GetValue(property));
-    const auto frame = std::make_shared<Frame>(Frame{element, property, static_cast<double>(size), current, 0});
+    const auto frame = std::make_shared<Frame>(Frame{element, property, static_cast<double>(size), current, horizontalOnly, 0, {}});
     frame->token = element.RegisterPropertyChangedCallback(
         property, [frame](const DependencyObject&, const DependencyProperty&) {
             try {
-                keepWidth(*frame);
+                keepSize(*frame);
             } catch (...) {
             }
         });
+    if (horizontalOnly) {
+        frame->resized = element.SizeChanged([frame](const auto&, const auto&) {
+            try {
+                keepSize(*frame);
+            } catch (...) {
+            }
+        });
+    }
     frames().push_back(frame);
-    keepWidth(*frame);
+    keepSize(*frame);
 }
 
 }
@@ -115,10 +139,13 @@ void overrideSizes(std::span<const BarSize> sizes) try {
             return frame->element.get() == element && frame->property == property;
         });
         if (held == frames().end()) {
-            hold(element, property, size);
-        } else if (const double previous = std::exchange((*held)->wanted, size);
-                   winrt::unbox_value<double>(element.GetValue(property)) == previous) {
-            element.SetValue(property, winrt::box_value(static_cast<double>(size)));
+            hold(element, property, size, height ? bar : nullptr);
+        } else {
+            if (const double previous = std::exchange((*held)->wanted, size);
+                winrt::unbox_value<double>(element.GetValue(property)) == previous) {
+                element.SetValue(property, winrt::box_value(static_cast<double>(size)));
+            }
+            keepSize(**held);
         }
     }
     std::erase_if(frames(), [&](const auto& frame) {

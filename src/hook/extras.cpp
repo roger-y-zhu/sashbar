@@ -405,7 +405,7 @@ void refresh() {
         const UINT dpi = GetDpiForWindow(window);
         if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
-        findChanges(root, side, opacity, floating, radius, inset, false, narrowWidth, false, iconSize, changes);
+        findChanges(root, side, opacity, floating, radius, inset, false, narrowWidth, false, side ? 0 : iconSize, changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
