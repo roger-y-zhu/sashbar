@@ -1,5 +1,6 @@
 #include "hook/blur.h"
 
+#include <d2d1_1.h>
 #include <d2d1effects.h>
 #include <windows.graphics.effects.interop.h>
 #include <winrt/Windows.Foundation.h>
