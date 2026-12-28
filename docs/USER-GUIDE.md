@@ -43,9 +43,11 @@ With combined buttons, middle-click to close and cycling only work when Windows 
 
 Like the custom widths, the shortcuts stay off on a taskbar version Sashbar has not been tested with. They have no effect while a window running as administrator is in front.
 
-## See-through taskbars
+## See-through, blur and colour
 
 Select a display in the list on the left of the settings window. Under **Look**, move the **See-through** slider. At **Off** the taskbar looks as Windows draws it, and at 100% its background is fully clear. Icons and text stay solid. Tick **Solid when a window is maximised** to get the normal background back while a maximised window is on that display.
+
+**Blur** softens what shows through the taskbar, from Off to 60. It is greyed out while See-through is Off. **Tint colour** sets the colour of the bar. Choose Windows default, a colour you have picked, or **Choose a colour**. With no colour picked, the tint is dark or light to match your Windows theme. With See-through Off, or while a maximised window is on that display with **Solid when a window is maximised** ticked, a picked colour gives a solid bar in that colour.
 
 It works on a taskbar you have changed in no other way, and follows the **Use custom taskbar** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
 
@@ -112,7 +114,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Heights, widths, see-through, floating and fitted taskbars, hidden buttons, and separate positions, icons and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom heights and widths, separate settings for other displays, hidden buttons and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
+Heights, widths, see-through, blur and colour, floating and fitted taskbars, hidden buttons, and separate positions, icons and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom heights and widths, separate settings for other displays, hidden buttons and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
 
 ### Moving the taskbar
 
