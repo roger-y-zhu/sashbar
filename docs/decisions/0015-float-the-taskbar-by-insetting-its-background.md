@@ -21,5 +21,6 @@ One choice per display, off by default. The gap is 4 and the corner radius 8 unl
 ## Consequences
 
 - The window and the space reserved for it keep their size.
+- The open-app marker is moved so that it sits 3 units inside the floating background, on any edge and at any bar size.
 - A hidden taskbar leaves its sliver at the screen edge, inside the gap, so nothing should show there while it is hidden.
 - The element names are private to Windows. If they change, the taskbar stays as Windows draws it.

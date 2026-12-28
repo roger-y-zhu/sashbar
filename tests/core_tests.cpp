@@ -115,6 +115,14 @@ void testFloating() {
     }
 }
 
+void testEdgeShift() {
+    CHECK(edgeShift({40, 3}, 48, 7) == -2);
+    CHECK(edgeShift({5, 3}, 100, 7) == 2);
+    CHECK(edgeShift({92, 3}, 100, 7) == -2);
+    CHECK(edgeShift({38, 3}, 48, 7) == 0);
+    CHECK(edgeShift({40, 3}, 96, 7) == -46);
+}
+
 void testFit() {
     Config config{true, {{L"A"}, {L"B"}}};
     config.monitors[1].fit = true;
@@ -748,6 +756,7 @@ int main() try {
     testPacking();
     testSeeThrough();
     testFloating();
+    testEdgeShift();
     testFit();
     testIconsAndButtons();
     testConfigFile();
