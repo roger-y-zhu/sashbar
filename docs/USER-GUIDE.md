@@ -139,4 +139,4 @@ Changes apply straight away. All except seconds, including the mouse shortcuts, 
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps. On a narrow side taskbar the tray icons stack and the date text shrinks. At a width of 48 the network and speaker icons lose a few pixels.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.
 - Connecting or disconnecting a display while the settings window is open clears a width you are still typing.
-- Icon size and margins cannot be changed.
+- Icon size follows the taskbar height and cannot be set on its own. Margins cannot be changed.
