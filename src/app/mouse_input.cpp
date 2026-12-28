@@ -617,12 +617,15 @@ private:
     Hit inspect(const Event& event, const Inspector& inspector) {
         if (event.kind == Kind::wheel) {
             const std::lock_guard lock(mutex_);
-            if (fresh(event.point)) return hit_;
+            const bool onElement = hit_.target == TaskbarTarget::appButton || hit_.target == TaskbarTarget::other;
+            const bool unmoved = event.point.x == hitPoint_.x && event.point.y == hitPoint_.y;
+            if (fresh(event.point) && (onElement || unmoved)) return hit_;
         }
         const Hit hit = inspector.hit(event.point, event.bar ? event.bar : barAt(event.point));
         {
             const std::lock_guard lock(mutex_);
             hit_ = hit;
+            hitPoint_ = event.point;
             hitAt_ = GetTickCount64();
             ++lookups_;
         }
@@ -678,6 +681,7 @@ private:
     std::optional<unsigned> unansweredAt_;
     bool stopping_ = false;
     Hit hit_;
+    POINT hitPoint_{};
     ULONGLONG hitAt_ = 0;
 
     DWORD hookThreadId_ = 0;
