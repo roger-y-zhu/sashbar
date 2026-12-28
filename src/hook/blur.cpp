@@ -35,6 +35,7 @@ constexpr DWORD kAcrylic = 1;
 constexpr DWORD kBackdrop = 2;
 constexpr DWORD kHostBackdrop = 3;
 constexpr DWORD kMaxAmount = 100;
+constexpr Color kFailed{255, 255, 0, 0};
 
 struct Look {
     DWORD mode = 0;
@@ -94,7 +95,7 @@ Color colourOf(DWORD argb) {
 
 struct BlurBrush : XamlCompositionBrushBaseT<BlurBrush> {
     BlurBrush(const Compositor& owner, const Look& wanted) : compositor(owner), look(wanted) {
-        FallbackColor(colourOf(look.tint));
+        FallbackColor(kFailed);
     }
 
     void OnConnected() try {
@@ -121,7 +122,7 @@ struct BlurBrush : XamlCompositionBrushBaseT<BlurBrush> {
     }
 
     void ShowFailure() try {
-        CompositionBrush(compositor.CreateColorBrush({255, 255, 0, 0}));
+        CompositionBrush(compositor.CreateColorBrush(kFailed));
     } catch (...) {
     }
 
@@ -155,6 +156,13 @@ DWORD testValue(const wchar_t* name) {
     return read == ERROR_SUCCESS ? value : 0;
 }
 
+Brush failedFill() try {
+    static auto& red = *new Brush{winrt::Windows::UI::Xaml::Media::SolidColorBrush{kFailed}};
+    return red;
+} catch (...) {
+    return nullptr;
+}
+
 }
 
 Brush testFill(HWND bar, const FrameworkElement& root) try {
@@ -162,23 +170,24 @@ Brush testFill(HWND bar, const FrameworkElement& root) try {
     if (look.mode < kAcrylic || look.mode > kHostBackdrop) return nullptr;
     Made& entry = made()[bar];
     if (entry.brush && entry.look == look) return entry.brush;
-    entry.look = look;
+    entry.brush = nullptr;
     if (look.mode == kAcrylic) {
         AcrylicBrush acrylic;
         const Color tint = colourOf(look.tint);
         acrylic.BackgroundSource(AcrylicBackgroundSource::HostBackdrop);
         acrylic.TintColor({255, tint.R, tint.G, tint.B});
         acrylic.TintOpacity(tint.A / 255.0);
-        acrylic.FallbackColor({255, tint.R, tint.G, tint.B});
+        acrylic.FallbackColor(kFailed);
         entry.brush = acrylic;
     } else {
         const auto compositor =
             winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(root).Compositor();
         entry.brush = winrt::make<BlurBrush>(compositor, look);
     }
+    entry.look = look;
     return entry.brush;
 } catch (...) {
-    return nullptr;
+    return failedFill();
 }
 
 void forgetTestFills() { made().clear(); }
