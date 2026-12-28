@@ -75,7 +75,7 @@ void keepSize(Frame& frame) {
     if (!element) return;
     const double width = winrt::unbox_value<double>(element.GetValue(frame.property));
     if (frame.horizontalOnly && onSide(frame.horizontalOnly)) {
-        if (width == frame.wanted) {
+        if (width == frame.wanted && width != frame.fromWindows) {
             element.SetValue(frame.property, winrt::box_value(frame.fromWindows));
         } else {
             frame.fromWindows = width;
