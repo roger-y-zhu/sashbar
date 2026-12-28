@@ -93,6 +93,14 @@ int parseWidth(double value) {
     return static_cast<int>(value);
 }
 
+int parseHeight(double value) {
+    if (value != std::floor(value) || value < kMinBarHeight || value > kMaxBarHeight) {
+        throw std::runtime_error("'barHeight' must be a whole number from " + std::to_string(kMinBarHeight) + " to " +
+                                 std::to_string(kMaxBarHeight));
+    }
+    return static_cast<int>(value);
+}
+
 int parseSeeThrough(double value) {
     if (value != std::floor(value) || value < 1 || value > 100) {
         throw std::runtime_error("'seeThrough' must be a whole number from 1 to 100");
@@ -154,6 +162,7 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
         if (findIn(monitors, monitor.id)) throw std::runtime_error("a monitor is listed twice");
         if (object.HasKey(L"edge")) monitor.edge = parseEdge(object.GetNamedString(L"edge"));
         if (object.HasKey(L"sideBarWidth")) monitor.sideBarWidth = parseWidth(object.GetNamedNumber(L"sideBarWidth"));
+        if (object.HasKey(L"barHeight")) monitor.barHeight = parseHeight(object.GetNamedNumber(L"barHeight"));
         if (object.HasKey(L"combine")) monitor.combine = parseCombine(object.GetNamedString(L"combine"));
         if (object.HasKey(L"seeThrough")) monitor.seeThrough = parseSeeThrough(object.GetNamedNumber(L"seeThrough"));
         monitor.solidWhenMaximised = object.GetNamedBoolean(L"solidWhenMaximised", false);
@@ -176,6 +185,7 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
         object.Insert(L"id", JsonValue::CreateStringValue(monitor.id));
         if (monitor.edge) object.Insert(L"edge", JsonValue::CreateStringValue(edgeName(*monitor.edge)));
         if (monitor.sideBarWidth) object.Insert(L"sideBarWidth", JsonValue::CreateNumberValue(*monitor.sideBarWidth));
+        if (monitor.barHeight) object.Insert(L"barHeight", JsonValue::CreateNumberValue(*monitor.barHeight));
         if (monitor.combine) {
             object.Insert(L"combine", JsonValue::CreateStringValue(kCombineNames[static_cast<int>(*monitor.combine)]));
         }

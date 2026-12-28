@@ -55,6 +55,10 @@ Clear taskbars can make text hard to read on a busy or light wallpaper. Lower th
 
 On a display's page, under **Look**, tick **Floating** to lift its taskbar off the screen edge and round its corners. **Corner radius** sets how round they are, from 0 (square) to 20; it starts at 8. With **Square when a window is maximised** ticked, as it is by default, the taskbar goes back to its normal shape while a maximised window is on that display. Floating works with a taskbar on any edge. Windows keeps the same space free for the taskbar; only its background is drawn smaller. It follows the **Use custom taskbar** box.
 
+## Taller or shorter taskbar
+
+On a display's page, type a **Height** from 40 to 96 for a top or bottom taskbar, then press Enter. Above 48 the icons grow too, up to 32. Leave the box empty for Windows' own height. It follows the **Use custom taskbar** box.
+
 ## Fit the taskbar to its items
 
 On a display's page, under **Look**, tick **Fit to items** to make its taskbar only as long as what is on it. It grows and shrinks as you open and close apps. It works with a taskbar on any edge, with or without **Floating**, and follows Windows' icon alignment. While a window is maximised on that display the taskbar is full length. It follows the **Use custom taskbar** box.
@@ -108,7 +112,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Widths, see-through, floating and fitted taskbars, hidden buttons, and separate positions, icons and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths, separate settings for other displays, hidden buttons and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
+Heights, widths, see-through, floating and fitted taskbars, hidden buttons, and separate positions, icons and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom heights and widths, separate settings for other displays, hidden buttons and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
 
 ### Moving the taskbar
 
@@ -135,4 +139,4 @@ Changes apply straight away. All except seconds, including the mouse shortcuts, 
 - Labels are cut short on narrow taskbars. At a width of 80, "Search" wraps. On a narrow side taskbar the tray icons stack and the date text shrinks. At a width of 48 the network and speaker icons lose a few pixels.
 - Identical displays are hard to tell apart in the settings window, which can only add which one is the main display and where each one sits. Two identical displays on the same side look the same.
 - Connecting or disconnecting a display while the settings window is open clears a width you are still typing.
-- Icon size and margins cannot be changed.
+- Icon size follows the taskbar height and cannot be set on its own. Margins cannot be changed.

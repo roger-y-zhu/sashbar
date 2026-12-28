@@ -13,6 +13,7 @@ struct BarLook {
     bool fit = false;
     int alignment = kKeepAlignment;
     int radius = 0;
+    int iconSize = 0;
 };
 
 void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras);

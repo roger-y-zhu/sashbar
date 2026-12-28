@@ -10,6 +10,7 @@
 #include "core/module_identity.h"
 #include "core/monitors.h"
 #include "core/taskbar_layout.h"
+#include "core/taskbar_rules.h"
 #include "core/windows_settings.h"
 #include "hook/autohide.h"
 #include "hook/combining.h"
@@ -66,7 +67,9 @@ bool readState() {
         valid = copy.size == sizeof(copy) && copy.barCount <= kMaxBars && copy.restoreHiding >= kKeepHiding &&
                 copy.restoreHiding <= 1;
         for (DWORD i = 0; valid && i < copy.barCount; ++i) {
-            valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
+            valid = (copy.bars[i].height == kKeepHeight ||
+                     (copy.bars[i].height >= kMinBarHeight && copy.bars[i].height <= kMaxBarHeight)) &&
+                    copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
                     copy.bars[i].seeThrough <= 100 && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1 &&
                     copy.bars[i].floating >= 0 && copy.bars[i].floating <= 1 && copy.bars[i].radius >= 0 &&
                     copy.bars[i].radius <= kMaxRadius && copy.bars[i].fit >= 0 && copy.bars[i].fit <= 1 && copy.bars[i].alignment >= kKeepAlignment && copy.bars[i].alignment <= 1 &&
@@ -235,7 +238,7 @@ void releaseAgain() {
 bool applySettings() {
     if (!state.autoHide) allowAutoHideOnAnyEdge(false);
     std::vector<BarEdge> edges;
-    std::vector<BarWidth> widths;
+    std::vector<BarSize> sizes;
     std::vector<BarAlignment> alignments;
     std::vector<BarHidden> hidden;
     std::vector<BarLook> looks;
@@ -246,18 +249,19 @@ bool applySettings() {
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
         looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0, settings->fit != 0,
-                         settings->alignment, settings->radius});
+                         settings->alignment, settings->radius, iconSizeFor(settings->height)});
+        if (settings->height != kKeepHeight) sizes.push_back({bar, settings->height, true});
         if (settings->hidden) hidden.push_back({bar, settings->hidden});
         if (bar != mainBar && settings->alignment != kKeepAlignment) alignments.push_back({bar, settings->alignment});
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
         if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
-        if (settings->width != kKeepWidth) widths.push_back({bar, settings->width});
+        if (settings->width != kKeepWidth) sizes.push_back({bar, settings->width});
     };
     add(mainBar);
     for (const HWND bar : secondaryBars()) add(bar);
-    keepThicknessPerBar(!edges.empty() || !widths.empty());
+    keepThicknessPerBar(!edges.empty() || !sizes.empty());
     overrideBarSettings(mainBar, edges, alignments, hidden);
-    overrideWidths(widths);
+    overrideSizes(sizes);
     overrideExtras(looks, state.extras);
     overrideCombining(combining);
     hideBars();

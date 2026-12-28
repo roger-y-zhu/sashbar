@@ -54,6 +54,7 @@ constexpr int kSeconds = 20;
 constexpr int kSlider = 21;
 constexpr int kLine = 22;
 constexpr int kRadius = 23;
+constexpr int kHeight = 24;
 constexpr int kConfirmReset = 100;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
@@ -69,6 +70,7 @@ struct DisplayControls {
     bool primary = false;
     HWND edge{};
     HWND width{};
+    HWND height{};
     HWND alignment{};
     HWND combine{};
     HWND autoHide{};
@@ -357,6 +359,10 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
                                std::to_wstring(kMaxSideBarWidth) + L")";
     const std::wstring width = current && current->sideBarWidth ? std::to_wstring(*current->sideBarWidth) : L"";
     controls.width = addEdit(bar, label.c_str(), width, ES_NUMBER, kWidth, 3, L"Windows default");
+    const std::wstring heightLabel = L"&Height (" + std::to_wstring(kMinBarHeight) + L" to " +
+                                     std::to_wstring(kMaxBarHeight) + L")";
+    const std::wstring height = current && current->barHeight ? std::to_wstring(*current->barHeight) : L"";
+    controls.height = addEdit(bar, heightLabel.c_str(), height, ES_NUMBER, kHeight, 3, L"Windows default");
     if (monitor.primary) {
         controls.alignment = addList(bar, L"&Alignment", {L"Left", L"Centre"});
         settings.windowsChoices.push_back({kAlignment, controls.alignment});
@@ -552,6 +558,7 @@ void updateFields() {
         EnableWindow(controls.hideTaskView, enabled);
         EnableWindow(controls.hideWidgets, enabled);
         EnableWindow(controls.width, enabled && movable && (edge == Edge::left || edge == Edge::right));
+        EnableWindow(controls.height, enabled && !side);
         EnableWindow(controls.floating, enabled);
         const bool floating = enabled && isChecked(controls.floating);
         EnableWindow(controls.square, floating);
@@ -774,6 +781,17 @@ void readDisplay(Config& config, const DisplayControls& controls) {
     } else {
         settings.problem = L"Width " + text + L" not applied (" + controls.name + L"). Use " +
                            std::to_wstring(kMinSideBarWidth) + L" to " + std::to_wstring(kMaxSideBarWidth) +
+                           L", or leave it empty.";
+    }
+    const std::wstring tall = textOf(controls.height);
+    const int height = _wtoi(tall.c_str());
+    if (tall.empty()) {
+        monitor.barHeight.reset();
+    } else if (height >= kMinBarHeight && height <= kMaxBarHeight) {
+        monitor.barHeight = height;
+    } else {
+        settings.problem = L"Height " + tall + L" not applied (" + controls.name + L"). Use " +
+                           std::to_wstring(kMinBarHeight) + L" to " + std::to_wstring(kMaxBarHeight) +
                            L", or leave it empty.";
     }
     if (controls.combine) {
@@ -1006,7 +1024,7 @@ void handleCommand(int id, int event) {
     if (id == kSeconds && event == BN_CLICKED) run(changeSeconds);
     if (id == kStartup && event == BN_CLICKED) run(changeStartup);
     if (id == kList && event == CBN_SELCHANGE && !settings.busy) applySoon();
-    if ((id == kWidth || id == kDateFormat) && event == EN_KILLFOCUS) run(applyChanges);
+    if ((id == kWidth || id == kHeight || id == kDateFormat) && event == EN_KILLFOCUS) run(applyChanges);
 }
 
 void slide(HWND slider, int request) {

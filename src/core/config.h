@@ -16,6 +16,8 @@ enum class Alignment { left = 0, centre = 1 };
 
 inline constexpr int kMinSideBarWidth = 48;
 inline constexpr int kMaxSideBarWidth = 400;
+inline constexpr int kMinBarHeight = 40;
+inline constexpr int kMaxBarHeight = 96;
 inline constexpr int kDefaultCornerRadius = 8;
 inline constexpr int kMaxCornerRadius = 20;
 
@@ -36,6 +38,7 @@ struct MonitorConfig {
     bool hideTaskView = false;
     bool hideWidgets = false;
     bool hideTaskbar = false;
+    std::optional<int> barHeight;
     bool operator==(const MonitorConfig&) const = default;
 };
 

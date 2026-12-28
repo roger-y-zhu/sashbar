@@ -75,6 +75,41 @@ void testConfig() {
     }
 }
 
+void testBarHeight() {
+    CHECK(parseConfig(monitorJson(R"(,"barHeight":40)")).monitors[0].barHeight == 40);
+    CHECK(parseConfig(monitorJson(R"(,"barHeight":96)")).monitors[0].barHeight == 96);
+    CHECK(!parseConfig(monitorJson("")).monitors[0].barHeight);
+    for (const char* bad : {R"(,"barHeight":39)", R"(,"barHeight":97)", R"(,"barHeight":48.5)", R"(,"barHeight":"60")"}) {
+        CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
+    }
+    Config saved{true, {{L"A"}}};
+    saved.monitors[0].barHeight = 60;
+    CHECK(parseConfig(serialiseConfig(saved)) == saved);
+
+    CHECK(iconSizeFor(0) == 0 && iconSizeFor(40) == 0 && iconSizeFor(48) == 0);
+    CHECK(iconSizeFor(56) == 28 && iconSizeFor(64) == 32 && iconSizeFor(96) == 32);
+
+    const HMONITOR primary = reinterpret_cast<HMONITOR>(1);
+    const HMONITOR other = reinterpret_cast<HMONITOR>(2);
+    const std::vector<MonitorInfo> monitors{{L"A", L"", L"\\\\.\\DISPLAY1", primary, {0, 0, 1920, 1080}, 96, true},
+                                            {L"B", L"", L"\\\\.\\DISPLAY2", other, {1920, 0, 3840, 1080}, 96, false}};
+    std::vector<TaskbarInfo> bars{{nullptr, primary}, {nullptr, other}};
+    const auto plan = [&](const Config& config) { return planState(config, monitors, bars, {}, false, L"dd/MM/yyyy"); };
+
+    Config tall{true, {{L"A"}, {L"B"}}};
+    tall.monitors[1].barHeight = 72;
+    const SharedState second = plan(tall);
+    CHECK(second.barCount == 1 && second.bars[0].height == 72);
+    tall.monitors[1].edge = Edge::left;
+    CHECK(plan(tall).bars[0].height == kKeepHeight);
+
+    tall.monitors[1].edge = {};
+    bars[0].edge = Edge::right;
+    CHECK(plan(tall).barCount == 0);
+    tall.monitors[1].edge = Edge::top;
+    CHECK(plan(tall).bars[0].height == 72);
+}
+
 void testSeeThrough() {
     const Config config{true, {{L"A", {}, {}, {}, 1}, {L"B", {}, {}, {}, 100, true}}};
     CHECK(parseConfig(serialiseConfig(config)) == config);
@@ -121,6 +156,9 @@ void testEdgeShift() {
     CHECK(edgeShift({92, 3}, 100, 7) == -2);
     CHECK(edgeShift({38, 3}, 48, 7) == 0);
     CHECK(edgeShift({64, 3}, 96, 7) == 22);
+    CHECK(markerEdge(40, 3, 24, 7, 4) == 5);
+    CHECK(markerEdge(48, 3, 24, 7, 4) == 7);
+    CHECK(markerEdge(32, 3, 24, 7, 4) == 4);
 }
 
 void testFit() {
@@ -754,6 +792,7 @@ int main() try {
     winrt::init_apartment();
     testConfig();
     testPacking();
+    testBarHeight();
     testSeeThrough();
     testFloating();
     testEdgeShift();
