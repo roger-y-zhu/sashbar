@@ -157,8 +157,11 @@ DWORD testValue(const wchar_t* name) {
 }
 
 Brush failedFill() try {
-    static auto& red = *new Brush{winrt::Windows::UI::Xaml::Media::SolidColorBrush{kFailed}};
-    return red;
+    struct Kept {
+        Brush brush{winrt::Windows::UI::Xaml::Media::SolidColorBrush{kFailed}};
+    };
+    static const Kept& red = *new Kept;
+    return red.brush;
 } catch (...) {
     return nullptr;
 }
