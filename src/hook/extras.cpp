@@ -48,6 +48,7 @@ constexpr double kTrayIconWidth = 24;
 constexpr double kNetworkRowHeight = 38;
 constexpr double kFloatGap = 4;
 constexpr double kFitPadding = 4;
+constexpr double kIndicatorGap = 3;
 constexpr std::chrono::milliseconds kSettleTime{200};
 constexpr std::chrono::milliseconds kRealignTime{600};
 constexpr ULONGLONG kRealignHoldMs = 500;
@@ -235,6 +236,27 @@ Span spanOf(const FrameworkElement& element, const FrameworkElement& root, bool 
     return {side ? at.Y : at.X, side ? element.ActualHeight() : element.ActualWidth()};
 }
 
+void pinIndicators(const DependencyObject& node, const FrameworkElement& root, bool side, double scale,
+                   std::vector<Change>& changes) {
+    const auto element = node.try_as<FrameworkElement>();
+    if (element && element.Name() == L"RunningIndicator") {
+        const double width = element.ActualWidth();
+        const double height = element.ActualHeight();
+        if (element.Visibility() != Visibility::Visible || width <= 0 || height <= 0) return;
+        if (side ? width >= height : height >= width) return;
+        const double thickness = side ? root.ActualWidth() : root.ActualHeight();
+        const Span across = spanOf(element, root, !side);
+        if (across.start < -1 || across.start + across.length > thickness + 1) return;
+        const double wanted = edgeShift(across, thickness, kFloatGap + kIndicatorGap);
+        const double shift = std::round(wanted * scale) / scale;
+        if (shift == 0) return;
+        changes.push_back({node, UIElement::RenderTransformProperty(), side ? Shift{shift, 0} : Shift{0, shift}});
+        return;
+    }
+    const int count = VisualTreeHelper::GetChildrenCount(node);
+    for (int i = 0; i < count; ++i) pinIndicators(VisualTreeHelper::GetChild(node, i), root, side, scale, changes);
+}
+
 bool iconsCentred() {
     DWORD alignment = 1;
     DWORD size = sizeof(alignment);
@@ -388,6 +410,7 @@ void refresh() {
         if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         findChanges(root, side, opacity, floating, radius, inset, false, narrowWidth, false, changes);
+        if (floating && dpi) pinIndicators(root, root, side, dpi / 96.0, changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
