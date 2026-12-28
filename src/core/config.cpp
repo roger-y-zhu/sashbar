@@ -100,6 +100,13 @@ int parseSeeThrough(double value) {
     return static_cast<int>(value);
 }
 
+int parseRadius(double value) {
+    if (value != std::floor(value) || value < 0 || value > kMaxCornerRadius) {
+        throw std::runtime_error("'cornerRadius' must be a whole number from 0 to " + std::to_string(kMaxCornerRadius));
+    }
+    return static_cast<int>(value);
+}
+
 Extras parseExtras(const JsonObject& object) {
     Extras extras;
     extras.compactClock = object.GetNamedBoolean(L"compactClock", false);
@@ -151,6 +158,8 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
         if (object.HasKey(L"seeThrough")) monitor.seeThrough = parseSeeThrough(object.GetNamedNumber(L"seeThrough"));
         monitor.solidWhenMaximised = object.GetNamedBoolean(L"solidWhenMaximised", false);
         monitor.floating = object.GetNamedBoolean(L"floating", false);
+        monitor.squareWhenMaximised = object.GetNamedBoolean(L"squareWhenMaximised", true);
+        if (object.HasKey(L"cornerRadius")) monitor.cornerRadius = parseRadius(object.GetNamedNumber(L"cornerRadius"));
         monitor.fit = object.GetNamedBoolean(L"fit", false);
         if (object.HasKey(L"autoHide")) monitor.autoHide = parseAutoHide(object.GetNamedString(L"autoHide"));
         if (object.HasKey(L"alignment")) monitor.alignment = parseAlignment(object.GetNamedString(L"alignment"));
@@ -173,6 +182,10 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
         if (monitor.seeThrough) object.Insert(L"seeThrough", JsonValue::CreateNumberValue(*monitor.seeThrough));
         if (monitor.solidWhenMaximised) object.Insert(L"solidWhenMaximised", JsonValue::CreateBooleanValue(true));
         if (monitor.floating) object.Insert(L"floating", JsonValue::CreateBooleanValue(true));
+        if (!monitor.squareWhenMaximised) object.Insert(L"squareWhenMaximised", JsonValue::CreateBooleanValue(false));
+        if (monitor.cornerRadius != kDefaultCornerRadius) {
+            object.Insert(L"cornerRadius", JsonValue::CreateNumberValue(monitor.cornerRadius));
+        }
         if (monitor.fit) object.Insert(L"fit", JsonValue::CreateBooleanValue(true));
         if (monitor.autoHide) {
             object.Insert(L"autoHide", JsonValue::CreateStringValue(kAutoHideNames[static_cast<int>(*monitor.autoHide)]));

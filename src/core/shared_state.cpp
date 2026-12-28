@@ -5,6 +5,8 @@
 
 #include "core/extras.h"
 
+static_assert(kMaxCornerRadius == kMaxRadius);
+
 namespace {
 
 bool contains(const std::vector<HMONITOR>& monitors, HMONITOR wanted) {
@@ -133,12 +135,6 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         wcsncpy_s(next.extras.dateFormat, clockDateFormat(wide, shortDate).c_str(), _TRUNCATE);
         wcsncpy_s(next.extras.sideDateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
     }
-    Edge mainEdge = Edge::bottom;
-    for (const auto& monitor : monitors) {
-        for (const auto& bar : bars) {
-            if (monitor.primary && bar.monitor == monitor.handle) mainEdge = bar.edge;
-        }
-    }
     for (const auto& monitor : monitors) {
         const auto* settings = config.find(monitor.id);
         const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
@@ -151,10 +147,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         }
         const bool gone = taskbarHidden(config, monitors, monitor, onAllDisplays);
         int alignment = kKeepAlignment;
-        if (!monitor.primary && settings && settings->alignment) {
-            const Edge drawn = settings->edge.value_or(mainEdge);
-            if (drawn == Edge::top || drawn == Edge::bottom) alignment = static_cast<int>(*settings->alignment);
-        }
+        if (!monitor.primary && settings && settings->alignment) alignment = static_cast<int>(*settings->alignment);
         const int hidden = !settings ? 0
                                      : (settings->hideSearch ? kHideSearch : 0) |
                                            (settings->hideTaskView ? kHideTaskView : 0) |
@@ -175,7 +168,8 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const bool isMaximised = std::ranges::find(maximised, monitor.handle) != maximised.end();
         bar.seeThrough = seeThroughFor(settings, isMaximised, standDown);
         bar.autoHide = hiding;
-        bar.floating = settings && settings->floating;
+        bar.floating = settings && settings->floating && !(settings->squareWhenMaximised && isMaximised);
+        bar.radius = bar.floating ? settings->cornerRadius : 0;
         bar.fit = settings && settings->fit && !isMaximised;
         bar.alignment = alignment;
         bar.hidden = hidden;

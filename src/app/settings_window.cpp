@@ -10,6 +10,7 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -52,6 +53,7 @@ constexpr int kSwitch = 19;
 constexpr int kSeconds = 20;
 constexpr int kSlider = 21;
 constexpr int kLine = 22;
+constexpr int kRadius = 23;
 constexpr int kConfirmReset = 100;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
@@ -67,11 +69,14 @@ struct DisplayControls {
     bool primary = false;
     HWND edge{};
     HWND width{};
-    HWND icons{};
+    HWND alignment{};
     HWND combine{};
     HWND autoHide{};
     HWND hideTaskbar{};
     HWND floating{};
+    HWND square{};
+    HWND radius{};
+    HWND radiusValue{};
     HWND fit{};
     HWND strength{};
     HWND strengthValue{};
@@ -304,10 +309,25 @@ void addSharedCombining(Column& column, const wchar_t* label) {
 
 std::wstring strengthText(int strength) { return strength ? std::to_wstring(strength) + L"%" : L"Off"; }
 
-int strengthOf(HWND slider) { return static_cast<int>(SendMessageW(slider, TBM_GETPOS, 0, 0)); }
+int positionOf(HWND slider) { return static_cast<int>(SendMessageW(slider, TBM_GETPOS, 0, 0)); }
 
 std::wstring pageName(size_t index) {
     return L"Display " + std::to_wstring(index + 1) + (settings.displays[index].primary ? L" (main)" : L"");
+}
+
+std::pair<HWND, HWND> addSlider(Column& column, const wchar_t* label, const wchar_t* name, int id, int maximum, int value,
+                                const std::wstring& text) {
+    addLabel(column, label);
+    const HWND slider = add(TRACKBAR_CLASSW, L"", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, column.x + kLabelWidth, column.y,
+                            kFieldWidth - 44, 28, id);
+    describe(slider, name, column.section);
+    themeControl(slider);
+    SendMessageW(slider, TBM_SETRANGE, FALSE, MAKELPARAM(0, maximum));
+    SendMessageW(slider, TBM_SETPAGESIZE, 0, std::max(1, maximum / 10));
+    SendMessageW(slider, TBM_SETPOS, TRUE, value);
+    const HWND shown = add(WC_STATICW, text.c_str(), SS_RIGHT, column.x + kColumnWidth - 40, column.y + 4, 40, 20);
+    column.y += kRow;
+    return {slider, shown};
 }
 
 int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
@@ -338,12 +358,12 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     const std::wstring width = current && current->sideBarWidth ? std::to_wstring(*current->sideBarWidth) : L"";
     controls.width = addEdit(bar, label.c_str(), width, ES_NUMBER, kWidth, 3, L"Windows default");
     if (monitor.primary) {
-        controls.icons = addList(bar, L"&Icons", {L"Left", L"Centre"});
-        settings.windowsChoices.push_back({kAlignment, controls.icons});
+        controls.alignment = addList(bar, L"&Alignment", {L"Left", L"Centre"});
+        settings.windowsChoices.push_back({kAlignment, controls.alignment});
     } else {
-        controls.icons = addList(bar, L"&Icons", {L"Same as main display", L"Left", L"Centre"});
+        controls.alignment = addList(bar, L"&Alignment", {L"Same as main display", L"Left", L"Centre"});
         const WPARAM selected = current && current->alignment ? static_cast<WPARAM>(*current->alignment) + 1 : 0;
-        SendMessageW(controls.icons, CB_SETCURSEL, selected, 0);
+        SendMessageW(controls.alignment, CB_SETCURSEL, selected, 0);
     }
     if (monitor.primary) {
         settings.windowsChoices.push_back(
@@ -363,19 +383,15 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
                                        : Column{left, bar.y + 12, controls.name};
     addHeading(look, L"Look");
     controls.floating = addCheck(look, L"&Floating", kSwitch, current && current->floating);
+    controls.square = addCheck(look, L"S&quare when a window is maximised", kSwitch,
+                               !current || current->squareWhenMaximised);
+    const int radius = current ? current->cornerRadius : kDefaultCornerRadius;
+    std::tie(controls.radius, controls.radiusValue) =
+        addSlider(look, L"Corner &radius", L"Corner radius", kRadius, kMaxCornerRadius, radius, std::to_wstring(radius));
     controls.fit = addCheck(look, L"Fi&t to items", kSwitch, current && current->fit);
     const int strength = current ? current->seeThrough.value_or(0) : 0;
-    addLabel(look, L"See-throu&gh");
-    controls.strength = add(TRACKBAR_CLASSW, L"", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, look.x + kLabelWidth, look.y,
-                            kFieldWidth - 44, 28, kSlider);
-    describe(controls.strength, L"See-through", controls.name);
-    themeControl(controls.strength);
-    SendMessageW(controls.strength, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
-    SendMessageW(controls.strength, TBM_SETPAGESIZE, 0, 10);
-    SendMessageW(controls.strength, TBM_SETPOS, TRUE, strength);
-    controls.strengthValue = add(WC_STATICW, strengthText(strength).c_str(), SS_RIGHT, look.x + kColumnWidth - 40, look.y + 4,
-                                 40, 20);
-    look.y += kRow;
+    std::tie(controls.strength, controls.strengthValue) =
+        addSlider(look, L"See-throu&gh", L"See-through", kSlider, 100, strength, strengthText(strength));
     controls.solid = addCheck(look, L"Solid when a window is ma&ximised", kSwitch, current && current->solidWhenMaximised);
 
     look.y += 12;
@@ -494,6 +510,18 @@ void updateStatus() {
     NotifyWinEvent(EVENT_OBJECT_LIVEREGIONCHANGED, status, OBJID_CLIENT, CHILDID_SELF);
 }
 
+void renameChoice(HWND list, int index, const wchar_t* text) {
+    wchar_t current[32]{};
+    if (SendMessageW(list, CB_GETLBTEXTLEN, index, 0) < static_cast<LRESULT>(std::size(current))) {
+        SendMessageW(list, CB_GETLBTEXT, index, reinterpret_cast<LPARAM>(current));
+    }
+    if (wcscmp(current, text) == 0) return;
+    const LRESULT selected = selectionOf(list);
+    SendMessageW(list, CB_DELETESTRING, index, 0);
+    SendMessageW(list, CB_INSERTSTRING, index, reinterpret_cast<LPARAM>(text));
+    SendMessageW(list, CB_SETCURSEL, selected, 0);
+}
+
 void updateFields() {
     const bool enabled = isChecked(settings.enabled);
     const bool movable = !settings.moving.ignored();
@@ -517,16 +545,20 @@ void updateFields() {
         const Edge edge = static_cast<Edge>(selected > 0 ? selected - 1 : mainPosition);
         if (controls.edge) EnableWindow(controls.edge, enabled && movable);
         if (controls.combine) EnableWindow(controls.combine, enabled);
-        const bool horizontal = edge == Edge::top || edge == Edge::bottom;
-        EnableWindow(controls.icons, horizontal && (controls.primary || enabled));
+        const bool side = edge == Edge::left || edge == Edge::right;
+        renameChoice(controls.alignment, controls.primary ? 0 : 1, side ? L"Top" : L"Left");
+        EnableWindow(controls.alignment, controls.primary || enabled);
         EnableWindow(controls.hideSearch, enabled);
         EnableWindow(controls.hideTaskView, enabled);
         EnableWindow(controls.hideWidgets, enabled);
         EnableWindow(controls.width, enabled && movable && (edge == Edge::left || edge == Edge::right));
         EnableWindow(controls.floating, enabled);
+        const bool floating = enabled && isChecked(controls.floating);
+        EnableWindow(controls.square, floating);
+        EnableWindow(controls.radius, floating);
         EnableWindow(controls.fit, enabled);
         EnableWindow(controls.strength, enabled);
-        EnableWindow(controls.solid, enabled && strengthOf(controls.strength) > 0);
+        EnableWindow(controls.solid, enabled && positionOf(controls.strength) > 0);
     }
     for (const auto& [box, member] : settings.shared.extras) EnableWindow(box, enabled);
     for (const auto& [box, member] : settings.shared.mouse) EnableWindow(box, enabled);
@@ -749,7 +781,7 @@ void readDisplay(Config& config, const DisplayControls& controls) {
         monitor.combine = selected > 0 ? std::optional(static_cast<Combine>(selected - 1)) : std::nullopt;
     }
     if (!controls.primary) {
-        const LRESULT selected = selectionOf(controls.icons);
+        const LRESULT selected = selectionOf(controls.alignment);
         monitor.alignment = selected > 0 ? std::optional(static_cast<Alignment>(selected - 1)) : std::nullopt;
     }
     monitor.hideTaskbar = isChecked(controls.hideTaskbar);
@@ -757,8 +789,10 @@ void readDisplay(Config& config, const DisplayControls& controls) {
     monitor.hideTaskView = isChecked(controls.hideTaskView);
     monitor.hideWidgets = isChecked(controls.hideWidgets);
     monitor.floating = isChecked(controls.floating);
+    monitor.squareWhenMaximised = isChecked(controls.square);
+    monitor.cornerRadius = positionOf(controls.radius);
     monitor.fit = isChecked(controls.fit);
-    const int strength = strengthOf(controls.strength);
+    const int strength = positionOf(controls.strength);
     monitor.seeThrough = strength > 0 ? std::optional(strength) : std::nullopt;
     monitor.solidWhenMaximised = strength > 0 && isChecked(controls.solid);
     if (monitor == (previous ? *previous : MonitorConfig{controls.id})) return;
@@ -975,9 +1009,16 @@ void handleCommand(int id, int event) {
     if ((id == kWidth || id == kDateFormat) && event == EN_KILLFOCUS) run(applyChanges);
 }
 
-void slideStrength(HWND slider, int request) {
-    if (!settings.display || slider != settings.display->strength) return;
-    SetWindowTextW(settings.display->strengthValue, strengthText(strengthOf(slider)).c_str());
+void slide(HWND slider, int request) {
+    if (!settings.display) return;
+    const auto& controls = *settings.display;
+    if (slider == controls.strength) {
+        SetWindowTextW(controls.strengthValue, strengthText(positionOf(slider)).c_str());
+    } else if (slider == controls.radius) {
+        SetWindowTextW(controls.radiusValue, std::to_wstring(positionOf(slider)).c_str());
+    } else {
+        return;
+    }
     updateFields();
     if (request == TB_ENDTRACK) run(applyChanges);
 }
@@ -1051,7 +1092,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             return 0;
         case WM_HSCROLL:
             if (!lParam) break;
-            slideStrength(reinterpret_cast<HWND>(lParam), LOWORD(wParam));
+            slide(reinterpret_cast<HWND>(lParam), LOWORD(wParam));
             return 0;
         case WM_NOTIFY: {
             const auto& header = *reinterpret_cast<const NMHDR*>(lParam);

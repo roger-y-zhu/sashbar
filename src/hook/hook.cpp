@@ -68,8 +68,8 @@ bool readState() {
         for (DWORD i = 0; valid && i < copy.barCount; ++i) {
             valid = copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
                     copy.bars[i].seeThrough <= 100 && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1 &&
-                    copy.bars[i].floating >= 0 && copy.bars[i].floating <= 1 && copy.bars[i].fit >= 0 &&
-                    copy.bars[i].fit <= 1 && copy.bars[i].alignment >= kKeepAlignment && copy.bars[i].alignment <= 1 &&
+                    copy.bars[i].floating >= 0 && copy.bars[i].floating <= 1 && copy.bars[i].radius >= 0 &&
+                    copy.bars[i].radius <= kMaxRadius && copy.bars[i].fit >= 0 && copy.bars[i].fit <= 1 && copy.bars[i].alignment >= kKeepAlignment && copy.bars[i].alignment <= 1 &&
                     copy.bars[i].hidden >= 0 && copy.bars[i].hidden <= (kHideSearch | kHideTaskView | kHideWidgets) && copy.bars[i].gone >= 0 &&
                     copy.bars[i].gone <= 1;
         }
@@ -246,7 +246,7 @@ bool applySettings() {
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
         looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0, settings->fit != 0,
-                         settings->alignment});
+                         settings->alignment, settings->radius});
         if (settings->hidden) hidden.push_back({bar, settings->hidden});
         if (bar != mainBar && settings->alignment != kKeepAlignment) alignments.push_back({bar, settings->alignment});
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
