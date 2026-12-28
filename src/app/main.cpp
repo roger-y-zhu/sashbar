@@ -380,6 +380,7 @@ private:
             if (!supported_ || !config.enabled || !settings) continue;
             looks |= settings->seeThrough.has_value();
             maximised |= (settings->seeThrough && settings->solidWhenMaximised) || settings->fit ||
+                         (settings->floating && settings->squareWhenMaximised) ||
                          settings->autoHide == AutoHide::maximised;
         }
         looks_.watch(window_, looks, maximised);

@@ -99,7 +99,18 @@ void testFloating() {
     CHECK(parseConfig(serialiseConfig(config)) == config);
     CHECK(serialiseConfig(Config{true, {{L"A"}}}).find("floating") == std::string::npos);
     CHECK(!parseConfig(monitorJson("")).monitors[0].floating);
-    for (const char* bad : {R"(,"floating":1)", R"(,"floating":"true")"}) {
+    CHECK(parseConfig(monitorJson("")).monitors[0].squareWhenMaximised);
+    CHECK(parseConfig(monitorJson("")).monitors[0].cornerRadius == kDefaultCornerRadius);
+    config.monitors[1].squareWhenMaximised = false;
+    config.monitors[1].cornerRadius = 0;
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    const std::string plain = serialiseConfig(Config{true, {{L"A"}}});
+    CHECK(plain.find("squareWhenMaximised") == std::string::npos);
+    CHECK(plain.find("cornerRadius") == std::string::npos);
+    CHECK(parseConfig(monitorJson(R"(,"cornerRadius":20)")).monitors[0].cornerRadius == 20);
+    for (const char* bad : {R"(,"floating":1)", R"(,"floating":"true")", R"(,"squareWhenMaximised":1)",
+                            R"(,"cornerRadius":-1)", R"(,"cornerRadius":21)", R"(,"cornerRadius":4.5)",
+                            R"(,"cornerRadius":"8")"}) {
         CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
     }
 }
@@ -440,6 +451,14 @@ void testPlannedState() {
     CHECK(lifted.barCount == 1 && lifted.bars[0].floating == 1);
     CHECK(std::wstring_view(lifted.bars[0].device) == L"\\\\.\\DISPLAY1");
     CHECK(planState(floating, monitors, {}, {}, false, L"dd/MM/yyyy").barCount == 0);
+    CHECK(lifted.bars[0].radius == kDefaultCornerRadius);
+    floating.monitors[0].cornerRadius = 16;
+    CHECK(planState(floating, monitors, bars, {monitors[1].handle}, false, L"dd/MM/yyyy").bars[0].radius == 16);
+    const SharedState squared = planState(floating, monitors, bars, {monitors[0].handle}, false, L"dd/MM/yyyy");
+    CHECK(squared.barCount == 1 && squared.bars[0].floating == 0 && squared.bars[0].radius == 0);
+    floating.monitors[0].squareWhenMaximised = false;
+    const SharedState kept = planState(floating, monitors, bars, {monitors[0].handle}, false, L"dd/MM/yyyy");
+    CHECK(kept.barCount == 1 && kept.bars[0].floating == 1 && kept.bars[0].radius == 16);
     floating.enabled = false;
     CHECK(planState(floating, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
 
@@ -463,7 +482,7 @@ void testPlannedState() {
     CHECK(leftward.barCount == 1 && leftward.bars[0].alignment == static_cast<int>(Alignment::left));
     CHECK(std::wstring_view(leftward.bars[0].device) == L"\\\\.\\DISPLAY2");
     aligned.monitors[1].edge = Edge::right;
-    CHECK(planState(aligned, monitors, bars, {}, false, L"dd/MM/yyyy").bars[0].alignment == kKeepAlignment);
+    CHECK(planState(aligned, monitors, bars, {}, false, L"dd/MM/yyyy").bars[0].alignment == static_cast<int>(Alignment::left));
 
     Config hidden{true, {{L"A"}, {L"B"}}};
     hidden.monitors[0].hideSearch = true;

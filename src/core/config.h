@@ -16,6 +16,8 @@ enum class Alignment { left = 0, centre = 1 };
 
 inline constexpr int kMinSideBarWidth = 48;
 inline constexpr int kMaxSideBarWidth = 400;
+inline constexpr int kDefaultCornerRadius = 8;
+inline constexpr int kMaxCornerRadius = 20;
 
 struct MonitorConfig {
     std::wstring id;
@@ -25,6 +27,8 @@ struct MonitorConfig {
     std::optional<int> seeThrough;
     bool solidWhenMaximised = false;
     bool floating = false;
+    bool squareWhenMaximised = true;
+    int cornerRadius = kDefaultCornerRadius;
     bool fit = false;
     std::optional<AutoHide> autoHide;
     std::optional<Alignment> alignment;
