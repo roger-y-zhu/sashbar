@@ -17,12 +17,12 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0012](0012-auto-hide-on-every-edge.md) | Lift Windows' bottom-only limit on auto-hide | Accepted, scope changed by 0018 |
 | [0013](0013-use-the-polyform-noncommercial-licence.md) | Use the PolyForm Noncommercial licence | Accepted |
 | [0014](0014-see-through-taskbars.md) | Make taskbars see-through by fading their background | Accepted |
-| [0015](0015-float-the-taskbar-by-insetting-its-background.md) | Float the taskbar by drawing its background smaller | Proposed |
+| [0015](0015-float-the-taskbar-by-insetting-its-background.md) | Float the taskbar by drawing its background smaller | Accepted |
 | [0016](0016-rely-on-windows-update-for-the-movable-taskbar.md) | Rely on Windows Update for the movable taskbar | Accepted |
-| [0018](0018-auto-hide-per-display.md) | Choose auto-hide for each display | Proposed |
+| [0018](0018-auto-hide-per-display.md) | Choose auto-hide for each display | Accepted |
 | [0019](0019-settings-window.md) | List the displays in the settings window | Accepted |
-| [0020](0020-fit-the-taskbar-to-its-items.md) | Fit the taskbar to its items | Proposed |
-| [0021](0021-set-icons-and-buttons-per-display.md) | Set icons and buttons per display | Proposed |
+| [0020](0020-fit-the-taskbar-to-its-items.md) | Fit the taskbar to its items | Accepted |
+| [0021](0021-set-icons-and-buttons-per-display.md) | Set icons and buttons per display | Accepted |
 | [0022](0022-hide-when-maximised-and-per-display.md) | Hide the taskbar when maximised or per display | Accepted |
-| [0023](0023-set-the-height-of-top-and-bottom-taskbars.md) | Set the height of top and bottom taskbars | Proposed |
+| [0023](0023-set-the-height-of-top-and-bottom-taskbars.md) | Set the height of top and bottom taskbars | Accepted |
 | [0024](0024-blur-and-tint-the-taskbar-background.md) | Blur and tint the taskbar background | Proposed |

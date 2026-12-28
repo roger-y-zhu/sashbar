@@ -1,6 +1,6 @@
 # 0018: Choose auto-hide for each display
 
-Status: Proposed, 2026-12-25. Not yet tested on a real taskbar.
+Status: Accepted, 2026-12-25. Not yet tested on a real taskbar.
 
 ## Context
 

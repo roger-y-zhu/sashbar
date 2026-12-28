@@ -1,6 +1,6 @@
 # 0023: Set the height of top and bottom taskbars
 
-Status: Proposed, 2026-12-28. The approach passed a test build in a virtual machine at 100% scaling.
+Status: Accepted, 2026-12-28. The approach passed a test build in a virtual machine at 100% scaling.
 
 ## Context
 

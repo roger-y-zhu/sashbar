@@ -1,6 +1,6 @@
 # 0015: Float the taskbar by insetting its background
 
-Status: Proposed, 2026-12-25.
+Status: Accepted, 2026-12-25.
 
 ## Context
 
