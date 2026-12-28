@@ -33,8 +33,8 @@ if(SASHBAR_CANDIDATE_BUILDS)
 endif()
 target_link_libraries(core PUBLIC user32 advapi32 shell32 windowsapp)
 
-add_library(hook SHARED src/hook/hook.cpp src/hook/autohide.cpp src/hook/combining.cpp src/hook/edges.cpp src/hook/registry.cpp src/hook/explorer_objects.cpp src/hook/extras.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
-target_link_libraries(hook PRIVATE core comctl32)
+add_library(hook SHARED src/hook/hook.cpp src/hook/autohide.cpp src/hook/blur.cpp src/hook/combining.cpp src/hook/edges.cpp src/hook/registry.cpp src/hook/explorer_objects.cpp src/hook/extras.cpp src/hook/thickness.cpp src/hook/widths.cpp src/hook/hook.def)
+target_link_libraries(hook PRIVATE core comctl32 dxguid)
 
 add_executable(app src/app/main.cpp src/app/look_watch.cpp
   src/app/mouse_input.cpp src/app/reservations.cpp

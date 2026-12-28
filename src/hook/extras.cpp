@@ -2,6 +2,7 @@
 
 #include "core/monitors.h"
 #include "core/taskbar_rules.h"
+#include "hook/blur.h"
 #include "hook/fit_layout.h"
 #include "hook/frame.h"
 
@@ -35,9 +36,11 @@ using winrt::Windows::UI::Xaml::Controls::TextBlock;
 using winrt::Windows::UI::Xaml::Controls::WrapGrid;
 using winrt::Windows::UI::Xaml::Data::BindingExpression;
 using winrt::Windows::UI::Xaml::Data::BindingOperations;
+using winrt::Windows::UI::Xaml::Media::Brush;
 using winrt::Windows::UI::Xaml::Media::TranslateTransform;
 using winrt::Windows::UI::Xaml::Media::VisualTreeHelper;
 using winrt::Windows::UI::Xaml::Shapes::Rectangle;
+using winrt::Windows::UI::Xaml::Shapes::Shape;
 using winrt::Windows::UI::Xaml::Thickness;
 
 namespace {
@@ -65,7 +68,7 @@ struct Shift {
     double y;
 };
 
-using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping, Thickness, Shift>;
+using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping, Thickness, Shift, Brush>;
 
 struct Change {
     DependencyObject element;
@@ -132,6 +135,8 @@ bool write(const DependencyObject& element, const DependencyProperty& property, 
         next = unlessAlready(current, *wrapping, TextWrapping::NoWrap);
     } else if (const auto* margin = std::get_if<Thickness>(&value)) {
         next = unlessAlready(current, *margin, Thickness{});
+    } else if (const auto* brush = std::get_if<Brush>(&value)) {
+        if (current.try_as<Brush>() != *brush) next = *brush;
     } else if (const auto* shift = std::get_if<Shift>(&value)) {
         const auto moved = current.try_as<TranslateTransform>();
         if (!moved || moved.X() != shift->x || moved.Y() != shift->y) {
@@ -283,7 +288,7 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
 
 void findChanges(const DependencyObject& node, bool side, double opacity, bool floating, double radius,
                  const std::optional<Thickness>& inset, bool background, int narrowWidth, bool tray,
-                 std::vector<Change>& changes) {
+                 const Brush& fill, std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
     const bool compact = side && (extras.flags & kCompactClock);
     const wchar_t* const format = side ? extras.sideDateFormat : extras.dateFormat;
@@ -293,13 +298,14 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
             const bool stroke = name == L"BackgroundStroke";
             const double wanted = stroke && (floating || inset) ? 0.0 : opacity;
             if (wanted < 1.0) changes.push_back({node, UIElement::OpacityProperty(), wanted});
+            if (fill && !stroke) changes.push_back({node, Shape::FillProperty(), fill});
             if (inset && !stroke) changes.push_back({node, FrameworkElement::MarginProperty(), *inset});
             if (floating && !stroke) {
                 changes.push_back({node, Rectangle::RadiusXProperty(), radius});
                 changes.push_back({node, Rectangle::RadiusYProperty(), radius});
             }
         }
-        background = background || ((opacity < 1.0 || floating || inset) &&
+        background = background || ((opacity < 1.0 || floating || inset || fill) &&
                                     winrt::get_class_name(element) == L"Taskbar.TaskbarBackground");
         if (const auto text = node.try_as<TextBlock>()) {
             const bool date = name == L"DateInnerTextBlock";
@@ -348,7 +354,7 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
     const int count = VisualTreeHelper::GetChildrenCount(node);
     for (int i = 0; i < count; ++i) {
         findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, floating, radius, inset, background, narrowWidth, tray,
-                    changes);
+                    fill, changes);
     }
 }
 
@@ -387,7 +393,7 @@ void refresh() {
         const UINT dpi = GetDpiForWindow(window);
         if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
-        findChanges(root, side, opacity, floating, radius, inset, false, narrowWidth, false, changes);
+        findChanges(root, side, opacity, floating, radius, inset, false, narrowWidth, false, testFill(window, root), changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
@@ -464,5 +470,6 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     }
     if (state().bars.empty() && state().timer) state().timer.Stop();
     refresh();
+    if (state().bars.empty()) forgetTestFills();
 } catch (...) {
 }
