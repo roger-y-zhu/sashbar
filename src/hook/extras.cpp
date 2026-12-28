@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -61,6 +62,7 @@ constexpr double kFloatGap = 4;
 constexpr double kFitPadding = 4;
 constexpr double kIndicatorGap = 3;
 constexpr double kWindowsIcon = 24;
+constexpr double kWindowsHeight = 48;
 constexpr std::chrono::milliseconds kSettleTime{200};
 constexpr std::chrono::milliseconds kRealignTime{600};
 constexpr ULONGLONG kRealignHoldMs = 500;
@@ -139,11 +141,15 @@ IInspectable unlessAlready(const IInspectable& current, T wanted, T absent) {
     return winrt::unbox_value_or<T>(current, absent) != wanted ? winrt::box_value(wanted) : IInspectable{nullptr};
 }
 
+bool sameNumber(double a, double b) {
+    return a == b || (std::isnan(a) && std::isnan(b));
+}
+
 bool write(const DependencyObject& element, const DependencyProperty& property, const Value& value) {
     const IInspectable current = element.GetValue(property);
     IInspectable next{nullptr};
     if (const auto* number = std::get_if<double>(&value)) {
-        if (winrt::unbox_value_or<double>(current, -1.0) != *number) next = winrt::box_value(*number);
+        if (!sameNumber(winrt::unbox_value_or<double>(current, -1.0), *number)) next = winrt::box_value(*number);
     } else if (const auto* visibility = std::get_if<Visibility>(&value)) {
         next = unlessAlready(current, *visibility, Visibility::Visible);
     } else if (const auto* orientation = std::get_if<Orientation>(&value)) {
@@ -212,7 +218,7 @@ void hold(const Change& change) {
                 if (held->writing) return;
                 const IInspectable local = element.ReadLocalValue(property);
                 const auto* number = std::get_if<double>(&held->value);
-                if (!number || winrt::unbox_value_or<double>(local, -1.0) != *number) held->fromWindows = local;
+                if (!number || !sameNumber(winrt::unbox_value_or<double>(local, -1.0), *number)) held->fromWindows = local;
                 update(*held, element);
             } catch (...) {
                 held->writing = false;
@@ -385,15 +391,22 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
     return side ? Thickness{gap, before, gap, after} : Thickness{before, gap, after, gap};
 }
 
-void centreTray(const DependencyObject& grid, std::vector<Change>& changes) {
-    changes.push_back({grid, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Stretch});
-    const int count = VisualTreeHelper::GetChildrenCount(grid);
-    for (int i = 0; i < count; ++i) {
-        const auto child = VisualTreeHelper::GetChild(grid, i).try_as<FrameworkElement>();
-        if (child && child.Name() != L"ShowDesktopStack") {
-            changes.push_back({child, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Center});
+bool madeAutoHigh(const DependencyObject& element) {
+    return std::ranges::any_of(state().held, [&](const std::shared_ptr<Held>& held) {
+        const auto* number = std::get_if<double>(&held->value);
+        return number && std::isnan(*number) && held->property == FrameworkElement::HeightProperty() &&
+               held->element.get() == element;
+    });
+}
+
+void fillTray(const DependencyObject& node, std::vector<Change>& changes) {
+    if (const auto element = node.try_as<FrameworkElement>()) {
+        if (element.Height() == kWindowsHeight || madeAutoHigh(node)) {
+            changes.push_back({node, FrameworkElement::HeightProperty(), std::numeric_limits<double>::quiet_NaN()});
         }
     }
+    const int count = VisualTreeHelper::GetChildrenCount(node);
+    for (int i = 0; i < count; ++i) fillTray(VisualTreeHelper::GetChild(node, i), changes);
 }
 
 void findChanges(const DependencyObject& node, bool side, double opacity, bool floating, double radius,
@@ -452,8 +465,11 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
         }
         if (iconSize && winrt::get_class_name(element) == L"SystemTray.SystemTrayFrame") {
             changes.push_back({node, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Stretch});
+            fillTray(node, changes);
         }
-        if (iconSize && name == L"SystemTrayFrameGrid") centreTray(node, changes);
+        if (iconSize && name == L"SystemTrayFrameGrid") {
+            changes.push_back({node, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Stretch});
+        }
         if (iconSize && name == L"Icon" && element.Width() > 0 && !besideSearchText(node)) {
             changes.push_back({node, FrameworkElement::WidthProperty(), static_cast<double>(iconSize)});
             changes.push_back({node, FrameworkElement::HeightProperty(), static_cast<double>(iconSize)});
