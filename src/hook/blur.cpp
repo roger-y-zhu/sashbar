@@ -116,6 +116,12 @@ struct BlurBrush : XamlCompositionBrushBaseT<BlurBrush> {
         brush.SetSourceParameter(L"tint", compositor.CreateColorBrush(colourOf(look.tint)));
         CompositionBrush(brush);
     } catch (...) {
+        ShowFailure();
+    }
+
+    void ShowFailure() try {
+        CompositionBrush(compositor.CreateColorBrush({255, 255, 0, 0}));
+    } catch (...) {
     }
 
     void OnDisconnected() try {
