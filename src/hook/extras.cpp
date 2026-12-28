@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <limits>
 #include <map>
 #include <memory>
@@ -447,6 +448,41 @@ void arrangeAgain(const FrameworkElement& root) {
     parts.repeater.InvalidateArrange();
 }
 
+void dumpTree(const DependencyObject& node, int depth, std::ofstream& out) {
+    out << std::string(depth, ' ') << winrt::to_string(winrt::get_class_name(node));
+    if (const auto element = node.try_as<FrameworkElement>()) {
+        const auto offset = element.ActualOffset();
+        const auto margin = element.Margin();
+        out << " #" << winrt::to_string(element.Name()) << " x=" << offset.x << " y=" << offset.y
+            << " w=" << element.ActualWidth() << " h=" << element.ActualHeight() << " Height=" << element.Height()
+            << " Min=" << element.MinHeight() << " Max=" << element.MaxHeight()
+            << " valign=" << static_cast<int>(element.VerticalAlignment()) << " margin=" << margin.Top << ","
+            << margin.Bottom;
+        if (element.Visibility() != Visibility::Visible) out << " hidden";
+        for (const auto& held : state().held) {
+            if (held->element.get() != node || held->property != FrameworkElement::HeightProperty()) continue;
+            out << " was=" << winrt::unbox_value_or<double>(held->fromWindows, -1.0);
+        }
+    }
+    out << "\n";
+    const int count = VisualTreeHelper::GetChildrenCount(node);
+    for (int i = 0; i < count; ++i) dumpTree(VisualTreeHelper::GetChild(node, i), depth + 1, out);
+}
+
+void dumpBars() {
+    wchar_t folder[MAX_PATH]{};
+    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", folder, ARRAYSIZE(folder))) return;
+    const std::wstring directory = std::wstring(folder) + L"\\Sashbar\\";
+    if (GetFileAttributesW((directory + L"dump-tray").c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    for (const Bar& bar : state().bars) {
+        RECT bounds{};
+        GetWindowRect(bar.window, &bounds);
+        std::ofstream out(directory + L"tray-" + std::to_wstring(bounds.right - bounds.left) + L"x" +
+                          std::to_wstring(bounds.bottom - bounds.top) + L".txt");
+        dumpTree(bar.root, 0, out);
+    }
+}
+
 void refresh() {
     std::vector<Change> changes;
     const bool windowsCentres = iconsCentred();
@@ -495,6 +531,8 @@ void refresh() {
             update(**held, change.element);
         }
     }
+
+    dumpBars();
 
     if (!realign) return;
     for (const Bar& bar : state().bars) {
