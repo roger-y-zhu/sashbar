@@ -307,6 +307,17 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
     return side ? Thickness{gap, before, gap, after} : Thickness{before, gap, after, gap};
 }
 
+void centreTray(const DependencyObject& grid, std::vector<Change>& changes) {
+    changes.push_back({grid, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Stretch});
+    const int count = VisualTreeHelper::GetChildrenCount(grid);
+    for (int i = 0; i < count; ++i) {
+        const auto child = VisualTreeHelper::GetChild(grid, i).try_as<FrameworkElement>();
+        if (child && child.Name() != L"ShowDesktopStack") {
+            changes.push_back({child, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Center});
+        }
+    }
+}
+
 void findChanges(const DependencyObject& node, bool side, double opacity, bool floating, double radius,
                  const std::optional<Thickness>& inset, bool background, int narrowWidth, bool tray,
                  int iconSize, std::vector<Change>& changes) {
@@ -360,8 +371,9 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
             }
         }
         if (iconSize && winrt::get_class_name(element) == L"SystemTray.SystemTrayFrame") {
-            changes.push_back({node, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Center});
+            changes.push_back({node, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Stretch});
         }
+        if (iconSize && name == L"SystemTrayFrameGrid") centreTray(node, changes);
         if (iconSize && name == L"Icon" && element.Width() > 0 && !besideSearchText(node)) {
             changes.push_back({node, FrameworkElement::WidthProperty(), static_cast<double>(iconSize)});
             changes.push_back({node, FrameworkElement::HeightProperty(), static_cast<double>(iconSize)});
