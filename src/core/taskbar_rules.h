@@ -31,6 +31,7 @@ private:
 
 inline constexpr int kWindowsSideTrayWidth = 160;
 
+int iconSizeFor(int barHeight);
 int trayColumns(int barWidth, int icons);
 int networkColumns(int barWidth, int icons);
 double stackedButtonHeight(double rowHeights, int rows);

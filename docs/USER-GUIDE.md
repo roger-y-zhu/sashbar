@@ -53,7 +53,11 @@ Clear taskbars can make text hard to read on a busy or light wallpaper. Lower th
 
 ## Floating taskbar
 
-On a display's page, under **Look**, tick **Floating** to lift its taskbar off the screen edge and round its corners. It works with a taskbar on any edge. Windows keeps the same space free for the taskbar; only its background is drawn smaller. It follows the **Use custom taskbar** box.
+On a display's page, under **Look**, tick **Floating** to lift its taskbar off the screen edge and round its corners. **Corner radius** sets how round they are, from 0 (square) to 20; it starts at 8. With **Square when a window is maximised** ticked, as it is by default, the taskbar goes back to its normal shape while a maximised window is on that display. Floating works with a taskbar on any edge. Windows keeps the same space free for the taskbar; only its background is drawn smaller. It follows the **Use custom taskbar** box.
+
+## Taller or shorter taskbar
+
+On a display's page, type a **Height** from 40 to 96 for a top or bottom taskbar, then press Enter. Above 48 the icons grow too, up to 32. Leave the box empty for Windows' own height. It follows the **Use custom taskbar** box.
 
 ## Fit the taskbar to its items
 
@@ -63,7 +67,7 @@ The space beside a fitted taskbar still belongs to the taskbar, so clicking ther
 
 ## Icons and buttons
 
-On a display's page, under **Icons**, choose **Left** or **Centre** to move that taskbar's icons. On the main display this is Windows' own icon setting. Other displays can also choose **Same as main display**. Icons only move on a taskbar at the top or bottom.
+On a display's page, use **Alignment** to choose where that taskbar's icons sit: **Left** or **Centre**, or **Top** or **Centre** on a side taskbar. On the main display this is Windows' own taskbar alignment setting. Other displays can also choose **Same as main display**.
 
 Under **Buttons**, tick **Hide Search**, **Hide Task View** or **Hide Widgets** to remove that button from the taskbar on that display. All of these are off by default, and **Reset to default** clears them.
 
@@ -108,7 +112,7 @@ If the taskbar looks wrong, see [manual recovery](DEVELOPMENT.md#manual-recovery
 | Displays tested | Up to three, at 100% to 200% scaling, including mixed scaling and portrait |
 | Not supported | Windows 10 and ARM64 |
 
-Widths, see-through, floating and fitted taskbars, hidden buttons, and separate positions, icons and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom widths, separate settings for other displays, hidden buttons and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
+Heights, widths, see-through, floating and fitted taskbars, hidden buttons, and separate positions, icons and combining for other displays, need a small DLL that runs inside Windows Explorer and relies on private details of the taskbar. Sashbar therefore uses it only when the taskbar component is exactly one it has been tested with. After a Windows update changes that component, custom heights and widths, separate settings for other displays, hidden buttons and hiding on the sides or top stay off until a new version of Sashbar supports it. The settings that belong to Windows, such as the main display's combining, still work.
 
 ### Moving the taskbar
 

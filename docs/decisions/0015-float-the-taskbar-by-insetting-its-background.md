@@ -16,7 +16,7 @@ Users want a taskbar that floats with a small gap and rounded corners, on any ed
 
 ## Decision
 
-One choice per display, off by default. The gap is 4 and the corner radius 8, in XAML units, so both follow display scaling. A gap of 4 matches the inset of the Windows button highlight.
+One choice per display, off by default. The gap is 4 and the corner radius 8 unless changed (0 to 20 per display), in XAML units, so both follow display scaling. By default the bar returns to its normal shape while a window is maximised on its display. A gap of 4 matches the inset of the Windows button highlight.
 
 ## Consequences
 

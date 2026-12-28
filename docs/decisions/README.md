@@ -24,3 +24,4 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0020](0020-fit-the-taskbar-to-its-items.md) | Fit the taskbar to its items | Proposed |
 | [0021](0021-set-icons-and-buttons-per-display.md) | Set icons and buttons per display | Proposed |
 | [0022](0022-hide-when-maximised-and-per-display.md) | Hide the taskbar when maximised or per display | Accepted |
+| [0023](0023-set-the-height-of-top-and-bottom-taskbars.md) | Set the height of top and bottom taskbars | Proposed |

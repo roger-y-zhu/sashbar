@@ -16,10 +16,10 @@ Users want the icons on one taskbar moved left or centred, and the Search, Task 
 
 ## Decision
 
-Each display's page has an icon position (Left or Centre, or Same as main display on other displays) and three hide switches. Sashbar overrides the matching values on that taskbar's settings object only. The main display's icon position is still Windows' own setting, as before. All are off by default, and **Reset to default** clears them.
+Each display's page has an alignment (Left or Centre, Top or Centre on a side taskbar, or Same as main display on other displays) and three hide switches. Sashbar overrides the matching values on that taskbar's settings object only. The main display's icon position is still Windows' own setting, as before. All are off by default, and **Reset to default** clears them.
 
 ## Consequences
 
 - The offsets for these settings are private to each Taskbar.dll build. They are listed in `src/core/taskbar_layout.cpp`, and `tools/taskbar_build.py` derives them. Only tested builds get the feature, as with the other taskbar changes.
-- Icon position is offered only on a top or bottom taskbar.
+- Alignment is offered on every edge, because Windows applies it to side taskbars too.
 - Start and Search do not follow a bar's own icon position; in a VM test they opened centred on a second display whose icons were on the left. The user guide says so.

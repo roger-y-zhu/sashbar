@@ -12,6 +12,7 @@ struct BarLook {
     bool floating = false;
     bool fit = false;
     int alignment = kKeepAlignment;
+    int radius = 0;
     int iconSize = 0;
 };
 

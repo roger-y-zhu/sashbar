@@ -93,9 +93,24 @@ int parseWidth(double value) {
     return static_cast<int>(value);
 }
 
+int parseHeight(double value) {
+    if (value != std::floor(value) || value < kMinBarHeight || value > kMaxBarHeight) {
+        throw std::runtime_error("'barHeight' must be a whole number from " + std::to_string(kMinBarHeight) + " to " +
+                                 std::to_string(kMaxBarHeight));
+    }
+    return static_cast<int>(value);
+}
+
 int parseSeeThrough(double value) {
     if (value != std::floor(value) || value < 1 || value > 100) {
         throw std::runtime_error("'seeThrough' must be a whole number from 1 to 100");
+    }
+    return static_cast<int>(value);
+}
+
+int parseRadius(double value) {
+    if (value != std::floor(value) || value < 0 || value > kMaxCornerRadius) {
+        throw std::runtime_error("'cornerRadius' must be a whole number from 0 to " + std::to_string(kMaxCornerRadius));
     }
     return static_cast<int>(value);
 }
@@ -147,10 +162,13 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
         if (findIn(monitors, monitor.id)) throw std::runtime_error("a monitor is listed twice");
         if (object.HasKey(L"edge")) monitor.edge = parseEdge(object.GetNamedString(L"edge"));
         if (object.HasKey(L"sideBarWidth")) monitor.sideBarWidth = parseWidth(object.GetNamedNumber(L"sideBarWidth"));
+        if (object.HasKey(L"barHeight")) monitor.barHeight = parseHeight(object.GetNamedNumber(L"barHeight"));
         if (object.HasKey(L"combine")) monitor.combine = parseCombine(object.GetNamedString(L"combine"));
         if (object.HasKey(L"seeThrough")) monitor.seeThrough = parseSeeThrough(object.GetNamedNumber(L"seeThrough"));
         monitor.solidWhenMaximised = object.GetNamedBoolean(L"solidWhenMaximised", false);
         monitor.floating = object.GetNamedBoolean(L"floating", false);
+        monitor.squareWhenMaximised = object.GetNamedBoolean(L"squareWhenMaximised", true);
+        if (object.HasKey(L"cornerRadius")) monitor.cornerRadius = parseRadius(object.GetNamedNumber(L"cornerRadius"));
         monitor.fit = object.GetNamedBoolean(L"fit", false);
         if (object.HasKey(L"autoHide")) monitor.autoHide = parseAutoHide(object.GetNamedString(L"autoHide"));
         if (object.HasKey(L"alignment")) monitor.alignment = parseAlignment(object.GetNamedString(L"alignment"));
@@ -167,12 +185,17 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
         object.Insert(L"id", JsonValue::CreateStringValue(monitor.id));
         if (monitor.edge) object.Insert(L"edge", JsonValue::CreateStringValue(edgeName(*monitor.edge)));
         if (monitor.sideBarWidth) object.Insert(L"sideBarWidth", JsonValue::CreateNumberValue(*monitor.sideBarWidth));
+        if (monitor.barHeight) object.Insert(L"barHeight", JsonValue::CreateNumberValue(*monitor.barHeight));
         if (monitor.combine) {
             object.Insert(L"combine", JsonValue::CreateStringValue(kCombineNames[static_cast<int>(*monitor.combine)]));
         }
         if (monitor.seeThrough) object.Insert(L"seeThrough", JsonValue::CreateNumberValue(*monitor.seeThrough));
         if (monitor.solidWhenMaximised) object.Insert(L"solidWhenMaximised", JsonValue::CreateBooleanValue(true));
         if (monitor.floating) object.Insert(L"floating", JsonValue::CreateBooleanValue(true));
+        if (!monitor.squareWhenMaximised) object.Insert(L"squareWhenMaximised", JsonValue::CreateBooleanValue(false));
+        if (monitor.cornerRadius != kDefaultCornerRadius) {
+            object.Insert(L"cornerRadius", JsonValue::CreateNumberValue(monitor.cornerRadius));
+        }
         if (monitor.fit) object.Insert(L"fit", JsonValue::CreateBooleanValue(true));
         if (monitor.autoHide) {
             object.Insert(L"autoHide", JsonValue::CreateStringValue(kAutoHideNames[static_cast<int>(*monitor.autoHide)]));

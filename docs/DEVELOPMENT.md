@@ -58,7 +58,7 @@ Where to find code, by folder. Each line names the file or pair of files.
 - `extras.h/.cpp`: clock, date and tray extras text and layout.
 - `registry.h/.cpp`: overrides the taskbar's registry reads.
 - `thickness.h/.cpp`: bar thickness for each bar.
-- `widths.h/.cpp`: bar widths, set on the XAML frames.
+- `widths.h/.cpp`: bar widths and heights, set on the XAML frames.
 - `fit_layout.h`: packs taskbar items into the bar length.
 - `frame.h`: finds the XAML frame of a bar.
 - `visible_part.h`: works out the visible part of a window rectangle on a monitor.

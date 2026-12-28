@@ -104,9 +104,9 @@ bool isBarReady(HWND bar) try {
     return false;
 }
 
-void overrideWidths(std::span<const BarWidth> widths) try {
+void overrideSizes(std::span<const BarSize> sizes) try {
     std::vector<std::pair<FrameworkElement, DependencyProperty>> wanted;
-    for (const auto& [bar, width, height] : widths) {
+    for (const auto& [bar, size, height] : sizes) {
         const auto element = frameOf(bar);
         if (!element) continue;
         const auto property = height ? FrameworkElement::HeightProperty() : FrameworkElement::WidthProperty();
@@ -115,10 +115,10 @@ void overrideWidths(std::span<const BarWidth> widths) try {
             return frame->element.get() == element && frame->property == property;
         });
         if (held == frames().end()) {
-            hold(element, property, width);
-        } else if (const double previous = std::exchange((*held)->wanted, width);
+            hold(element, property, size);
+        } else if (const double previous = std::exchange((*held)->wanted, size);
                    winrt::unbox_value<double>(element.GetValue(property)) == previous) {
-            element.SetValue(property, winrt::box_value(static_cast<double>(width)));
+            element.SetValue(property, winrt::box_value(static_cast<double>(size)));
         }
     }
     std::erase_if(frames(), [&](const auto& frame) {

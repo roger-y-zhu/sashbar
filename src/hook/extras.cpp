@@ -47,7 +47,6 @@ constexpr double kClockFontSize = 12;
 constexpr double kTrayIconWidth = 24;
 constexpr double kNetworkRowHeight = 38;
 constexpr double kFloatGap = 4;
-constexpr double kFloatRadius = 8;
 constexpr double kFitPadding = 4;
 constexpr std::chrono::milliseconds kSettleTime{200};
 constexpr std::chrono::milliseconds kRealignTime{600};
@@ -91,6 +90,7 @@ struct Bar {
     bool floating;
     bool fit;
     int alignment;
+    int radius;
     int iconSize;
 };
 
@@ -196,6 +196,19 @@ FrameworkElement ancestorNamed(DependencyObject node, std::wstring_view name) {
     return nullptr;
 }
 
+bool besideSearchText(const DependencyObject& icon) {
+    const auto parent = VisualTreeHelper::GetParent(icon);
+    if (!parent) return false;
+    const int count = VisualTreeHelper::GetChildrenCount(parent);
+    for (int i = 0; i < count; ++i) {
+        const auto sibling = VisualTreeHelper::GetChild(parent, i).try_as<FrameworkElement>();
+        if (sibling && sibling.Name() == L"SearchIconLabelText") {
+            return sibling.Visibility() == Visibility::Visible && sibling.ActualWidth() > 0;
+        }
+    }
+    return false;
+}
+
 double heightToStack(const DependencyObject& panel) {
     double total = 0;
     int rows = 0;
@@ -282,7 +295,7 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
     return side ? Thickness{gap, before, gap, after} : Thickness{before, gap, after, gap};
 }
 
-void findChanges(const DependencyObject& node, bool side, double opacity, bool floating,
+void findChanges(const DependencyObject& node, bool side, double opacity, bool floating, double radius,
                  const std::optional<Thickness>& inset, bool background, int narrowWidth, bool tray,
                  int iconSize, std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
@@ -296,8 +309,8 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
             if (wanted < 1.0) changes.push_back({node, UIElement::OpacityProperty(), wanted});
             if (inset && !stroke) changes.push_back({node, FrameworkElement::MarginProperty(), *inset});
             if (floating && !stroke) {
-                changes.push_back({node, Rectangle::RadiusXProperty(), kFloatRadius});
-                changes.push_back({node, Rectangle::RadiusYProperty(), kFloatRadius});
+                changes.push_back({node, Rectangle::RadiusXProperty(), radius});
+                changes.push_back({node, Rectangle::RadiusYProperty(), radius});
             }
         }
         background = background || ((opacity < 1.0 || floating || inset) &&
@@ -334,7 +347,7 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
                 changes.push_back({button, FrameworkElement::HeightProperty(), heightToStack(node)});
             }
         }
-        if (iconSize && name == L"Icon" && element.Width() > 0) {
+        if (iconSize && name == L"Icon" && element.Width() > 0 && !besideSearchText(node)) {
             changes.push_back({node, FrameworkElement::WidthProperty(), static_cast<double>(iconSize)});
             changes.push_back({node, FrameworkElement::HeightProperty(), static_cast<double>(iconSize)});
         }
@@ -352,7 +365,7 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
     }
     const int count = VisualTreeHelper::GetChildrenCount(node);
     for (int i = 0; i < count; ++i) {
-        findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, floating, inset, background, narrowWidth, tray,
+        findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, floating, radius, inset, background, narrowWidth, tray,
                     iconSize, changes);
     }
 }
@@ -383,7 +396,7 @@ void refresh() {
     if (realign) state().fitAfter = GetTickCount64() + kRealignHoldMs;
     const bool settling = GetTickCount64() < state().fitAfter;
     for (const Bar& bar : state().bars) {
-        const auto& [window, root, opacity, sideWidth, floating, fit, alignment, iconSize] = bar;
+        const auto& [window, root, opacity, sideWidth, floating, fit, alignment, radius, iconSize] = bar;
         RECT bounds{};
         GetWindowRect(window, &bounds);
         const bool side = bounds.bottom - bounds.top > bounds.right - bounds.left;
@@ -392,7 +405,7 @@ void refresh() {
         const UINT dpi = GetDpiForWindow(window);
         if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
-        findChanges(root, side, opacity, floating, inset, false, narrowWidth, false, iconSize, changes);
+        findChanges(root, side, opacity, floating, radius, inset, false, narrowWidth, false, iconSize, changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
@@ -453,13 +466,13 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().watches.clear();
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
-    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, iconSize] : bars) {
+    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
         if (!extrasOn && !seeThrough && !narrow && !floating && !fit && !iconSize) continue;
         const auto frame = frameOf(bar);
         if (!frame) continue;
         const auto root = rootOf(frame);
-        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth, floating, fit, alignment, iconSize});
+        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth, floating, fit, alignment, radius, iconSize});
         state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
             try {
                 refreshSoon();

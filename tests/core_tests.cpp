@@ -75,6 +75,41 @@ void testConfig() {
     }
 }
 
+void testBarHeight() {
+    CHECK(parseConfig(monitorJson(R"(,"barHeight":40)")).monitors[0].barHeight == 40);
+    CHECK(parseConfig(monitorJson(R"(,"barHeight":96)")).monitors[0].barHeight == 96);
+    CHECK(!parseConfig(monitorJson("")).monitors[0].barHeight);
+    for (const char* bad : {R"(,"barHeight":39)", R"(,"barHeight":97)", R"(,"barHeight":48.5)", R"(,"barHeight":"60")"}) {
+        CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
+    }
+    Config saved{true, {{L"A"}}};
+    saved.monitors[0].barHeight = 60;
+    CHECK(parseConfig(serialiseConfig(saved)) == saved);
+
+    CHECK(iconSizeFor(0) == 0 && iconSizeFor(40) == 0 && iconSizeFor(48) == 0);
+    CHECK(iconSizeFor(56) == 28 && iconSizeFor(64) == 32 && iconSizeFor(96) == 32);
+
+    const HMONITOR primary = reinterpret_cast<HMONITOR>(1);
+    const HMONITOR other = reinterpret_cast<HMONITOR>(2);
+    const std::vector<MonitorInfo> monitors{{L"A", L"", L"\\\\.\\DISPLAY1", primary, {0, 0, 1920, 1080}, 96, true},
+                                            {L"B", L"", L"\\\\.\\DISPLAY2", other, {1920, 0, 3840, 1080}, 96, false}};
+    std::vector<TaskbarInfo> bars{{nullptr, primary}, {nullptr, other}};
+    const auto plan = [&](const Config& config) { return planState(config, monitors, bars, {}, false, L"dd/MM/yyyy"); };
+
+    Config tall{true, {{L"A"}, {L"B"}}};
+    tall.monitors[1].barHeight = 72;
+    const SharedState second = plan(tall);
+    CHECK(second.barCount == 1 && second.bars[0].height == 72);
+    tall.monitors[1].edge = Edge::left;
+    CHECK(plan(tall).bars[0].height == kKeepHeight);
+
+    tall.monitors[1].edge = {};
+    bars[0].edge = Edge::right;
+    CHECK(plan(tall).barCount == 0);
+    tall.monitors[1].edge = Edge::top;
+    CHECK(plan(tall).bars[0].height == 72);
+}
+
 void testSeeThrough() {
     const Config config{true, {{L"A", {}, {}, {}, 1}, {L"B", {}, {}, {}, 100, true}}};
     CHECK(parseConfig(serialiseConfig(config)) == config);
@@ -99,7 +134,18 @@ void testFloating() {
     CHECK(parseConfig(serialiseConfig(config)) == config);
     CHECK(serialiseConfig(Config{true, {{L"A"}}}).find("floating") == std::string::npos);
     CHECK(!parseConfig(monitorJson("")).monitors[0].floating);
-    for (const char* bad : {R"(,"floating":1)", R"(,"floating":"true")"}) {
+    CHECK(parseConfig(monitorJson("")).monitors[0].squareWhenMaximised);
+    CHECK(parseConfig(monitorJson("")).monitors[0].cornerRadius == kDefaultCornerRadius);
+    config.monitors[1].squareWhenMaximised = false;
+    config.monitors[1].cornerRadius = 0;
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    const std::string plain = serialiseConfig(Config{true, {{L"A"}}});
+    CHECK(plain.find("squareWhenMaximised") == std::string::npos);
+    CHECK(plain.find("cornerRadius") == std::string::npos);
+    CHECK(parseConfig(monitorJson(R"(,"cornerRadius":20)")).monitors[0].cornerRadius == 20);
+    for (const char* bad : {R"(,"floating":1)", R"(,"floating":"true")", R"(,"squareWhenMaximised":1)",
+                            R"(,"cornerRadius":-1)", R"(,"cornerRadius":21)", R"(,"cornerRadius":4.5)",
+                            R"(,"cornerRadius":"8")"}) {
         CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
     }
 }
@@ -440,6 +486,14 @@ void testPlannedState() {
     CHECK(lifted.barCount == 1 && lifted.bars[0].floating == 1);
     CHECK(std::wstring_view(lifted.bars[0].device) == L"\\\\.\\DISPLAY1");
     CHECK(planState(floating, monitors, {}, {}, false, L"dd/MM/yyyy").barCount == 0);
+    CHECK(lifted.bars[0].radius == kDefaultCornerRadius);
+    floating.monitors[0].cornerRadius = 16;
+    CHECK(planState(floating, monitors, bars, {monitors[1].handle}, false, L"dd/MM/yyyy").bars[0].radius == 16);
+    const SharedState squared = planState(floating, monitors, bars, {monitors[0].handle}, false, L"dd/MM/yyyy");
+    CHECK(squared.barCount == 1 && squared.bars[0].floating == 0 && squared.bars[0].radius == 0);
+    floating.monitors[0].squareWhenMaximised = false;
+    const SharedState kept = planState(floating, monitors, bars, {monitors[0].handle}, false, L"dd/MM/yyyy");
+    CHECK(kept.barCount == 1 && kept.bars[0].floating == 1 && kept.bars[0].radius == 16);
     floating.enabled = false;
     CHECK(planState(floating, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 0);
 
@@ -463,7 +517,7 @@ void testPlannedState() {
     CHECK(leftward.barCount == 1 && leftward.bars[0].alignment == static_cast<int>(Alignment::left));
     CHECK(std::wstring_view(leftward.bars[0].device) == L"\\\\.\\DISPLAY2");
     aligned.monitors[1].edge = Edge::right;
-    CHECK(planState(aligned, monitors, bars, {}, false, L"dd/MM/yyyy").bars[0].alignment == kKeepAlignment);
+    CHECK(planState(aligned, monitors, bars, {}, false, L"dd/MM/yyyy").bars[0].alignment == static_cast<int>(Alignment::left));
 
     Config hidden{true, {{L"A"}, {L"B"}}};
     hidden.monitors[0].hideSearch = true;
@@ -727,6 +781,7 @@ int main() try {
     winrt::init_apartment();
     testConfig();
     testPacking();
+    testBarHeight();
     testSeeThrough();
     testFloating();
     testFit();
