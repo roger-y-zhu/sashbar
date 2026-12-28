@@ -245,7 +245,9 @@ void pinIndicators(const DependencyObject& node, const FrameworkElement& root, b
         if (element.Visibility() != Visibility::Visible || width <= 0 || height <= 0) return;
         if (side ? width >= height : height >= width) return;
         const double thickness = side ? root.ActualWidth() : root.ActualHeight();
-        const double wanted = edgeShift(spanOf(element, root, !side), thickness, kFloatGap + kIndicatorGap);
+        const Span across = spanOf(element, root, !side);
+        if (across.start < -1 || across.start + across.length > thickness + 1) return;
+        const double wanted = edgeShift(across, thickness, kFloatGap + kIndicatorGap);
         const double shift = std::round(wanted * scale) / scale;
         if (shift == 0) return;
         changes.push_back({node, UIElement::RenderTransformProperty(), side ? Shift{shift, 0} : Shift{0, shift}});
