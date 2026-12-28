@@ -29,8 +29,10 @@ using winrt::Windows::UI::Xaml::DependencyProperty;
 using winrt::Windows::UI::Xaml::DispatcherTimer;
 using winrt::Windows::UI::Xaml::FrameworkElement;
 using winrt::Windows::UI::Xaml::UIElement;
+using winrt::Windows::UI::Xaml::VerticalAlignment;
 using winrt::Windows::UI::Xaml::Visibility;
 using winrt::Windows::UI::Xaml::Automation::AutomationProperties;
+using winrt::Windows::UI::Xaml::Controls::FontIcon;
 using winrt::Windows::UI::Xaml::Controls::ItemsPresenter;
 using winrt::Windows::UI::Xaml::Controls::TextBlock;
 using winrt::Windows::UI::Xaml::Controls::WrapGrid;
@@ -51,6 +53,8 @@ constexpr double kTrayIconWidth = 24;
 constexpr double kNetworkRowHeight = 38;
 constexpr double kFloatGap = 4;
 constexpr double kFitPadding = 4;
+constexpr double kIndicatorGap = 3;
+constexpr double kWindowsIcon = 24;
 constexpr std::chrono::milliseconds kSettleTime{200};
 constexpr std::chrono::milliseconds kRealignTime{600};
 constexpr ULONGLONG kRealignHoldMs = 500;
@@ -68,7 +72,8 @@ struct Shift {
     double y;
 };
 
-using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping, Thickness, Shift, Brush>;
+using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping, Thickness, Shift,
+                           VerticalAlignment, Brush>;
 
 struct Change {
     DependencyObject element;
@@ -88,12 +93,15 @@ struct Held {
 struct Bar {
     HWND window;
     FrameworkElement root;
-    double backgroundOpacity;
+    int seeThrough;
     int sideWidth;
     bool floating;
     bool fit;
     int alignment;
     int radius;
+    int iconSize;
+    int blur;
+    int colour;
 };
 
 struct State {
@@ -101,6 +109,7 @@ struct State {
     std::vector<std::shared_ptr<Held>> held;
     std::vector<Bar> bars;
     std::vector<FrameworkElement::LayoutUpdated_revoker> watches;
+    std::vector<FrameworkElement::ActualThemeChanged_revoker> themeWatches;
     DispatcherTimer timer{nullptr};
     std::map<HWND, bool> centred;
     ULONGLONG fitAfter = 0;
@@ -145,6 +154,8 @@ bool write(const DependencyObject& element, const DependencyProperty& property, 
             transform.Y(shift->y);
             next = transform;
         }
+    } else if (const auto* aligned = std::get_if<VerticalAlignment>(&value)) {
+        next = unlessAlready(current, *aligned, VerticalAlignment::Stretch);
     } else {
         const winrt::hstring text = today(std::get<DateText>(value).format);
         if (!text.empty() && winrt::unbox_value_or<winrt::hstring>(current, L"") != text) next = winrt::box_value(text);
@@ -200,6 +211,26 @@ FrameworkElement ancestorNamed(DependencyObject node, std::wstring_view name) {
     return nullptr;
 }
 
+bool hasShownText(const DependencyObject& node) {
+    if (const auto element = node.try_as<FrameworkElement>()) {
+        if (element.Visibility() != Visibility::Visible || node.try_as<FontIcon>()) return false;
+        if (node.try_as<TextBlock>()) return element.ActualWidth() > 0;
+    }
+    const int count = VisualTreeHelper::GetChildrenCount(node);
+    for (int i = 0; i < count; ++i) {
+        if (hasShownText(VisualTreeHelper::GetChild(node, i))) return true;
+    }
+    return false;
+}
+
+bool besideSearchText(DependencyObject node) {
+    DependencyObject search{nullptr};
+    while ((node = VisualTreeHelper::GetParent(node))) {
+        if (std::wstring_view{winrt::get_class_name(node)}.starts_with(L"SearchUx.")) search = node;
+    }
+    return search && hasShownText(search);
+}
+
 double heightToStack(const DependencyObject& panel) {
     double total = 0;
     int rows = 0;
@@ -238,6 +269,28 @@ Span spanOf(const FrameworkElement& element, const FrameworkElement& root, bool 
     const auto parent = VisualTreeHelper::GetParent(element).as<UIElement>();
     const auto at = parent.TransformToVisual(root).TransformPoint({offset.x, offset.y});
     return {side ? at.Y : at.X, side ? element.ActualHeight() : element.ActualWidth()};
+}
+
+void pinIndicators(const DependencyObject& node, const FrameworkElement& root, bool side, double scale,
+                   std::vector<Change>& changes) {
+    const auto element = node.try_as<FrameworkElement>();
+    if (element && element.Name() == L"RunningIndicator") {
+        const double width = element.ActualWidth();
+        const double height = element.ActualHeight();
+        if (element.Visibility() != Visibility::Visible || width <= 0 || height <= 0) return;
+        if (side ? width >= height : height >= width) return;
+        const double thickness = side ? root.ActualWidth() : root.ActualHeight();
+        const Span across = spanOf(element, root, !side);
+        if (across.start < -1 || across.start + across.length > thickness + 1) return;
+        const double wanted = edgeShift(
+            across, thickness, markerEdge(thickness, across.length, kWindowsIcon, kFloatGap + kIndicatorGap, kFloatGap));
+        const double shift = std::round(wanted * scale) / scale;
+        if (shift == 0) return;
+        changes.push_back({node, UIElement::RenderTransformProperty(), side ? Shift{shift, 0} : Shift{0, shift}});
+        return;
+    }
+    const int count = VisualTreeHelper::GetChildrenCount(node);
+    for (int i = 0; i < count; ++i) pinIndicators(VisualTreeHelper::GetChild(node, i), root, side, scale, changes);
 }
 
 bool iconsCentred() {
@@ -286,9 +339,20 @@ std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool 
     return side ? Thickness{gap, before, gap, after} : Thickness{before, gap, after, gap};
 }
 
+void centreTray(const DependencyObject& grid, std::vector<Change>& changes) {
+    changes.push_back({grid, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Stretch});
+    const int count = VisualTreeHelper::GetChildrenCount(grid);
+    for (int i = 0; i < count; ++i) {
+        const auto child = VisualTreeHelper::GetChild(grid, i).try_as<FrameworkElement>();
+        if (child && child.Name() != L"ShowDesktopStack") {
+            changes.push_back({child, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Center});
+        }
+    }
+}
+
 void findChanges(const DependencyObject& node, bool side, double opacity, bool floating, double radius,
                  const std::optional<Thickness>& inset, bool background, int narrowWidth, bool tray,
-                 const Brush& fill, std::vector<Change>& changes) {
+                 int iconSize, const Fill& fill, std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
     const bool compact = side && (extras.flags & kCompactClock);
     const wchar_t* const format = side ? extras.sideDateFormat : extras.dateFormat;
@@ -297,15 +361,16 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
         if (background && (name == L"BackgroundFill" || name == L"BackgroundStroke")) {
             const bool stroke = name == L"BackgroundStroke";
             const double wanted = stroke && (floating || inset) ? 0.0 : opacity;
-            if (wanted < 1.0) changes.push_back({node, UIElement::OpacityProperty(), wanted});
-            if (fill && !stroke) changes.push_back({node, Shape::FillProperty(), fill});
+            const double shown = !stroke && fill.opaque ? 1.0 : wanted;
+            if (shown < 1.0) changes.push_back({node, UIElement::OpacityProperty(), shown});
+            if (fill.brush && !stroke) changes.push_back({node, Shape::FillProperty(), fill.brush});
             if (inset && !stroke) changes.push_back({node, FrameworkElement::MarginProperty(), *inset});
             if (floating && !stroke) {
                 changes.push_back({node, Rectangle::RadiusXProperty(), radius});
                 changes.push_back({node, Rectangle::RadiusYProperty(), radius});
             }
         }
-        background = background || ((opacity < 1.0 || floating || inset || fill) &&
+        background = background || ((opacity < 1.0 || floating || inset || fill.brush) &&
                                     winrt::get_class_name(element) == L"Taskbar.TaskbarBackground");
         if (const auto text = node.try_as<TextBlock>()) {
             const bool date = name == L"DateInnerTextBlock";
@@ -339,6 +404,14 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
                 changes.push_back({button, FrameworkElement::HeightProperty(), heightToStack(node)});
             }
         }
+        if (iconSize && winrt::get_class_name(element) == L"SystemTray.SystemTrayFrame") {
+            changes.push_back({node, FrameworkElement::VerticalAlignmentProperty(), VerticalAlignment::Stretch});
+        }
+        if (iconSize && name == L"SystemTrayFrameGrid") centreTray(node, changes);
+        if (iconSize && name == L"Icon" && element.Width() > 0 && !besideSearchText(node)) {
+            changes.push_back({node, FrameworkElement::WidthProperty(), static_cast<double>(iconSize)});
+            changes.push_back({node, FrameworkElement::HeightProperty(), static_cast<double>(iconSize)});
+        }
         if ((extras.flags & kHideStart) && AutomationProperties::GetAutomationId(element) == L"StartButton") {
             changes.push_back({node, UIElement::VisibilityProperty(), Visibility::Collapsed});
             return;
@@ -354,7 +427,7 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
     const int count = VisualTreeHelper::GetChildrenCount(node);
     for (int i = 0; i < count; ++i) {
         findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, floating, radius, inset, background, narrowWidth, tray,
-                    fill, changes);
+                    iconSize, fill, changes);
     }
 }
 
@@ -384,7 +457,7 @@ void refresh() {
     if (realign) state().fitAfter = GetTickCount64() + kRealignHoldMs;
     const bool settling = GetTickCount64() < state().fitAfter;
     for (const Bar& bar : state().bars) {
-        const auto& [window, root, opacity, sideWidth, floating, fit, alignment, radius] = bar;
+        const auto& [window, root, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour] = bar;
         RECT bounds{};
         GetWindowRect(window, &bounds);
         const bool side = bounds.bottom - bounds.top > bounds.right - bounds.left;
@@ -393,7 +466,10 @@ void refresh() {
         const UINT dpi = GetDpiForWindow(window);
         if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
-        findChanges(root, side, opacity, floating, radius, inset, false, narrowWidth, false, testFill(window, root), changes);
+        const Fill fill = barFill(window, root, seeThrough, blur, colour);
+        findChanges(root, side, (100 - seeThrough) / 100.0, floating, radius, inset, false, narrowWidth, false,
+                    side ? 0 : iconSize, fill, changes);
+        if (floating && dpi) pinIndicators(root, root, side, dpi / 96.0, changes);
     }
 
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
@@ -452,16 +528,24 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().extras.dateFormat[ARRAYSIZE(extras.dateFormat) - 1] = L'\0';
     state().extras.sideDateFormat[ARRAYSIZE(extras.sideDateFormat) - 1] = L'\0';
     state().watches.clear();
+    state().themeWatches.clear();
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
-    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, radius] : bars) {
+    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
-        if (!extrasOn && !seeThrough && !narrow && !floating && !fit) continue;
+        if (!extrasOn && !seeThrough && colour == kKeepColour && !narrow && !floating && !fit && !iconSize) continue;
         const auto frame = frameOf(bar);
         if (!frame) continue;
         const auto root = rootOf(frame);
-        state().bars.push_back({bar, root, (100 - seeThrough) / 100.0, sideWidth, floating, fit, alignment, radius});
+        state().bars.push_back({bar, root, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour});
         state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
+            try {
+                refreshSoon();
+            } catch (...) {
+            }
+        }));
+        if (!blur || colour != kKeepColour) continue;
+        state().themeWatches.push_back(root.ActualThemeChanged(winrt::auto_revoke, [](const FrameworkElement&, const IInspectable&) {
             try {
                 refreshSoon();
             } catch (...) {
@@ -470,6 +554,6 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     }
     if (state().bars.empty() && state().timer) state().timer.Stop();
     refresh();
-    if (state().bars.empty()) forgetTestFills();
+    if (state().bars.empty()) forgetFills();
 } catch (...) {
 }

@@ -16,8 +16,11 @@ enum class Alignment { left = 0, centre = 1 };
 
 inline constexpr int kMinSideBarWidth = 48;
 inline constexpr int kMaxSideBarWidth = 400;
+inline constexpr int kMinBarHeight = 40;
+inline constexpr int kMaxBarHeight = 96;
 inline constexpr int kDefaultCornerRadius = 8;
 inline constexpr int kMaxCornerRadius = 20;
+inline constexpr int kMaxBlur = 60;
 
 struct MonitorConfig {
     std::wstring id;
@@ -25,6 +28,8 @@ struct MonitorConfig {
     std::optional<int> sideBarWidth;
     std::optional<Combine> combine;
     std::optional<int> seeThrough;
+    int blur = 0;
+    std::optional<unsigned> colour;
     bool solidWhenMaximised = false;
     bool floating = false;
     bool squareWhenMaximised = true;
@@ -36,6 +41,7 @@ struct MonitorConfig {
     bool hideTaskView = false;
     bool hideWidgets = false;
     bool hideTaskbar = false;
+    std::optional<int> barHeight;
     bool operator==(const MonitorConfig&) const = default;
 };
 
@@ -50,6 +56,7 @@ struct Config {
 };
 
 MonitorConfig& entryFor(Config& config, std::wstring_view monitorId);
+std::wstring colourText(unsigned colour);
 int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown);
 
 Config parseConfig(std::string_view utf8);

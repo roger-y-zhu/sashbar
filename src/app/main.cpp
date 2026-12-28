@@ -352,6 +352,11 @@ private:
     void followTaskbarDisplays() {
         const bool onAll = readSetting(kTaskbarOnAllDisplays) != 0;
         if (std::exchange(onAllDisplays_, onAll) != onAll) applySoon();
+        const DWORD position = readSetting(kMainPosition);
+        if (std::exchange(mainPosition_, position) != position) {
+            settlingPasses_ = kPassesAfterDisplayChange;
+            applySoon();
+        }
     }
 
     void turnOffForRestore() try {
@@ -378,7 +383,7 @@ private:
         for (const auto& monitor : listMonitors()) {
             const auto* const settings = config.find(monitor.id);
             if (!supported_ || !config.enabled || !settings) continue;
-            looks |= settings->seeThrough.has_value();
+            looks |= settings->seeThrough.has_value() || settings->colour.has_value();
             maximised |= (settings->seeThrough && settings->solidWhenMaximised) || settings->fit ||
                          (settings->floating && settings->squareWhenMaximised) ||
                          settings->autoHide == AutoHide::maximised;
@@ -494,6 +499,7 @@ private:
     std::vector<HMONITOR> maximised_;
     std::vector<HMONITOR> pendingMaximised_;
     bool onAllDisplays_ = readSetting(kTaskbarOnAllDisplays) != 0;
+    DWORD mainPosition_ = readSetting(kMainPosition);
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     const wchar_t* status_ = L"Starting.";

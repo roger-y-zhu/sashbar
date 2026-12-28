@@ -1,4 +1,5 @@
 #include "hook/blur.h"
+#include "hook/protocol.h"
 
 #include <d2d1_1.h>
 #include <d2d1effects.h>
@@ -9,7 +10,6 @@
 #include <winrt/Windows.UI.Composition.h>
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 
-#include <algorithm>
 #include <map>
 #include <utility>
 #include <vector>
@@ -19,29 +19,24 @@ using winrt::Windows::Foundation::PropertyValue;
 using winrt::Windows::Graphics::Effects::IGraphicsEffect;
 using winrt::Windows::Graphics::Effects::IGraphicsEffectSource;
 using winrt::Windows::UI::Color;
-using winrt::Windows::UI::Composition::CompositionBackdropBrush;
 using winrt::Windows::UI::Composition::CompositionEffectSourceParameter;
 using winrt::Windows::UI::Composition::Compositor;
+using winrt::Windows::UI::Xaml::ElementTheme;
 using winrt::Windows::UI::Xaml::FrameworkElement;
-using winrt::Windows::UI::Xaml::Media::AcrylicBackgroundSource;
-using winrt::Windows::UI::Xaml::Media::AcrylicBrush;
 using winrt::Windows::UI::Xaml::Media::Brush;
+using winrt::Windows::UI::Xaml::Media::SolidColorBrush;
 using winrt::Windows::UI::Xaml::Media::XamlCompositionBrushBaseT;
 namespace abi = ABI::Windows::Graphics::Effects;
 
 namespace {
 
-constexpr DWORD kAcrylic = 1;
-constexpr DWORD kBackdrop = 2;
-constexpr DWORD kHostBackdrop = 3;
-constexpr DWORD kMaxAmount = 100;
-constexpr Color kFailed{255, 255, 0, 0};
+constexpr unsigned kDarkTint = 0x1C1C1C;
+constexpr unsigned kLightTint = 0xEEEEEE;
 
 struct Look {
-    DWORD mode = 0;
-    DWORD amount = 0;
-    DWORD tint = 0;
-    bool operator==(const Look&) const = default;
+    int blur = 0;
+    Color colour{};
+    bool operator==(const Look& other) const { return blur == other.blur && colour == other.colour; }
 };
 
 struct Effect : winrt::implements<Effect, IGraphicsEffect, IGraphicsEffectSource, abi::IGraphicsEffectD2D1Interop> {
@@ -88,14 +83,9 @@ struct Effect : winrt::implements<Effect, IGraphicsEffect, IGraphicsEffectSource
 IPropertyValue single(float value) { return PropertyValue::CreateSingle(value).as<IPropertyValue>(); }
 IPropertyValue unsignedValue(uint32_t value) { return PropertyValue::CreateUInt32(value).as<IPropertyValue>(); }
 
-Color colourOf(DWORD argb) {
-    return {static_cast<uint8_t>(argb >> 24), static_cast<uint8_t>(argb >> 16), static_cast<uint8_t>(argb >> 8),
-            static_cast<uint8_t>(argb)};
-}
-
 struct BlurBrush : XamlCompositionBrushBaseT<BlurBrush> {
     BlurBrush(const Compositor& owner, const Look& wanted) : compositor(owner), look(wanted) {
-        FallbackColor(kFailed);
+        FallbackColor(look.colour);
     }
 
     void OnConnected() try {
@@ -103,7 +93,7 @@ struct BlurBrush : XamlCompositionBrushBaseT<BlurBrush> {
         const IGraphicsEffectSource behind = CompositionEffectSourceParameter{L"backdrop"};
         const auto blur = winrt::make<Effect>(
             CLSID_D2D1GaussianBlur,
-            std::vector<IPropertyValue>{single(static_cast<float>(look.amount)),
+            std::vector<IPropertyValue>{single(static_cast<float>(look.blur)),
                                         unsignedValue(D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED),
                                         unsignedValue(D2D1_BORDER_MODE_HARD)},
             std::vector<IGraphicsEffectSource>{behind});
@@ -112,17 +102,15 @@ struct BlurBrush : XamlCompositionBrushBaseT<BlurBrush> {
             CLSID_D2D1Composite, std::vector<IPropertyValue>{unsignedValue(D2D1_COMPOSITE_MODE_SOURCE_OVER)},
             std::vector<IGraphicsEffectSource>{blur.as<IGraphicsEffectSource>(), tint});
         const auto brush = compositor.CreateEffectFactory(mixed).CreateBrush();
-        const CompositionBackdropBrush backdrop =
-            look.mode == kHostBackdrop ? compositor.CreateHostBackdropBrush() : compositor.CreateBackdropBrush();
-        brush.SetSourceParameter(L"backdrop", backdrop);
-        brush.SetSourceParameter(L"tint", compositor.CreateColorBrush(colourOf(look.tint)));
+        brush.SetSourceParameter(L"backdrop", compositor.CreateBackdropBrush());
+        brush.SetSourceParameter(L"tint", compositor.CreateColorBrush(look.colour));
         CompositionBrush(brush);
     } catch (...) {
-        ShowFailure();
+        showPlain();
     }
 
-    void ShowFailure() try {
-        CompositionBrush(compositor.CreateColorBrush(kFailed));
+    void showPlain() try {
+        CompositionBrush(compositor.CreateColorBrush(look.colour));
     } catch (...) {
     }
 
@@ -148,49 +136,36 @@ std::map<HWND, Made>& made() {
     return only;
 }
 
-DWORD testValue(const wchar_t* name) {
-    DWORD value = 0;
-    DWORD size = sizeof(value);
-    const LSTATUS read =
-        RegGetValueW(HKEY_CURRENT_USER, L"Software\\SashbarBlurTest", name, RRF_RT_REG_DWORD, nullptr, &value, &size);
-    return read == ERROR_SUCCESS ? value : 0;
-}
-
-Brush failedFill() try {
-    struct Kept {
-        Brush brush{winrt::Windows::UI::Xaml::Media::SolidColorBrush{kFailed}};
-    };
-    static const Kept& red = *new Kept;
-    return red.brush;
-} catch (...) {
-    return nullptr;
+Color colourOf(unsigned rgb, uint8_t alpha) {
+    return {alpha, static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)};
 }
 
 }
 
-Brush testFill(HWND bar, const FrameworkElement& root) try {
-    const Look look{testValue(L"Mode"), std::min(testValue(L"Amount"), kMaxAmount), testValue(L"Tint")};
-    if (look.mode < kAcrylic || look.mode > kHostBackdrop) return nullptr;
-    Made& entry = made()[bar];
-    if (entry.brush && entry.look == look) return entry.brush;
-    entry.brush = nullptr;
-    if (look.mode == kAcrylic) {
-        AcrylicBrush acrylic;
-        const Color tint = colourOf(look.tint);
-        acrylic.BackgroundSource(AcrylicBackgroundSource::HostBackdrop);
-        acrylic.TintColor({255, tint.R, tint.G, tint.B});
-        acrylic.TintOpacity(tint.A / 255.0);
-        acrylic.FallbackColor(kFailed);
-        entry.brush = acrylic;
-    } else {
-        const auto compositor =
-            winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(root).Compositor();
-        entry.brush = winrt::make<BlurBrush>(compositor, look);
+Fill barFill(HWND bar, const FrameworkElement& root, int seeThrough, int blur, int colour) try {
+    if (!blur && colour == kKeepColour) {
+        made().erase(bar);
+        return {};
     }
-    entry.look = look;
-    return entry.brush;
+    const unsigned themed = root.ActualTheme() == ElementTheme::Light ? kLightTint : kDarkTint;
+    const unsigned rgb = colour == kKeepColour ? themed : static_cast<unsigned>(colour);
+    const auto alpha = static_cast<uint8_t>(blur ? (100 - seeThrough) * 255 / 100 : 255);
+    const Look look{blur, colourOf(rgb, alpha)};
+    Made& entry = made()[bar];
+    if (!entry.brush || !(entry.look == look)) {
+        entry.brush = nullptr;
+        if (blur) {
+            const auto compositor =
+                winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(root).Compositor();
+            entry.brush = winrt::make<BlurBrush>(compositor, look);
+        } else {
+            entry.brush = SolidColorBrush{look.colour};
+        }
+        entry.look = look;
+    }
+    return {entry.brush, blur > 0};
 } catch (...) {
-    return failedFill();
+    return {};
 }
 
-void forgetTestFills() { made().clear(); }
+void forgetFills() { made().clear(); }

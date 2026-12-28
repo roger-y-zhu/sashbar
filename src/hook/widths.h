@@ -3,10 +3,11 @@
 
 #include <span>
 
-struct BarWidth {
+struct BarSize {
     HWND bar;
-    int width;
+    int size;
+    bool height = false;
 };
 
 bool isBarReady(HWND bar);
-void overrideWidths(std::span<const BarWidth> widths);
+void overrideSizes(std::span<const BarSize> sizes);

@@ -75,6 +75,41 @@ void testConfig() {
     }
 }
 
+void testBarHeight() {
+    CHECK(parseConfig(monitorJson(R"(,"barHeight":40)")).monitors[0].barHeight == 40);
+    CHECK(parseConfig(monitorJson(R"(,"barHeight":96)")).monitors[0].barHeight == 96);
+    CHECK(!parseConfig(monitorJson("")).monitors[0].barHeight);
+    for (const char* bad : {R"(,"barHeight":39)", R"(,"barHeight":97)", R"(,"barHeight":48.5)", R"(,"barHeight":"60")"}) {
+        CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
+    }
+    Config saved{true, {{L"A"}}};
+    saved.monitors[0].barHeight = 60;
+    CHECK(parseConfig(serialiseConfig(saved)) == saved);
+
+    CHECK(iconSizeFor(0) == 0 && iconSizeFor(40) == 0 && iconSizeFor(48) == 0);
+    CHECK(iconSizeFor(56) == 28 && iconSizeFor(64) == 32 && iconSizeFor(96) == 32);
+
+    const HMONITOR primary = reinterpret_cast<HMONITOR>(1);
+    const HMONITOR other = reinterpret_cast<HMONITOR>(2);
+    const std::vector<MonitorInfo> monitors{{L"A", L"", L"\\\\.\\DISPLAY1", primary, {0, 0, 1920, 1080}, 96, true},
+                                            {L"B", L"", L"\\\\.\\DISPLAY2", other, {1920, 0, 3840, 1080}, 96, false}};
+    std::vector<TaskbarInfo> bars{{nullptr, primary}, {nullptr, other}};
+    const auto plan = [&](const Config& config) { return planState(config, monitors, bars, {}, false, L"dd/MM/yyyy"); };
+
+    Config tall{true, {{L"A"}, {L"B"}}};
+    tall.monitors[1].barHeight = 72;
+    const SharedState second = plan(tall);
+    CHECK(second.barCount == 1 && second.bars[0].height == 72);
+    tall.monitors[1].edge = Edge::left;
+    CHECK(plan(tall).bars[0].height == kKeepHeight);
+
+    tall.monitors[1].edge = {};
+    bars[0].edge = Edge::right;
+    CHECK(plan(tall).barCount == 0);
+    tall.monitors[1].edge = Edge::top;
+    CHECK(plan(tall).bars[0].height == 72);
+}
+
 void testSeeThrough() {
     const Config config{true, {{L"A", {}, {}, {}, 1}, {L"B", {}, {}, {}, 100, true}}};
     CHECK(parseConfig(serialiseConfig(config)) == config);
@@ -91,6 +126,47 @@ void testSeeThrough() {
     CHECK(seeThroughFor(&solid, false, false) == 60);
     CHECK(seeThroughFor(&solid, true, false) == 0);
     CHECK(seeThroughFor(&always, false, true) == 0);
+}
+
+void testBlurAndColour() {
+    Config config{true, {{L"A"}, {L"B"}}};
+    config.monitors[1].blur = 30;
+    config.monitors[1].colour = 0x0A3CFF;
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    CHECK(serialiseConfig(config).find("#0A3CFF") != std::string::npos);
+    const std::string plain = serialiseConfig(Config{true, {{L"A"}}});
+    CHECK(plain.find("blur") == std::string::npos && plain.find("colour") == std::string::npos);
+    CHECK(!parseConfig(monitorJson("")).monitors[0].blur && !parseConfig(monitorJson("")).monitors[0].colour);
+    CHECK(parseConfig(monitorJson(R"(,"blur":60,"colour":"#000000")")).monitors[0].colour == 0u);
+    CHECK(colourText(0xFF0000) == L"#FF0000");
+    for (const char* bad : {R"(,"blur":0)", R"(,"blur":61)", R"(,"blur":1.5)", R"(,"blur":"30")", R"(,"colour":1)",
+                            R"(,"colour":"FF0000")", R"(,"colour":"#FF00")", R"(,"colour":"#GG0000")",
+                            R"(,"colour":"#+1FFFF")", R"(,"colour":"#FF000000")"}) {
+        CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
+    }
+
+    const HMONITOR primary = reinterpret_cast<HMONITOR>(1);
+    const std::vector<MonitorInfo> monitors{{L"A", L"", L"\\\\.\\DISPLAY1", primary, {0, 0, 1920, 1080}, 96, true}};
+    const std::vector<TaskbarInfo> bars{{nullptr, primary}};
+    const auto plan = [&](const Config& chosen, const std::vector<HMONITOR>& maximised) {
+        return planState(chosen, monitors, bars, {}, false, L"dd/MM/yyyy", true, maximised);
+    };
+
+    Config tinted{true, {{L"A"}}};
+    tinted.monitors[0].colour = 0x102030;
+    const SharedState solid = plan(tinted, {});
+    CHECK(solid.barCount == 1 && solid.bars[0].colour == 0x102030 && solid.bars[0].blur == 0);
+
+    Config blurred{true, {{L"A"}}};
+    blurred.monitors[0].blur = 20;
+    CHECK(plan(blurred, {}).barCount == 0);
+    blurred.monitors[0].seeThrough = 50;
+    const SharedState frosted = plan(blurred, {});
+    CHECK(frosted.barCount == 1 && frosted.bars[0].blur == 20 && frosted.bars[0].colour == kKeepColour);
+    blurred.monitors[0].solidWhenMaximised = true;
+    CHECK(plan(blurred, {primary}).barCount == 0);
+    blurred.enabled = false;
+    CHECK(plan(blurred, {}).barCount == 0);
 }
 
 void testFloating() {
@@ -113,6 +189,17 @@ void testFloating() {
                             R"(,"cornerRadius":"8")"}) {
         CHECK(throws([&] { parseConfig(monitorJson(bad)); }));
     }
+}
+
+void testEdgeShift() {
+    CHECK(edgeShift({40, 3}, 48, 7) == -2);
+    CHECK(edgeShift({5, 3}, 100, 7) == 2);
+    CHECK(edgeShift({92, 3}, 100, 7) == -2);
+    CHECK(edgeShift({38, 3}, 48, 7) == 0);
+    CHECK(edgeShift({64, 3}, 96, 7) == 22);
+    CHECK(markerEdge(40, 3, 24, 7, 4) == 5);
+    CHECK(markerEdge(48, 3, 24, 7, 4) == 7);
+    CHECK(markerEdge(32, 3, 24, 7, 4) == 4);
 }
 
 void testFit() {
@@ -746,8 +833,11 @@ int main() try {
     winrt::init_apartment();
     testConfig();
     testPacking();
+    testBarHeight();
     testSeeThrough();
+    testBlurAndColour();
     testFloating();
+    testEdgeShift();
     testFit();
     testIconsAndButtons();
     testConfigFile();

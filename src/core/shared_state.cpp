@@ -6,6 +6,7 @@
 #include "core/extras.h"
 
 static_assert(kMaxCornerRadius == kMaxRadius);
+static_assert(kMaxBlur == kMaxBlurAmount);
 
 namespace {
 
@@ -135,10 +136,20 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         wcsncpy_s(next.extras.dateFormat, clockDateFormat(wide, shortDate).c_str(), _TRUNCATE);
         wcsncpy_s(next.extras.sideDateFormat, clockDateFormat(extras, shortDate).c_str(), _TRUNCATE);
     }
+    Edge mainEdge = Edge::bottom;
+    for (const auto& monitor : monitors) {
+        if (!monitor.primary) continue;
+        for (const auto& bar : bars) {
+            if (bar.monitor == monitor.handle) mainEdge = bar.edge;
+        }
+    }
     for (const auto& monitor : monitors) {
         const auto* settings = config.find(monitor.id);
         const int edge = settings && settings->edge && !monitor.primary ? static_cast<int>(*settings->edge) : kKeepEdge;
         const int width = settings && settings->sideBarWidth ? *settings->sideBarWidth : kKeepWidth;
+        const Edge drawn = settings && settings->edge && !monitor.primary ? *settings->edge : mainEdge;
+        const bool flat = drawn == Edge::top || drawn == Edge::bottom;
+        const int height = flat && settings && settings->barHeight ? *settings->barHeight : kKeepHeight;
         const int combine = settings && settings->combine && !monitor.primary ? static_cast<int>(*settings->combine) : kKeepCombine;
         int hiding = kKeepHiding;
         if (!monitor.primary) {
@@ -153,10 +164,10 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
                                            (settings->hideTaskView ? kHideTaskView : 0) |
                                            (settings->hideWidgets ? kHideWidgets : 0);
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
-        const bool changesBar = edge != kKeepEdge || width != kKeepWidth || combine != kKeepCombine || hiding != kKeepHiding ||
+        const bool changesBar = edge != kKeepEdge || width != kKeepWidth || height != kKeepHeight || combine != kKeepCombine || hiding != kKeepHiding ||
                                 alignment != kKeepAlignment ||
                                 (gone && hasBar) ||
-                                ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->floating || settings->fit)) || hidden) &&
+                                ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->colour || settings->floating || settings->fit)) || hidden) &&
                                  hasBar);
         const bool barExpected = hasBar || monitor.primary || onAllDisplays;
         if (!config.enabled || !changesBar || !barExpected || next.barCount == kMaxBars) continue;
@@ -164,9 +175,12 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         wcsncpy_s(bar.device, monitor.device.c_str(), _TRUNCATE);
         bar.edge = edge;
         bar.width = width;
+        bar.height = height;
         bar.combine = combine;
         const bool isMaximised = std::ranges::find(maximised, monitor.handle) != maximised.end();
         bar.seeThrough = seeThroughFor(settings, isMaximised, standDown);
+        bar.blur = bar.seeThrough ? settings->blur : 0;
+        bar.colour = settings && settings->colour && !standDown ? static_cast<int>(*settings->colour) : kKeepColour;
         bar.autoHide = hiding;
         bar.floating = settings && settings->floating && !(settings->squareWhenMaximised && isMaximised);
         bar.radius = bar.floating ? settings->cornerRadius : 0;

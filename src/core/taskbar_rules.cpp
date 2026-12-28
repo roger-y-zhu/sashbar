@@ -18,6 +18,14 @@ constexpr double kClockSizeStepsPerPoint = 2;
 
 }
 
+int iconSizeFor(int barHeight) {
+    constexpr int kWindowsHeight = 48;
+    constexpr int kWindowsIcon = 24;
+    constexpr int kLargestThatFits = 32;
+    if (barHeight <= kWindowsHeight) return 0;
+    return std::min(kLargestThatFits, kWindowsIcon + (barHeight - kWindowsHeight) / 2);
+}
+
 int trayColumns(int barWidth, int icons) {
     return std::clamp(barWidth / kTrayCellWidth, 1, std::clamp(icons, 1, kMostTrayColumns));
 }
