@@ -468,7 +468,11 @@ private:
         wake_.notify_one();
     }
 
-    bool fresh(POINT point) const { return PtInRect(&hit_.area, point) && GetTickCount64() - hitAt_ <= kHitLifetimeMs; }
+    bool fresh(POINT point) const {
+        const bool onElement = hit_.target == TaskbarTarget::appButton || hit_.target == TaskbarTarget::other;
+        const bool unmoved = point.x == hitPoint_.x && point.y == hitPoint_.y;
+        return PtInRect(&hit_.area, point) && (onElement || unmoved) && GetTickCount64() - hitAt_ <= kHitLifetimeMs;
+    }
 
     Hit cached(const Event& event, bool clicking) {
         std::unique_lock lock(mutex_);
@@ -617,9 +621,7 @@ private:
     Hit inspect(const Event& event, const Inspector& inspector) {
         if (event.kind == Kind::wheel) {
             const std::lock_guard lock(mutex_);
-            const bool onElement = hit_.target == TaskbarTarget::appButton || hit_.target == TaskbarTarget::other;
-            const bool unmoved = event.point.x == hitPoint_.x && event.point.y == hitPoint_.y;
-            if (fresh(event.point) && (onElement || unmoved)) return hit_;
+            if (fresh(event.point)) return hit_;
         }
         const Hit hit = inspector.hit(event.point, event.bar ? event.bar : barAt(event.point));
         {
