@@ -20,6 +20,7 @@ inline constexpr int kMinBarHeight = 40;
 inline constexpr int kMaxBarHeight = 96;
 inline constexpr int kDefaultCornerRadius = 8;
 inline constexpr int kMaxCornerRadius = 20;
+inline constexpr int kMaxBlur = 60;
 
 struct MonitorConfig {
     std::wstring id;
@@ -39,6 +40,8 @@ struct MonitorConfig {
     bool hideWidgets = false;
     bool hideTaskbar = false;
     std::optional<int> barHeight;
+    int blur = 0;
+    std::optional<unsigned> colour;
     bool operator==(const MonitorConfig&) const = default;
 };
 
@@ -53,6 +56,7 @@ struct Config {
 };
 
 MonitorConfig& entryFor(Config& config, std::wstring_view monitorId);
+std::wstring colourText(unsigned colour);
 int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown);
 
 Config parseConfig(std::string_view utf8);

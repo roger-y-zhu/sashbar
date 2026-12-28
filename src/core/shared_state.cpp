@@ -6,6 +6,7 @@
 #include "core/extras.h"
 
 static_assert(kMaxCornerRadius == kMaxRadius);
+static_assert(kMaxBlur == kMaxBlurAmount);
 
 namespace {
 
@@ -166,7 +167,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const bool changesBar = edge != kKeepEdge || width != kKeepWidth || height != kKeepHeight || combine != kKeepCombine || hiding != kKeepHiding ||
                                 alignment != kKeepAlignment ||
                                 (gone && hasBar) ||
-                                ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->floating || settings->fit)) || hidden) &&
+                                ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->colour || settings->floating || settings->fit)) || hidden) &&
                                  hasBar);
         const bool barExpected = hasBar || monitor.primary || onAllDisplays;
         if (!config.enabled || !changesBar || !barExpected || next.barCount == kMaxBars) continue;
@@ -178,6 +179,8 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         bar.combine = combine;
         const bool isMaximised = std::ranges::find(maximised, monitor.handle) != maximised.end();
         bar.seeThrough = seeThroughFor(settings, isMaximised, standDown);
+        bar.blur = bar.seeThrough ? settings->blur : 0;
+        bar.colour = settings && settings->colour && !standDown ? static_cast<int>(*settings->colour) : kKeepColour;
         bar.autoHide = hiding;
         bar.floating = settings && settings->floating && !(settings->squareWhenMaximised && isMaximised);
         bar.radius = bar.floating ? settings->cornerRadius : 0;

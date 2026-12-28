@@ -5,6 +5,7 @@
 #include <winrt/Windows.Foundation.Collections.h>
 
 #include <cmath>
+#include <cwchar>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -115,6 +116,20 @@ int parseRadius(double value) {
     return static_cast<int>(value);
 }
 
+int parseBlur(double value) {
+    if (value != std::floor(value) || value < 1 || value > kMaxBlur) {
+        throw std::runtime_error("'blur' must be a whole number from 1 to " + std::to_string(kMaxBlur));
+    }
+    return static_cast<int>(value);
+}
+
+unsigned parseColour(std::wstring_view value) {
+    const bool valid = value.size() == 7 && value[0] == L'#' &&
+                       value.find_first_not_of(L"0123456789abcdefABCDEF", 1) == std::wstring_view::npos;
+    if (!valid) throw std::runtime_error("'colour' must look like \"#1A2B3C\"");
+    return static_cast<unsigned>(std::wcstoul(std::wstring(value.substr(1)).c_str(), nullptr, 16));
+}
+
 Extras parseExtras(const JsonObject& object) {
     Extras extras;
     extras.compactClock = object.GetNamedBoolean(L"compactClock", false);
@@ -165,6 +180,8 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
         if (object.HasKey(L"barHeight")) monitor.barHeight = parseHeight(object.GetNamedNumber(L"barHeight"));
         if (object.HasKey(L"combine")) monitor.combine = parseCombine(object.GetNamedString(L"combine"));
         if (object.HasKey(L"seeThrough")) monitor.seeThrough = parseSeeThrough(object.GetNamedNumber(L"seeThrough"));
+        if (object.HasKey(L"blur")) monitor.blur = parseBlur(object.GetNamedNumber(L"blur"));
+        if (object.HasKey(L"colour")) monitor.colour = parseColour(object.GetNamedString(L"colour"));
         monitor.solidWhenMaximised = object.GetNamedBoolean(L"solidWhenMaximised", false);
         monitor.floating = object.GetNamedBoolean(L"floating", false);
         monitor.squareWhenMaximised = object.GetNamedBoolean(L"squareWhenMaximised", true);
@@ -190,6 +207,8 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
             object.Insert(L"combine", JsonValue::CreateStringValue(kCombineNames[static_cast<int>(*monitor.combine)]));
         }
         if (monitor.seeThrough) object.Insert(L"seeThrough", JsonValue::CreateNumberValue(*monitor.seeThrough));
+        if (monitor.blur) object.Insert(L"blur", JsonValue::CreateNumberValue(monitor.blur));
+        if (monitor.colour) object.Insert(L"colour", JsonValue::CreateStringValue(colourText(*monitor.colour)));
         if (monitor.solidWhenMaximised) object.Insert(L"solidWhenMaximised", JsonValue::CreateBooleanValue(true));
         if (monitor.floating) object.Insert(L"floating", JsonValue::CreateBooleanValue(true));
         if (!monitor.squareWhenMaximised) object.Insert(L"squareWhenMaximised", JsonValue::CreateBooleanValue(false));
@@ -214,6 +233,12 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
 }
 
 const wchar_t* edgeName(Edge edge) { return kEdgeNames[static_cast<int>(edge)]; }
+
+std::wstring colourText(unsigned colour) {
+    wchar_t text[8]{};
+    swprintf_s(text, L"#%06X", colour & 0xFFFFFF);
+    return text;
+}
 
 int seeThroughFor(const MonitorConfig* monitor, bool maximised, bool standDown) {
     if (!monitor || !monitor->seeThrough || standDown || (maximised && monitor->solidWhenMaximised)) return 0;

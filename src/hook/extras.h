@@ -14,6 +14,8 @@ struct BarLook {
     int alignment = kKeepAlignment;
     int radius = 0;
     int iconSize = 0;
+    int blur = 0;
+    int colour = kKeepColour;
 };
 
 void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras);

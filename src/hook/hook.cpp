@@ -70,7 +70,8 @@ bool readState() {
             valid = (copy.bars[i].height == kKeepHeight ||
                      (copy.bars[i].height >= kMinBarHeight && copy.bars[i].height <= kMaxBarHeight)) &&
                     copy.bars[i].combine >= kKeepCombine && copy.bars[i].combine <= 2 && copy.bars[i].seeThrough >= 0 &&
-                    copy.bars[i].seeThrough <= 100 && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1 &&
+                    copy.bars[i].seeThrough <= 100 && copy.bars[i].blur >= 0 && copy.bars[i].blur <= kMaxBlurAmount &&
+                    copy.bars[i].colour >= kKeepColour && copy.bars[i].colour <= 0xFFFFFF && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1 &&
                     copy.bars[i].floating >= 0 && copy.bars[i].floating <= 1 && copy.bars[i].radius >= 0 &&
                     copy.bars[i].radius <= kMaxRadius && copy.bars[i].fit >= 0 && copy.bars[i].fit <= 1 && copy.bars[i].alignment >= kKeepAlignment && copy.bars[i].alignment <= 1 &&
                     copy.bars[i].hidden >= 0 && copy.bars[i].hidden <= (kHideSearch | kHideTaskView | kHideWidgets) && copy.bars[i].gone >= 0 &&
@@ -249,7 +250,8 @@ bool applySettings() {
         if (!settings || !isBarReady(bar)) return;
         ++readyBars;
         looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0, settings->fit != 0,
-                         settings->alignment, settings->radius, iconSizeFor(settings->height)});
+                         settings->alignment, settings->radius, iconSizeFor(settings->height), settings->blur,
+                         settings->colour});
         if (settings->height != kKeepHeight) sizes.push_back({bar, settings->height, true});
         if (settings->hidden) hidden.push_back({bar, settings->hidden});
         if (bar != mainBar && settings->alignment != kKeepAlignment) alignments.push_back({bar, settings->alignment});

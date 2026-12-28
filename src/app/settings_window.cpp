@@ -2,6 +2,7 @@
 
 #include <initguid.h>
 #include <commctrl.h>
+#include <commdlg.h>
 #include <oleacc.h>
 #include <uiautomation.h>
 #include <winrt/base.h>
@@ -55,6 +56,8 @@ constexpr int kSlider = 21;
 constexpr int kLine = 22;
 constexpr int kRadius = 23;
 constexpr int kHeight = 24;
+constexpr int kBlur = 25;
+constexpr int kColour = 26;
 constexpr int kConfirmReset = 100;
 constexpr UINT_PTR kApplyTimer = 1;
 constexpr UINT kApplyDelayMs = 500;
@@ -62,6 +65,7 @@ constexpr UINT_PTR kMoveTimer = 2;
 constexpr UINT kMoveDelayMs = 2500;
 constexpr UINT_PTR kRebuildTimer = 3;
 constexpr UINT kRebuildDelayMs = 100;
+constexpr UINT_PTR kColourTimer = 4;
 constexpr wchar_t kCannotMove[] = L"This PC cannot move its taskbar yet. Try Windows Update.";
 
 struct DisplayControls {
@@ -82,6 +86,9 @@ struct DisplayControls {
     HWND fit{};
     HWND strength{};
     HWND strengthValue{};
+    HWND blur{};
+    HWND blurValue{};
+    HWND colour{};
     HWND solid{};
     HWND hideSearch{};
     HWND hideTaskView{};
@@ -226,6 +233,17 @@ HWND addList(Column& column, const wchar_t* label, std::initializer_list<const w
     return list;
 }
 
+void showColour(HWND list, std::optional<unsigned> colour) {
+    SendMessageW(list, CB_RESETCONTENT, 0, 0);
+    const auto item = [&](const wchar_t* name) {
+        SendMessageW(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
+    };
+    item(L"Windows default");
+    if (colour) item(colourText(*colour).c_str());
+    item(L"Choose a colour\x2026");
+    SendMessageW(list, CB_SETCURSEL, colour ? 1 : 0, 0);
+}
+
 HWND addEdit(Column& column, const wchar_t* label, const std::wstring& text, DWORD style, int id, int limit,
              const wchar_t* cue) {
     addLabel(column, label);
@@ -310,6 +328,8 @@ void addSharedCombining(Column& column, const wchar_t* label) {
 }
 
 std::wstring strengthText(int strength) { return strength ? std::to_wstring(strength) + L"%" : L"Off"; }
+
+std::wstring blurText(int blur) { return blur ? std::to_wstring(blur) : L"Off"; }
 
 int positionOf(HWND slider) { return static_cast<int>(SendMessageW(slider, TBM_GETPOS, 0, 0)); }
 
@@ -398,6 +418,10 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     const int strength = current ? current->seeThrough.value_or(0) : 0;
     std::tie(controls.strength, controls.strengthValue) =
         addSlider(look, L"See-throu&gh", L"See-through", kSlider, 100, strength, strengthText(strength));
+    const int blur = current ? current->blur : 0;
+    std::tie(controls.blur, controls.blurValue) = addSlider(look, L"B&lur", L"Blur", kBlur, kMaxBlur, blur, blurText(blur));
+    controls.colour = addList(look, L"T&int colour", {}, kColour);
+    showColour(controls.colour, current ? current->colour : std::nullopt);
     controls.solid = addCheck(look, L"Solid when a window is ma&ximised", kSwitch, current && current->solidWhenMaximised);
 
     look.y += 12;
@@ -565,6 +589,8 @@ void updateFields() {
         EnableWindow(controls.radius, floating);
         EnableWindow(controls.fit, enabled);
         EnableWindow(controls.strength, enabled);
+        EnableWindow(controls.blur, enabled && positionOf(controls.strength) > 0);
+        EnableWindow(controls.colour, enabled);
         EnableWindow(controls.solid, enabled && positionOf(controls.strength) > 0);
     }
     for (const auto& [box, member] : settings.shared.extras) EnableWindow(box, enabled);
@@ -813,6 +839,11 @@ void readDisplay(Config& config, const DisplayControls& controls) {
     const int strength = positionOf(controls.strength);
     monitor.seeThrough = strength > 0 ? std::optional(strength) : std::nullopt;
     monitor.solidWhenMaximised = strength > 0 && isChecked(controls.solid);
+    monitor.blur = positionOf(controls.blur);
+    if (selectionOf(controls.colour) == 0) {
+        monitor.colour.reset();
+        if (SendMessageW(controls.colour, CB_GETCOUNT, 0, 0) > 2) showColour(controls.colour, std::nullopt);
+    }
     if (monitor == (previous ? *previous : MonitorConfig{controls.id})) return;
     const auto saved = std::find_if(config.monitors.begin(), config.monitors.end(),
                                     [&](const auto& other) { return other.id == controls.id; });
@@ -959,6 +990,42 @@ void resetToDefault() {
     watchMove();
 }
 
+void forgetChoosing(HWND list) {
+    const LRESULT count = SendMessageW(list, CB_GETCOUNT, 0, 0);
+    if (selectionOf(list) == count - 1) SendMessageW(list, CB_SETCURSEL, count - 2, 0);
+}
+
+std::optional<unsigned> pickColour(std::optional<unsigned> current) {
+    static COLORREF custom[16]{};
+    const auto swapped = [](unsigned value) { return RGB(value >> 16 & 0xFF, value >> 8 & 0xFF, value & 0xFF); };
+    CHOOSECOLORW dialog{sizeof(dialog)};
+    dialog.hwndOwner = settings.window;
+    dialog.lpCustColors = custom;
+    dialog.rgbResult = swapped(current.value_or(0x1C1C1C));
+    dialog.Flags = CC_RGBINIT | CC_FULLOPEN;
+    if (!ChooseColorW(&dialog)) return std::nullopt;
+    return static_cast<unsigned>(GetRValue(dialog.rgbResult) << 16 | GetGValue(dialog.rgbResult) << 8 |
+                                 GetBValue(dialog.rgbResult));
+}
+
+void chooseColour() {
+    applyChanges();
+    if (!settings.window || !settings.display) return;
+    const HWND list = settings.display->colour;
+    if (selectionOf(list) != SendMessageW(list, CB_GETCOUNT, 0, 0) - 1) return;
+    const std::wstring id = settings.display->id;
+    const auto* const saved = settings.config.find(id);
+    const std::optional<unsigned> current = saved ? saved->colour : std::nullopt;
+    const std::optional<unsigned> picked = pickColour(current);
+    if (!settings.window || !settings.display || settings.display->id != id) return;
+    if (picked) {
+        Config config = settings.config;
+        entryFor(config, id).colour = picked;
+        if (config != settings.config) commit(config);
+    }
+    showColour(settings.display->colour, picked ? picked : current);
+}
+
 void switchPage() {
     const LRESULT selected = SendMessageW(settings.pages, LB_GETCURSEL, 0, 0);
     if (selected < 0) return;
@@ -1023,7 +1090,11 @@ void handleCommand(int id, int event) {
     if ((id == kCheckbox || id == kSwitch) && event == BN_CLICKED) run(applyChanges);
     if (id == kSeconds && event == BN_CLICKED) run(changeSeconds);
     if (id == kStartup && event == BN_CLICKED) run(changeStartup);
-    if (id == kList && event == CBN_SELCHANGE && !settings.busy) applySoon();
+    if ((id == kList || id == kColour) && event == CBN_SELCHANGE && !settings.busy) applySoon();
+    if (id == kColour && (event == CBN_DROPDOWN || event == CBN_KILLFOCUS) && settings.display) {
+        forgetChoosing(settings.display->colour);
+    }
+    if (id == kColour && event == CBN_CLOSEUP && !settings.busy) SetTimer(settings.window, kColourTimer, 0, nullptr);
     if ((id == kWidth || id == kHeight || id == kDateFormat) && event == EN_KILLFOCUS) run(applyChanges);
 }
 
@@ -1034,6 +1105,8 @@ void slide(HWND slider, int request) {
         SetWindowTextW(controls.strengthValue, strengthText(positionOf(slider)).c_str());
     } else if (slider == controls.radius) {
         SetWindowTextW(controls.radiusValue, std::to_wstring(positionOf(slider)).c_str());
+    } else if (slider == controls.blur) {
+        SetWindowTextW(controls.blurValue, blurText(positionOf(slider)).c_str());
     } else {
         return;
     }
@@ -1085,7 +1158,10 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             close();
             return 0;
         case WM_TIMER:
-            if (wParam == kRebuildTimer) rebuild();
+            if (wParam == kColourTimer) {
+                KillTimer(window, kColourTimer);
+                run(chooseColour);
+            } else if (wParam == kRebuildTimer) rebuild();
             else if (wParam == kMoveTimer) run(checkMove);
             else if (SendMessageW(GetFocus(), CB_GETDROPPEDSTATE, 0, 0)) applySoon();
             else run(applyChanges);

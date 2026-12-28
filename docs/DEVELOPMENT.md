@@ -52,6 +52,7 @@ Where to find code, by folder. Each line names the file or pair of files.
 - `hook.def`: the functions the DLL exports.
 - `protocol.h`: constants and state structs shared by the app and the DLL.
 - `autohide.h/.cpp`: auto-hide choice and the space it leaves.
+- `blur.cpp`: builds the blur and tint brush for each bar background.
 - `combining.h/.cpp`: button combining for each bar.
 - `edges.h/.cpp`: bar edge, alignment and hidden state, through Windows settings objects.
 - `explorer_objects.h/.cpp`: reads Explorer's internal objects and their function tables.

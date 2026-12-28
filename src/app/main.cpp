@@ -383,7 +383,7 @@ private:
         for (const auto& monitor : listMonitors()) {
             const auto* const settings = config.find(monitor.id);
             if (!supported_ || !config.enabled || !settings) continue;
-            looks |= settings->seeThrough.has_value();
+            looks |= settings->seeThrough.has_value() || settings->colour.has_value();
             maximised |= (settings->seeThrough && settings->solidWhenMaximised) || settings->fit ||
                          (settings->floating && settings->squareWhenMaximised) ||
                          settings->autoHide == AutoHide::maximised;
