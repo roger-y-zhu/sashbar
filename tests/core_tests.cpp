@@ -120,7 +120,7 @@ void testEdgeShift() {
     CHECK(edgeShift({5, 3}, 100, 7) == 2);
     CHECK(edgeShift({92, 3}, 100, 7) == -2);
     CHECK(edgeShift({38, 3}, 48, 7) == 0);
-    CHECK(edgeShift({40, 3}, 96, 7) == -46);
+    CHECK(edgeShift({64, 3}, 96, 7) == 22);
 }
 
 void testFit() {
