@@ -214,10 +214,11 @@ bool hasShownText(const DependencyObject& node) {
 }
 
 bool besideSearchText(DependencyObject node) {
+    DependencyObject search{nullptr};
     while ((node = VisualTreeHelper::GetParent(node))) {
-        if (std::wstring_view{winrt::get_class_name(node)}.starts_with(L"SearchUx.")) return hasShownText(node);
+        if (std::wstring_view{winrt::get_class_name(node)}.starts_with(L"SearchUx.")) search = node;
     }
-    return false;
+    return search && hasShownText(search);
 }
 
 double heightToStack(const DependencyObject& panel) {
