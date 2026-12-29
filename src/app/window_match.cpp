@@ -11,7 +11,7 @@ namespace {
 constexpr UINT kRecheckMs = 100;
 constexpr UINT kVerifyMs = 500;
 constexpr UINT kSlowMs = 2000;
-constexpr UINT kAppearMs = 230;
+constexpr UINT kAppearMs = 150;
 constexpr UINT kSpacingMs = 80;
 constexpr size_t kSeenWindows = 64;
 constexpr int kInset = 3;
