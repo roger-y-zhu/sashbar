@@ -26,7 +26,7 @@ private:
     HWND window_{};
     bool soon_ = false;
     ULONGLONG verify_ = 0;
-    std::vector<std::wstring> monitors_;
+    std::map<std::wstring, int> monitors_;
     std::map<HMONITOR, SettledColour> settled_;
     std::map<HMONITOR, ULONGLONG> readAt_;
     std::map<HWND, unsigned> seen_;

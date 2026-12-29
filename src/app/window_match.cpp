@@ -19,7 +19,17 @@ constexpr int kDepth = 4;
 constexpr int kPoints = 64;
 constexpr size_t kEnoughPixels = 16 * kDepth;
 
-std::optional<std::vector<unsigned>> edgePixels(HWND window, const RECT& area, Edge edge) {
+struct EdgeStrip {
+    std::optional<std::vector<unsigned>> pixels;
+    bool covered = false;
+};
+
+bool isResizableWindow(HWND window) {
+    return window && !GetWindow(window, GW_OWNER) && (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) &&
+           !(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW);
+}
+
+EdgeStrip edgePixels(HWND window, const RECT& area, Edge edge) {
     const bool side = edge == Edge::left || edge == Edge::right;
     RECT strip = area;
     if (edge == Edge::left) strip.left += kInset;
@@ -36,27 +46,33 @@ std::optional<std::vector<unsigned>> edgePixels(HWND window, const RECT& area, E
     const HDC memory = CreateCompatibleDC(screen);
     const HBITMAP bitmap = CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
     const HGDIOBJ before = bitmap ? SelectObject(memory, bitmap) : nullptr;
-    std::optional<std::vector<unsigned>> pixels;
+    EdgeStrip result;
+    int others = 0;
     if (before && BitBlt(memory, 0, 0, width, height, screen, strip.left, strip.top, SRCCOPY)) {
         GdiFlush();
-        pixels.emplace();
+        auto& pixels = result.pixels.emplace();
         const auto* const captured = static_cast<const DWORD*>(bits);
         for (int i = 0; i < kPoints; ++i) {
             const int along = (2 * i + 1) * (side ? height : width) / (2 * kPoints);
             const POINT point{strip.left + (side ? 0 : along), strip.top + (side ? along : 0)};
-            if (GetAncestor(WindowFromPoint(point), GA_ROOT) != window) continue;
+            const HWND owner = GetAncestor(WindowFromPoint(point), GA_ROOT);
+            if (owner != window) {
+                others += isResizableWindow(owner);
+                continue;
+            }
             for (int depth = 0; depth < kDepth; ++depth) {
                 const int x = side ? depth : along;
                 const int y = side ? along : depth;
-                pixels->push_back(captured[y * width + x] & 0xFFFFFF);
+                pixels.push_back(captured[y * width + x] & 0xFFFFFF);
             }
         }
+        result.covered = IsWindowEnabled(window) && pixels.size() < kEnoughPixels && others > kPoints / 2;
     }
     if (before) SelectObject(memory, before);
     if (bitmap) DeleteObject(bitmap);
     DeleteDC(memory);
     ReleaseDC(nullptr, screen);
-    return pixels;
+    return result;
 }
 
 RECT beyondBar(RECT area, const TaskbarInfo& bar) {
@@ -65,6 +81,13 @@ RECT beyondBar(RECT area, const TaskbarInfo& bar) {
     if (bar.edge == Edge::right) area.right = std::min(area.right, bar.bounds.left);
     if (bar.edge == Edge::bottom) area.bottom = std::min(area.bottom, bar.bounds.top);
     return area;
+}
+
+bool overlapsWindows(const MONITORINFO& monitor, Edge edge) {
+    if (edge == Edge::left) return monitor.rcWork.left == monitor.rcMonitor.left;
+    if (edge == Edge::top) return monitor.rcWork.top == monitor.rcMonitor.top;
+    if (edge == Edge::right) return monitor.rcWork.right == monitor.rcMonitor.right;
+    return monitor.rcWork.bottom == monitor.rcMonitor.bottom;
 }
 
 bool blocksCapture(HWND window) {
@@ -89,11 +112,10 @@ bool lightTaskbar() {
 
 void WindowMatch::watch(HWND window, const Config& config) {
     window_ = window;
-    std::vector<std::wstring> wanted;
+    std::map<std::wstring, int> wanted;
     for (const auto& monitor : config.monitors) {
-        if (config.enabled && monitor.matchWindow && seeThroughFor(&monitor, true, false) < 100) {
-            wanted.push_back(monitor.id);
-        }
+        const int seeThrough = seeThroughFor(&monitor, true, false);
+        if (config.enabled && monitor.matchWindow && seeThrough < 100) wanted.emplace(monitor.id, seeThrough);
     }
     if (wanted == monitors_) return;
     monitors_ = std::move(wanted);
@@ -127,20 +149,23 @@ bool WindowMatch::sample(bool early) {
         const auto bars = listTaskbars();
         const bool light = lightTaskbar();
         for (const auto& monitor : listMonitors()) {
-            if (std::ranges::find(monitors_, monitor.id) == monitors_.end()) continue;
+            const auto wanted = monitors_.find(monitor.id);
+            if (wanted == monitors_.end()) continue;
             const auto window = std::ranges::find(windows, monitor.handle, &MaximisedWindow::monitor);
             const auto bar = std::ranges::find(bars, monitor.handle, &TaskbarInfo::monitor);
             MONITORINFO info{sizeof(info)};
+            const bool measured = GetMonitorInfoW(monitor.handle, &info);
+            const int seeThrough = measured && bar != bars.end() && overlapsWindows(info, bar->edge) ? wanted->second : 0;
+            const auto tint = [&](unsigned rgb) { return readableColour(rgb, light, seeThrough); };
             const auto last = settled_.find(monitor.handle);
             if (early && window == windows.end() && last != settled_.end() &&
                 IsZoomed(static_cast<HWND>(const_cast<void*>(last->second.window)))) {
                 following = true;
-                if (last->second.shown) colours.emplace_back(monitor.handle, readableColour(*last->second.shown, light));
+                if (last->second.shown) colours.emplace_back(monitor.handle, tint(*last->second.shown));
                 settled.insert(*last);
                 continue;
             }
-            if (window == windows.end() || bar == bars.end() || hiddenBar(bar->window) ||
-                !GetMonitorInfoW(monitor.handle, &info)) continue;
+            if (window == windows.end() || bar == bars.end() || hiddenBar(bar->window) || !measured) continue;
             following = true;
             if (blocksCapture(window->window)) continue;
             SettledColour colour = settled_[monitor.handle];
@@ -151,20 +176,22 @@ bool WindowMatch::sample(bool early) {
             if (appeared) readAt = early ? now + kAppearMs : now;
             if (now < readAt) {
                 wait = std::min(wait, readAt - now);
-                if (colour.shown) colours.emplace_back(monitor.handle, readableColour(*colour.shown, light));
+                if (colour.shown) colours.emplace_back(monitor.handle, tint(*colour.shown));
                 settled.emplace(monitor.handle, colour);
                 continue;
             }
             readAt = now + kSpacingMs;
-            auto pixels = edgePixels(window->window, info.rcWork, bar->edge);
+            EdgeStrip strip = edgePixels(window->window, info.rcWork, bar->edge);
             const RECT inner = beyondBar(info.rcWork, *bar);
-            if ((!colour.shown || colour.inherited) && (!pixels || pixels->size() < kEnoughPixels) &&
-                !EqualRect(&inner, &info.rcWork)) {
-                pixels = edgePixels(window->window, inner, bar->edge);
+            const auto enough = [&] { return strip.pixels && strip.pixels->size() >= kEnoughPixels; };
+            if ((!colour.shown || colour.inherited) && !strip.covered && !enough() && !EqualRect(&inner, &info.rcWork)) {
+                strip = edgePixels(window->window, inner, bar->edge);
             }
-            confirm |= colour.offer(pixels && pixels->size() >= kEnoughPixels ? dominantColour(*pixels) : std::nullopt);
-            if (colour.shown && !colour.inherited && !colour.candidate) seen_[window->window] = *colour.shown;
-            if (colour.shown) colours.emplace_back(monitor.handle, readableColour(*colour.shown, light));
+            confirm |= strip.covered ? colour.cover()
+                                     : colour.offer(enough() ? dominantColour(*strip.pixels) : std::nullopt);
+            if (colour.covered && !colour.shown) seen_.erase(window->window);
+            else if (colour.shown && !colour.inherited && !colour.candidate) seen_[window->window] = *colour.shown;
+            if (colour.shown) colours.emplace_back(monitor.handle, tint(*colour.shown));
             settled.emplace(monitor.handle, colour);
         }
     }
