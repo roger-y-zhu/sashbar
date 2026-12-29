@@ -125,7 +125,8 @@ bool WindowMatch::sample() {
             colour.follow(window->window);
             auto pixels = edgePixels(window->window, info.rcWork, bar->edge);
             const RECT inner = beyondBar(info.rcWork, *bar);
-            if ((!pixels || pixels->size() < kEnoughPixels) && !EqualRect(&inner, &info.rcWork)) {
+            if ((!colour.shown || colour.inherited) && (!pixels || pixels->size() < kEnoughPixels) &&
+                !EqualRect(&inner, &info.rcWork)) {
                 pixels = edgePixels(window->window, inner, bar->edge);
             }
             const bool waiting = colour.candidate.has_value();
