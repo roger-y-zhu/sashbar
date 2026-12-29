@@ -309,6 +309,9 @@ void testWindowColour() {
     colour.offer(0x313338);
     CHECK(colour.cover());
     CHECK(colour.shown == 0x313338u);
+    colour.rechecks = 0;
+    colour.cover();
+    CHECK(colour.offer(0x313338));
 
     Config config{true, {{L"A"}}};
     config.monitors[0].matchWindow = true;

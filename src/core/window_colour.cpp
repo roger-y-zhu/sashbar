@@ -99,6 +99,7 @@ bool SettledColour::offer(std::optional<unsigned> sample) {
 
 bool SettledColour::cover() {
     candidate.reset();
+    rechecks = kRechecks;
     if (!covered) {
         covered = true;
         return shown.has_value();

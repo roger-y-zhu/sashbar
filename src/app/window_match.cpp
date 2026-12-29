@@ -66,7 +66,7 @@ Strip edgePixels(HWND window, const RECT& area, Edge edge) {
                 pixels.push_back(captured[y * width + x] & 0xFFFFFF);
             }
         }
-        result.covered = pixels.size() < kEnoughPixels && others > kPoints / 2;
+        result.covered = IsWindowEnabled(window) && pixels.size() < kEnoughPixels && others > kPoints / 2;
     }
     if (before) SelectObject(memory, before);
     if (bitmap) DeleteObject(bitmap);
@@ -189,7 +189,8 @@ bool WindowMatch::sample(bool early) {
             }
             confirm |= strip.covered ? colour.cover()
                                      : colour.offer(enough() ? dominantColour(*strip.pixels) : std::nullopt);
-            if (colour.shown && !colour.inherited && !colour.candidate) seen_[window->window] = *colour.shown;
+            if (colour.covered && !colour.shown) seen_.erase(window->window);
+            else if (colour.shown && !colour.inherited && !colour.candidate) seen_[window->window] = *colour.shown;
             if (colour.shown) colours.emplace_back(monitor.handle, tint(*colour.shown));
             settled.emplace(monitor.handle, colour);
         }
