@@ -229,7 +229,62 @@ void testWindowColour() {
     colour.offer(0xFF0000);
     CHECK(colour.shown == 0x313338u);
     colour.offer(0x00FF00);
+    colour.offer(0x0000FF);
+    colour.offer(0xFF00FF);
+    CHECK(colour.shown == 0x313338u);
+    colour.offer(0xFFFF00);
     CHECK(!colour.shown);
+
+    colour = {};
+    CHECK(colour.offer(0x101010));
+    CHECK(colour.offer(0x804020));
+    CHECK(!colour.offer(0x804020));
+    CHECK(colour.shown == 0x804020u);
+
+    colour = {};
+    for (const unsigned sample : {0x100000u, 0x300000u, 0x500000u, 0x700000u}) CHECK(colour.offer(sample));
+    CHECK(!colour.offer(0x900000));
+    CHECK(!colour.offer(std::nullopt));
+    CHECK(!colour.offer(0x900000));
+    CHECK(colour.offer(0xB00000));
+
+    colour = {};
+    colour.offer(0x101010);
+    colour.offer(0x101010);
+    int quick = 0;
+    for (int i = 0; i < 20; ++i) quick += colour.offer(i % 2 ? 0x101010u : 0x804020u);
+    CHECK(quick == SettledColour::kRechecks);
+    colour.offer(0x101010);
+    colour.offer(0x101010);
+    CHECK(colour.offer(0x804020));
+
+    colour = {};
+    colour.follow(&first);
+    colour.offer(0x101010);
+    colour.offer(0x101010);
+    colour.follow(&second);
+    CHECK(colour.offer(0x804020));
+    for (int i = 1; i < SettledColour::kRechecks; ++i) {
+        CHECK(colour.offer(std::nullopt));
+        CHECK(colour.shown == 0x101010u);
+    }
+    CHECK(!colour.offer(std::nullopt));
+    CHECK(!colour.shown);
+
+    colour = {};
+    CHECK(colour.follow(&first, 0x313338));
+    CHECK(colour.shown == 0x313338u);
+    CHECK(!colour.follow(&first, 0x804020));
+    CHECK(colour.shown == 0x313338u);
+    colour.offer(std::nullopt);
+    CHECK(colour.shown == 0x313338u);
+    CHECK(colour.offer(0x804020));
+    CHECK(colour.shown == 0x313338u);
+    colour.offer(0x804020);
+    CHECK(colour.shown == 0x804020u);
+    CHECK(colour.follow(&second, 0x101010));
+    CHECK(colour.shown == 0x101010u);
+    CHECK(!colour.inherited);
 
     Config config{true, {{L"A"}}};
     config.monitors[0].matchWindow = true;

@@ -12,7 +12,7 @@ Each display has **Adjust tint to a maximised window**, off by default and saved
 
 The app copies a strip four pixels deep along the edge of the topmost maximised window that meets the bar, keeps up to 64 points that belong to that window, and takes the most common colour. It darkens it on a dark taskbar, or lightens it on a light one, until the icons stay readable. The DLL receives it like any chosen colour.
 
-It samples 300 ms after a window or setting change, every two seconds while a window is maximised, and every five seconds otherwise in case an event is missed. A new colour must be seen twice before the bar changes. A colour close to the one shown replaces it only when both readings are identical, so noise does not move the bar. If a revealed auto-hide bar covers the edge of a window with no colour yet, the strip just past the bar is read instead.
+It samples about a quarter of a second after a window change, 300 ms after a setting change, every two seconds while a window is maximised, and every five seconds otherwise in case an event is missed. A new colour must be seen twice, 100 ms apart, before the bar changes. If readings keep differing, as during a window animation, it rechecks up to four times at that pace, keeping the previous colour meanwhile, and then waits for the next regular sample. It reads once more half a second after the colour changes. A colour close to the one shown replaces it only when both readings are identical, so noise does not move the bar. If a revealed auto-hide bar covers the edge of a window with no colour yet, the strip just past the bar is read instead.
 
 ## Consequences
 
@@ -20,7 +20,7 @@ It samples 300 ms after a window or setting change, every two seconds while a wi
 - The copy is an ordinary GDI read, so Windows shows no capture border. Pixels stay in memory and are never saved or logged.
 - Windows that block capture keep the chosen tint.
 - A window edge that keeps changing, such as video, keeps the previous colour.
-- Snapped windows are not followed.
+- Snapped windows are not followed, and a maximised window hidden behind them still sets the colour.
 - A window behind its own open dialog keeps the colour it had, or the chosen tint.
 - A click-through overlay, such as a screen dimmer, can be included in the colour.
 - Nothing is read while the colour would not show.

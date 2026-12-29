@@ -23,6 +23,7 @@ class LookWatch {
 public:
     static constexpr UINT_PTR kChangedTimer = 3;
     static constexpr UINT_PTR kPollTimer = 4;
+    static constexpr UINT_PTR kUrgentTimer = 7;
 
     LookWatch() = default;
     ~LookWatch();
@@ -30,6 +31,8 @@ public:
     LookWatch& operator=(const LookWatch&) = delete;
 
     void watch(HWND window, bool looks, bool maximised);
+    void follow(std::vector<HWND> windows, bool matching);
+    void urgentHandled();
     bool refresh();
     bool refreshMaximised();
     const LookConditions& conditions() const { return conditions_; }

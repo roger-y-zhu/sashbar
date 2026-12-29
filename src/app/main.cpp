@@ -255,11 +255,15 @@ private:
             message == WM_SETTINGCHANGE) {
             const bool windowsOnly = message == WM_TIMER && wParam == LookWatch::kChangedTimer;
             if (windowsOnly ? looks_.refreshMaximised() : looks_.refresh()) applySoon();
-            match_.soon();
+            match_.soon(windowsOnly ? WindowMatch::kChangedMs : WindowMatch::kSettingMs);
             if (message == WM_TIMER) return 0;
         }
-        if (message == WM_TIMER && wParam == WindowMatch::kTimer) {
-            if (match_.sample()) applySoon();
+        if (message == WM_TIMER && (wParam == WindowMatch::kTimer || wParam == LookWatch::kUrgentTimer)) {
+            const bool early = wParam == LookWatch::kUrgentTimer;
+            if (early) looks_.urgentHandled();
+            const bool changed = match_.sample(early);
+            looks_.follow(match_.followed(), match_.matching());
+            if (changed) applySoon();
             return 0;
         }
         if (message == WM_TIMER && wParam == kApplyTimer) {
@@ -413,6 +417,7 @@ private:
         const bool shows = supported_ && (result == kAttached || result == kWaitingForBars) &&
                            !looks_.conditions().translucentTb && !looks_.conditions().highContrast;
         match_.watch(window_, shows ? attachment_.config() : Config{});
+        looks_.follow(match_.followed(), match_.matching());
         if (result == kAttached || result == kWaitingForBars || result == kNothingToDo) keepHiding();
         reserving_ = result == kAttached || result == kWaitingForBars;
         if (reserving_) {
