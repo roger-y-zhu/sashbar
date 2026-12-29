@@ -89,6 +89,7 @@ struct DisplayControls {
     HWND blur{};
     HWND blurValue{};
     HWND colour{};
+    HWND match{};
     HWND solid{};
     HWND hideSearch{};
     HWND hideTaskView{};
@@ -424,6 +425,7 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     std::tie(controls.blur, controls.blurValue) = addSlider(look, L"B&lur", L"Blur", kBlur, kMaxBlur, blur, blurText(blur));
     controls.colour = addList(look, L"T&int colour", {}, kColour);
     showColour(controls.colour, current ? current->colour : std::nullopt);
+    controls.match = addCheck(look, L"Ad&just tint to a maximised window", kSwitch, current && current->matchWindow);
     controls.solid = addCheck(look, L"Solid when a window is &maximised", kSwitch, current && current->solidWhenMaximised);
 
     look.y += 12;
@@ -593,6 +595,7 @@ void updateFields() {
         EnableWindow(controls.strength, enabled);
         EnableWindow(controls.blur, enabled && positionOf(controls.strength) > 0);
         EnableWindow(controls.colour, enabled);
+        EnableWindow(controls.match, enabled);
         EnableWindow(controls.solid, enabled && positionOf(controls.strength) > 0);
     }
     for (const auto& [box, member] : settings.shared.extras) EnableWindow(box, enabled);
@@ -842,6 +845,7 @@ void readDisplay(Config& config, const DisplayControls& controls) {
     monitor.seeThrough = strength > 0 ? std::optional(strength) : std::nullopt;
     monitor.solidWhenMaximised = strength > 0 && isChecked(controls.solid);
     monitor.blur = positionOf(controls.blur);
+    monitor.matchWindow = isChecked(controls.match);
     const auto picked = selectionOf(controls.colour);
     if (picked == 0 || picked == 1) {
         monitor.colour = picked == 1 ? std::optional(kAccentColour) : std::nullopt;

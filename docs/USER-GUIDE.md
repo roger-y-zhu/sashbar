@@ -49,6 +49,8 @@ Select a display in the list on the left of the settings window. Under **Look**,
 
 **Blur** softens what shows through the taskbar, from Off to 60. It is greyed out while See-through is Off. **Tint colour** sets the colour of the bar. Choose Windows default, **Windows accent colour**, a colour you have picked, or **Choose a colour**. The accent option follows the colour set in Windows Settings under Personalisation, Colours, including when Windows picks it from your background. With no colour picked, the tint is dark or light to match your Windows theme. With See-through Off, or while a maximised window is on that display with **Solid when a window is maximised** ticked, a picked colour gives a solid bar in that colour.
 
+Tick **Adjust tint to a maximised window** to have the bar take the colour along the window's nearest edge, so a grey app gets a grey bar. It is darkened or lightened where needed to keep the icons readable. With no maximised window, the tint you chose returns. With See-through on and no blur, it shows only while **Solid when a window is maximised** is ticked. Windows that block screen capture keep your own tint. The colour is read from the screen in memory and never saved or sent anywhere.
+
 It works on a taskbar you have changed in no other way, and follows the **Use custom taskbar** box. Sashbar leaves the look alone while high contrast is on or TranslucentTB is running, and notices either one within a few seconds.
 
 Clear taskbars can make text hard to read on a busy or light wallpaper. Lower the strength if so.

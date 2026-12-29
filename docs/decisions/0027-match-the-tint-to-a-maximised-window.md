@@ -1,0 +1,25 @@
+# 0027: Match the tint to a maximised window
+
+Status: Proposed, 2026-12-29.
+
+## Context
+
+A fixed tint can clash with a large window of another colour, such as a green bar under a grey chat app.
+
+## Decision
+
+Each display has **Adjust tint to a maximised window**, off by default and saved as `"matchWindow":true`. It is a tick box beside **Tint colour**, so the chosen tint stays saved and returns when no window is maximised.
+
+The app copies a strip four pixels deep along the edge of the topmost maximised window that meets the bar, keeps up to 64 points that belong to that window, and takes the most common colour. It darkens it on a dark taskbar, or lightens it on a light one, until the icons stay readable. The DLL receives it like any chosen colour.
+
+It samples 300 ms after a window or setting change, and every two seconds while a window is maximised. A new colour must be seen twice before the bar changes.
+
+## Consequences
+
+- The DLL is unchanged.
+- The copy is an ordinary GDI read, so Windows shows no capture border. Pixels stay in memory and are never saved or logged.
+- Windows that block capture keep the chosen tint.
+- A window edge that keeps changing, such as video, keeps the previous colour.
+- Snapped windows are not followed.
+- High contrast and TranslucentTB still override the look.
+- HDR and protected video are untested.
