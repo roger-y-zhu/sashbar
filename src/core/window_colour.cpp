@@ -62,13 +62,26 @@ unsigned readableColour(unsigned rgb, bool lightTheme) {
     return result;
 }
 
-void SettledColour::offer(unsigned sample) {
-    if (shown && similarColours(sample, *shown)) {
+void SettledColour::follow(const void* next) {
+    if (next == window) return;
+    window = next;
+    candidate.reset();
+    inherited = shown.has_value();
+}
+
+void SettledColour::offer(std::optional<unsigned> sample) {
+    if (sample && shown && similarColours(*sample, *shown)) {
         candidate.reset();
-    } else if (candidate && similarColours(sample, *candidate)) {
+        inherited = false;
+    } else if (sample && candidate && similarColours(*sample, *candidate)) {
         shown = sample;
         candidate.reset();
+        inherited = false;
     } else {
-        candidate = sample;
+        if (inherited && (!sample || candidate)) {
+            shown.reset();
+            inherited = false;
+        }
+        if (sample) candidate = sample;
     }
 }

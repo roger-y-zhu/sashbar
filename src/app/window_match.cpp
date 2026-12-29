@@ -15,16 +15,15 @@ constexpr int kDepth = 4;
 constexpr int kPoints = 64;
 constexpr size_t kEnoughPixels = 16 * kDepth;
 
-std::optional<std::vector<unsigned>> edgePixels(HWND window, const RECT& monitor, const TaskbarInfo& bar) {
-    const bool side = bar.edge == Edge::left || bar.edge == Edge::right;
-    const LONG inset = kInset + (side ? bar.bounds.right - bar.bounds.left : bar.bounds.bottom - bar.bounds.top);
-    RECT strip = monitor;
-    if (bar.edge == Edge::left) strip.left += inset;
-    if (bar.edge == Edge::top) strip.top += inset;
-    if (bar.edge == Edge::right) strip.left = strip.right - inset - kDepth;
-    if (bar.edge == Edge::bottom) strip.top = strip.bottom - inset - kDepth;
-    const int width = side ? kDepth : static_cast<int>(monitor.right - monitor.left);
-    const int height = side ? static_cast<int>(monitor.bottom - monitor.top) : kDepth;
+std::optional<std::vector<unsigned>> edgePixels(HWND window, const RECT& area, Edge edge) {
+    const bool side = edge == Edge::left || edge == Edge::right;
+    RECT strip = area;
+    if (edge == Edge::left) strip.left += kInset;
+    if (edge == Edge::top) strip.top += kInset;
+    if (edge == Edge::right) strip.left = strip.right - kInset - kDepth;
+    if (edge == Edge::bottom) strip.top = strip.bottom - kInset - kDepth;
+    const int width = side ? kDepth : static_cast<int>(area.right - area.left);
+    const int height = side ? static_cast<int>(area.bottom - area.top) : kDepth;
 
     BITMAPINFO info{};
     info.bmiHeader = {sizeof(info.bmiHeader), width, -height, 1, 32, BI_RGB};
@@ -75,7 +74,9 @@ void WindowMatch::watch(HWND window, const Config& config) {
     window_ = window;
     std::vector<std::wstring> wanted;
     for (const auto& monitor : config.monitors) {
-        if (config.enabled && monitor.matchWindow) wanted.push_back(monitor.id);
+        if (config.enabled && monitor.matchWindow && seeThroughFor(&monitor, true, false) < 100) {
+            wanted.push_back(monitor.id);
+        }
     }
     if (wanted == monitors_) return;
     monitors_ = std::move(wanted);
@@ -102,13 +103,15 @@ bool WindowMatch::sample() {
             if (std::ranges::find(monitors_, monitor.id) == monitors_.end()) continue;
             const auto window = std::ranges::find(windows, monitor.handle, &MaximisedWindow::monitor);
             const auto bar = std::ranges::find(bars, monitor.handle, &TaskbarInfo::monitor);
-            if (window == windows.end() || bar == bars.end()) continue;
+            MONITORINFO info{sizeof(info)};
+            if (window == windows.end() || bar == bars.end() || !GetMonitorInfoW(monitor.handle, &info)) continue;
             following = true;
             if (blocksCapture(window->window)) continue;
             SettledColour colour = settled_[monitor.handle];
-            const auto pixels = edgePixels(window->window, monitor.bounds, *bar);
+            colour.follow(window->window);
+            const auto pixels = edgePixels(window->window, info.rcWork, bar->edge);
             const bool waiting = colour.candidate.has_value();
-            if (pixels && pixels->size() >= kEnoughPixels) colour.offer(*dominantColour(*pixels));
+            colour.offer(pixels && pixels->size() >= kEnoughPixels ? dominantColour(*pixels) : std::nullopt);
             confirm |= !waiting && colour.candidate.has_value();
             if (colour.shown) colours.emplace_back(monitor.handle, readableColour(*colour.shown, light));
             settled.emplace(monitor.handle, colour);

@@ -21,5 +21,8 @@ It samples 300 ms after a window or setting change, and every two seconds while 
 - Windows that block capture keep the chosen tint.
 - A window edge that keeps changing, such as video, keeps the previous colour.
 - Snapped windows are not followed.
+- A window behind its own open dialog keeps the colour it had, or the chosen tint.
+- A click-through overlay, such as a screen dimmer, can be included in the colour.
+- Nothing is read while the colour would not show.
 - High contrast and TranslucentTB still override the look.
 - HDR and protected video are untested.

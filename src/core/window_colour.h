@@ -9,5 +9,8 @@ unsigned readableColour(unsigned rgb, bool lightTheme);
 struct SettledColour {
     std::optional<unsigned> shown;
     std::optional<unsigned> candidate;
-    void offer(unsigned sample);
+    const void* window{};
+    bool inherited = false;
+    void follow(const void* next);
+    void offer(std::optional<unsigned> sample);
 };

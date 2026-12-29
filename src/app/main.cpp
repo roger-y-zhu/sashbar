@@ -402,7 +402,6 @@ private:
                          settings->autoHide == AutoHide::maximised;
         }
         looks_.watch(window_, looks, maximised);
-        match_.watch(window_, supported_ ? config : Config{});
         looks_.refresh();
         return looks;
     }
@@ -411,6 +410,9 @@ private:
         const bool looks = watchLooks();
         settleMaximised();
         const LRESULT result = attachment_.apply(looks_.conditions(), maximised_, match_.colours());
+        const bool shows = supported_ && (result == kAttached || result == kWaitingForBars) &&
+                           !looks_.conditions().translucentTb && !looks_.conditions().highContrast;
+        match_.watch(window_, shows ? attachment_.config() : Config{});
         if (result == kAttached || result == kWaitingForBars || result == kNothingToDo) keepHiding();
         reserving_ = result == kAttached || result == kWaitingForBars;
         if (reserving_) {
