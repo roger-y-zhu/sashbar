@@ -60,6 +60,11 @@ bool blocksCapture(HWND window) {
     return GetWindowDisplayAffinity(window, &affinity) && affinity != WDA_NONE;
 }
 
+bool hiddenBar(HWND bar) {
+    RECT box{};
+    return GetWindowRgnBox(bar, &box) == NULLREGION;
+}
+
 bool lightTaskbar() {
     DWORD value = 0;
     DWORD size = sizeof(value);
@@ -104,7 +109,8 @@ bool WindowMatch::sample() {
             const auto window = std::ranges::find(windows, monitor.handle, &MaximisedWindow::monitor);
             const auto bar = std::ranges::find(bars, monitor.handle, &TaskbarInfo::monitor);
             MONITORINFO info{sizeof(info)};
-            if (window == windows.end() || bar == bars.end() || !GetMonitorInfoW(monitor.handle, &info)) continue;
+            if (window == windows.end() || bar == bars.end() || hiddenBar(bar->window) ||
+                !GetMonitorInfoW(monitor.handle, &info)) continue;
             following = true;
             if (blocksCapture(window->window)) continue;
             SettledColour colour = settled_[monitor.handle];
