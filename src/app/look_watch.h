@@ -1,14 +1,23 @@
 #pragma once
 #include <windows.h>
 
+#include <optional>
 #include <vector>
 
 struct LookConditions {
     bool translucentTb = false;
     bool highContrast = false;
     std::vector<HMONITOR> maximised;
+    std::optional<unsigned> accent;
     bool operator==(const LookConditions&) const = default;
 };
+
+struct MaximisedWindow {
+    HMONITOR monitor;
+    HWND window;
+};
+
+std::vector<MaximisedWindow> topMaximisedWindows();
 
 class LookWatch {
 public:

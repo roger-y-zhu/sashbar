@@ -21,6 +21,7 @@
 #include "app/restart_explorer.h"
 #include "app/settings_window.h"
 #include "app/startup.h"
+#include "app/window_match.h"
 #include "core/config.h"
 #include "core/loaded_module.h"
 #include "core/module_identity.h"
@@ -110,7 +111,8 @@ public:
     DWORD explorer() const { return explorer_; }
     void setConfig(Config config) { config_ = std::move(config); }
 
-    LRESULT apply(const LookConditions& looks, const std::vector<HMONITOR>& hidingMaximised) {
+    LRESULT apply(const LookConditions& looks, const std::vector<HMONITOR>& hidingMaximised,
+                  const std::vector<WindowColour>& windowColours) {
         const HWND bar = mainBar();
         DWORD processId = 0;
         const DWORD thread = bar ? GetWindowThreadProcessId(bar, &processId) : 0;
@@ -121,7 +123,7 @@ public:
         }
         if (stopped_) return kStopped;
 
-        publish(looks, hidingMaximised);
+        publish(looks, hidingMaximised, windowColours);
         if (!attached_ && state_->barCount == 0 && !state_->autoHide) return kNothingToDo;
         const UINT message = RegisterWindowMessageW(kApplyMessage);
         if (attached_ && explorer_ == processId) return send(bar, message, 0).value_or(kWaitingForBars);
@@ -142,12 +144,14 @@ public:
     }
 
 private:
-    void publish(const LookConditions& looks, const std::vector<HMONITOR>& hidingMaximised) {
+    void publish(const LookConditions& looks, const std::vector<HMONITOR>& hidingMaximised,
+                 const std::vector<WindowColour>& windowColours) {
         wchar_t shortDate[80]{};
         GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, shortDate, ARRAYSIZE(shortDate));
         SharedState next = planState(config_, listMonitors(), listTaskbars(), looks.maximised,
                                      looks.translucentTb || looks.highContrast, shortDate,
-                                     readSetting(kTaskbarOnAllDisplays) != 0, hidingMaximised);
+                                     readSetting(kTaskbarOnAllDisplays) != 0, hidingMaximised,
+                                     looks.accent, windowColours);
         if (mainHidingIsTemporary(config_, listMonitors(), readSetting(kTaskbarOnAllDisplays) != 0)) {
             next.restoreHiding = autoHideBefore() ? 1 : 0;
         }
@@ -251,10 +255,19 @@ private:
             message == WM_SETTINGCHANGE) {
             const bool windowsOnly = message == WM_TIMER && wParam == LookWatch::kChangedTimer;
             if (windowsOnly ? looks_.refreshMaximised() : looks_.refresh()) applySoon();
+            match_.soon();
             if (message == WM_TIMER) return 0;
+        }
+        if (message == WM_TIMER && wParam == WindowMatch::kTimer) {
+            if (match_.sample()) applySoon();
+            return 0;
         }
         if (message == WM_TIMER && wParam == kApplyTimer) {
             apply();
+            return 0;
+        }
+        if (message == WM_CLOSE) {
+            PostQuitMessage(0);
             return 0;
         }
         if (message == WM_ENDSESSION && wParam) restoreHiding();
@@ -383,8 +396,8 @@ private:
         for (const auto& monitor : listMonitors()) {
             const auto* const settings = config.find(monitor.id);
             if (!supported_ || !config.enabled || !settings) continue;
-            looks |= settings->seeThrough.has_value() || settings->colour.has_value();
-            maximised |= (settings->seeThrough && settings->solidWhenMaximised) || settings->fit ||
+            looks |= settings->seeThrough.has_value() || settings->colour.has_value() || settings->matchWindow;
+            maximised |= (settings->seeThrough && settings->solidWhenMaximised) || settings->fit || settings->matchWindow ||
                          (settings->floating && settings->squareWhenMaximised) ||
                          settings->autoHide == AutoHide::maximised;
         }
@@ -396,7 +409,10 @@ private:
     void apply() {
         const bool looks = watchLooks();
         settleMaximised();
-        const LRESULT result = attachment_.apply(looks_.conditions(), maximised_);
+        const LRESULT result = attachment_.apply(looks_.conditions(), maximised_, match_.colours());
+        const bool shows = supported_ && (result == kAttached || result == kWaitingForBars) &&
+                           !looks_.conditions().translucentTb && !looks_.conditions().highContrast;
+        match_.watch(window_, shows ? attachment_.config() : Config{});
         if (result == kAttached || result == kWaitingForBars || result == kNothingToDo) keepHiding();
         reserving_ = result == kAttached || result == kWaitingForBars;
         if (reserving_) {
@@ -493,6 +509,7 @@ private:
     Reservations reservations_;
     MouseInput mouse_;
     LookWatch looks_;
+    WindowMatch match_;
     const bool supported_ = findLayout(installedTaskbarIdentity()) != nullptr;
     std::filesystem::path configFile_;
     std::optional<std::pair<DWORD, bool>> hidingApplied_;

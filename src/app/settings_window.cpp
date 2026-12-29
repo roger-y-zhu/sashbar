@@ -89,6 +89,7 @@ struct DisplayControls {
     HWND blur{};
     HWND blurValue{};
     HWND colour{};
+    HWND match{};
     HWND solid{};
     HWND hideSearch{};
     HWND hideTaskView{};
@@ -239,9 +240,11 @@ void showColour(HWND list, std::optional<unsigned> colour) {
         SendMessageW(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
     };
     item(L"Windows default");
-    if (colour) item(colourText(*colour).c_str());
+    item(L"Windows accent colour");
+    const bool custom = colour && colour != kAccentColour;
+    if (custom) item(colourText(*colour).c_str());
     item(L"Choose a colour\x2026");
-    SendMessageW(list, CB_SETCURSEL, colour ? 1 : 0, 0);
+    SendMessageW(list, CB_SETCURSEL, custom ? 2 : colour ? 1 : 0, 0);
 }
 
 HWND addEdit(Column& column, const wchar_t* label, const std::wstring& text, DWORD style, int id, int limit,
@@ -422,6 +425,7 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     std::tie(controls.blur, controls.blurValue) = addSlider(look, L"B&lur", L"Blur", kBlur, kMaxBlur, blur, blurText(blur));
     controls.colour = addList(look, L"T&int colour", {}, kColour);
     showColour(controls.colour, current ? current->colour : std::nullopt);
+    controls.match = addCheck(look, L"Ad&just tint to a maximised window", kSwitch, current && current->matchWindow);
     controls.solid = addCheck(look, L"Solid when a window is &maximised", kSwitch, current && current->solidWhenMaximised);
 
     look.y += 12;
@@ -591,6 +595,7 @@ void updateFields() {
         EnableWindow(controls.strength, enabled);
         EnableWindow(controls.blur, enabled && positionOf(controls.strength) > 0);
         EnableWindow(controls.colour, enabled);
+        EnableWindow(controls.match, enabled);
         EnableWindow(controls.solid, enabled && positionOf(controls.strength) > 0);
     }
     for (const auto& [box, member] : settings.shared.extras) EnableWindow(box, enabled);
@@ -840,9 +845,11 @@ void readDisplay(Config& config, const DisplayControls& controls) {
     monitor.seeThrough = strength > 0 ? std::optional(strength) : std::nullopt;
     monitor.solidWhenMaximised = strength > 0 && isChecked(controls.solid);
     monitor.blur = positionOf(controls.blur);
-    if (selectionOf(controls.colour) == 0) {
-        monitor.colour.reset();
-        if (SendMessageW(controls.colour, CB_GETCOUNT, 0, 0) > 2) showColour(controls.colour, std::nullopt);
+    monitor.matchWindow = isChecked(controls.match);
+    const auto picked = selectionOf(controls.colour);
+    if (picked == 0 || picked == 1) {
+        monitor.colour = picked == 1 ? std::optional(kAccentColour) : std::nullopt;
+        if (SendMessageW(controls.colour, CB_GETCOUNT, 0, 0) > 3) showColour(controls.colour, monitor.colour);
     }
     if (monitor == (previous ? *previous : MonitorConfig{controls.id})) return;
     const auto saved = std::find_if(config.monitors.begin(), config.monitors.end(),
@@ -990,9 +997,9 @@ void resetToDefault() {
     watchMove();
 }
 
-void forgetChoosing(HWND list) {
-    const LRESULT count = SendMessageW(list, CB_GETCOUNT, 0, 0);
-    if (selectionOf(list) == count - 1) SendMessageW(list, CB_SETCURSEL, count - 2, 0);
+void forgetChoosing(HWND list, std::optional<unsigned> saved) {
+    if (selectionOf(list) != SendMessageW(list, CB_GETCOUNT, 0, 0) - 1) return;
+    SendMessageW(list, CB_SETCURSEL, !saved ? 0 : *saved == kAccentColour ? 1 : 2, 0);
 }
 
 std::optional<unsigned> pickColour(std::optional<unsigned> current) {
@@ -1016,7 +1023,7 @@ void chooseColour() {
     const std::wstring id = settings.display->id;
     const auto* const saved = settings.config.find(id);
     const std::optional<unsigned> current = saved ? saved->colour : std::nullopt;
-    const std::optional<unsigned> picked = pickColour(current);
+    const std::optional<unsigned> picked = pickColour(current == kAccentColour ? std::nullopt : current);
     if (!settings.window || !settings.display || settings.display->id != id) return;
     if (picked) {
         Config config = settings.config;
@@ -1092,7 +1099,8 @@ void handleCommand(int id, int event) {
     if (id == kStartup && event == BN_CLICKED) run(changeStartup);
     if ((id == kList || id == kColour) && event == CBN_SELCHANGE && !settings.busy) applySoon();
     if (id == kColour && (event == CBN_DROPDOWN || event == CBN_KILLFOCUS) && settings.display) {
-        forgetChoosing(settings.display->colour);
+        const auto* const saved = settings.config.find(settings.display->id);
+        forgetChoosing(settings.display->colour, saved ? saved->colour : std::nullopt);
     }
     if (id == kColour && event == CBN_CLOSEUP && !settings.busy) SetTimer(settings.window, kColourTimer, 0, nullptr);
     if ((id == kWidth || id == kHeight || id == kDateFormat) && event == EN_KILLFOCUS) run(applyChanges);

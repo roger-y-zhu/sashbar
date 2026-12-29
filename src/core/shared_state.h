@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/config.h"
@@ -28,7 +29,11 @@ std::vector<Strip> reservedStrips(const Config& config, const std::vector<Monito
                                   const std::vector<TaskbarInfo>& bars, bool windowsHides,
                                   const std::vector<HMONITOR>& maximised = {}, bool onAllDisplays = true);
 
+using WindowColour = std::pair<HMONITOR, unsigned>;
+
 SharedState planState(const Config& config, const std::vector<MonitorInfo>& monitors, const std::vector<TaskbarInfo>& bars,
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
                       bool onAllDisplays = true,
-                      const std::vector<HMONITOR>& hidingMaximised = {});
+                      const std::vector<HMONITOR>& hidingMaximised = {},
+                      std::optional<unsigned> accent = std::nullopt,
+                      const std::vector<WindowColour>& windowColours = {});

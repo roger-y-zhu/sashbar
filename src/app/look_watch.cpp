@@ -2,6 +2,8 @@
 
 #include <dwmapi.h>
 #include <tlhelp32.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 #include <winrt/base.h>
 
 #include <algorithm>
@@ -38,6 +40,7 @@ bool isFullScreen(HWND window) {
 struct Windows {
     std::vector<HMONITOR> maximised;
     std::vector<HMONITOR> covered;
+    std::vector<MaximisedWindow> top;
 };
 
 bool isDesktop(HWND window) {
@@ -57,6 +60,9 @@ BOOL CALLBACK addWindow(HWND window, LPARAM found) {
     if (cloaked) return TRUE;
     auto& windows = *reinterpret_cast<Windows*>(found);
     const HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    if (!fullScreen && std::ranges::find(windows.top, monitor, &MaximisedWindow::monitor) == windows.top.end()) {
+        windows.top.push_back({monitor, window});
+    }
     auto& other = fullScreen ? windows.maximised : windows.covered;
     if (std::ranges::find(other, monitor) == other.end()) {
         (fullScreen ? windows.covered : windows.maximised).push_back(monitor);
@@ -70,6 +76,14 @@ bool isHighContrast() {
            (contrast.dwFlags & HCF_HIGHCONTRASTON);
 }
 
+std::optional<unsigned> accentColour() try {
+    using winrt::Windows::UI::ViewManagement::UIColorType;
+    const auto colour = winrt::Windows::UI::ViewManagement::UISettings().GetColorValue(UIColorType::Accent);
+    return static_cast<unsigned>(colour.R << 16 | colour.G << 8 | colour.B);
+} catch (const winrt::hresult_error&) {
+    return std::nullopt;
+}
+
 bool isRunning(const wchar_t* program) {
     const winrt::file_handle snapshot{CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)};
     if (!snapshot) return false;
@@ -80,6 +94,12 @@ bool isRunning(const wchar_t* program) {
     return false;
 }
 
+}
+
+std::vector<MaximisedWindow> topMaximisedWindows() {
+    Windows windows;
+    EnumWindows(addWindow, reinterpret_cast<LPARAM>(&windows));
+    return std::move(windows.top);
 }
 
 LookWatch::~LookWatch() { watch(window_, false, false); }
@@ -110,6 +130,7 @@ bool LookWatch::refresh() {
     LookConditions now = conditions_;
     now.translucentTb = looks_ && isRunning(L"TranslucentTB.exe");
     now.highContrast = looks_ && isHighContrast();
+    now.accent = looks_ ? accentColour() : std::nullopt;
     const bool changed = update(std::move(now));
     const bool maximisedChanged = refreshMaximised();
     return changed || maximisedChanged;

@@ -17,7 +17,7 @@ For each monitor:
 - Put the taskbar on the left, top, right or bottom.
 - Make a side taskbar narrower or wider than Windows allows, and a top or bottom one taller or shorter.
 - Combine buttons always, only when the taskbar is full, or never.
-- Make the taskbar background see-through, then blur and tint it. It can turn solid when a window is maximised.
+- Make the taskbar background see-through, then blur and tint it, even to match a maximised window. It can turn solid when a window is maximised.
 - Float the taskbar with rounded corners, shrink it to fit its items, move its icons and hide some of its buttons.
 
 Each monitor can also auto-hide its taskbar on any edge, all the time or only while a window is maximised, or hide it completely. Under **All displays**, you can turn on scrolling to change the volume, middle-clicking to close a window, a smaller clock, tighter tray icons or hiding the Start button.

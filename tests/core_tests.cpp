@@ -16,6 +16,7 @@
 #include "core/startup_task.h"
 #include "core/taskbar_layout.h"
 #include "core/taskbar_rules.h"
+#include "core/window_colour.h"
 #include "core/windows_settings.h"
 #include "hook/fit_layout.h"
 #include "hook/visible_part.h"
@@ -157,6 +158,16 @@ void testBlurAndColour() {
     const SharedState solid = plan(tinted, {});
     CHECK(solid.barCount == 1 && solid.bars[0].colour == 0x102030 && solid.bars[0].blur == 0);
 
+    Config accented{true, {{L"A"}}};
+    accented.monitors[0].colour = kAccentColour;
+    CHECK(serialiseConfig(accented).find("\"accent\"") != std::string::npos);
+    CHECK(parseConfig(serialiseConfig(accented)) == accented);
+    const auto resolved = [&](std::optional<unsigned> accent) {
+        return planState(accented, monitors, bars, {}, false, L"dd/MM/yyyy", true, {}, accent);
+    };
+    CHECK(resolved(0x0078D4).barCount == 1 && resolved(0x0078D4).bars[0].colour == 0x0078D4);
+    CHECK(resolved(std::nullopt).bars[0].colour == kKeepColour);
+
     Config blurred{true, {{L"A"}}};
     blurred.monitors[0].blur = 20;
     CHECK(plan(blurred, {}).barCount == 0);
@@ -168,6 +179,71 @@ void testBlurAndColour() {
     CHECK(covered.barCount == 1 && covered.bars[0].seeThrough == 0 && covered.bars[0].blur == 0);
     blurred.enabled = false;
     CHECK(plan(blurred, {}).barCount == 0);
+}
+
+void testWindowColour() {
+    CHECK(!dominantColour({}));
+    CHECK(dominantColour({0x313338, 0x313338, 0x333539, 0xFFFFFF}) == 0x313338u);
+    CHECK(similarColours(0x313338, 0x35373C) && !similarColours(0x313338, 0x505050));
+    CHECK(readableColour(0x313338, false) == 0x313338u);
+    CHECK(readableColour(0xF0F0F0, true) == 0xF0F0F0u);
+    CHECK(readableColour(0xFFFFFF, false) < 0x808080u);
+    CHECK(readableColour(0x000000, true) > 0x707070u);
+
+    SettledColour colour;
+    colour.offer(0x313338);
+    CHECK(!colour.shown);
+    colour.offer(0x313338);
+    CHECK(colour.shown == 0x313338u && !colour.candidate);
+    colour.offer(0xFF0000);
+    colour.offer(0x00FF00);
+    CHECK(colour.shown == 0x313338u);
+    colour.offer(0x00FF00);
+    CHECK(colour.shown == 0x00FF00u);
+
+    colour = {};
+    colour.offer(0x313338);
+    colour.offer(0x313338);
+    colour.offer(0x303237);
+    colour.offer(0x313338);
+    CHECK(colour.shown == 0x313338u && !colour.candidate);
+    colour.offer(0x303237);
+    CHECK(colour.shown == 0x313338u);
+    colour.offer(0x303237);
+    CHECK(colour.shown == 0x303237u);
+
+    int first{}, second{};
+    colour = {};
+    colour.follow(&first);
+    colour.offer(0x313338);
+    colour.offer(0x313338);
+    colour.follow(&first);
+    colour.offer(std::nullopt);
+    CHECK(colour.shown == 0x313338u);
+    colour.follow(&second);
+    colour.offer(std::nullopt);
+    CHECK(!colour.shown);
+    colour.offer(0x313338);
+    colour.offer(0x313338);
+    colour.follow(&first);
+    colour.offer(0xFF0000);
+    CHECK(colour.shown == 0x313338u);
+    colour.offer(0x00FF00);
+    CHECK(!colour.shown);
+
+    Config config{true, {{L"A"}}};
+    config.monitors[0].matchWindow = true;
+    config.monitors[0].colour = 0x00FF00;
+    CHECK(parseConfig(serialiseConfig(config)) == config);
+    CHECK(serialiseConfig(Config{true, {{L"A"}}}).find("matchWindow") == std::string::npos);
+    const auto primary = reinterpret_cast<HMONITOR>(1);
+    const std::vector<MonitorInfo> monitors{{L"A", L"", L"\\\\.\\DISPLAY1", primary, {0, 0, 1920, 1080}, 96, true}};
+    const std::vector<TaskbarInfo> bars{{nullptr, primary}};
+    const auto plan = [&](const std::vector<WindowColour>& matched) {
+        return planState(config, monitors, bars, {}, false, L"dd/MM/yyyy", true, {}, std::nullopt, matched);
+    };
+    CHECK(plan({}).bars[0].colour == 0x00FF00);
+    CHECK(plan({{primary, 0x313338}}).bars[0].colour == 0x313338);
 }
 
 void testFloating() {
@@ -837,6 +913,7 @@ int main() try {
     testBarHeight();
     testSeeThrough();
     testBlurAndColour();
+    testWindowColour();
     testFloating();
     testEdgeShift();
     testFit();

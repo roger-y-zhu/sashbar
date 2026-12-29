@@ -2,7 +2,7 @@
 
 This file is the source of truth for project status. Update it in the same change as the work it describes.
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 **Current phase: 5, public release**
 
@@ -116,25 +116,25 @@ Not released. Built since 0.2.0. Results are from a virtual machine.
 | Feature | State |
 | --- | --- |
 | Lighter mouse shortcuts | On `main` |
-| Auto-hide for each display ([0018](decisions/0018-auto-hide-per-display.md)) | On `main`. Some steps need a rerun, listed below |
+| Auto-hide for each display ([0018](decisions/0018-auto-hide-per-display.md)) | On `main`. The remaining steps passed in the later test round |
 | Floating taskbar ([0015](decisions/0015-float-the-taskbar-by-insetting-its-background.md)) | On `main`. Square when maximised, corner radius and side alignment were added afterwards. Not tested: the side alignment override on a second display, and the open-app marker inside a floating bar |
 | New settings window ([0019](decisions/0019-settings-window.md)) | On `main` |
 | Fit to items ([0020](decisions/0020-fit-the-taskbar-to-its-items.md)) | On `main`. Passed on 26100.1 at 100% |
 | Icon position and buttons for each display ([0021](decisions/0021-set-icons-and-buttons-per-display.md)) | On `main`. Passed at 125% on two displays |
 | Hide when maximised or per display ([0022](decisions/0022-hide-when-maximised-and-per-display.md)) | On `main`. Passed all 12 test steps |
 | Height of top and bottom taskbars ([0023](decisions/0023-set-the-height-of-top-and-bottom-taskbars.md)) | On `main`. Passed on 26100.1435. Not tested: the network and volume flyout, battery, and the second display's show desktop corner, which did nothing |
-| Blur and tint ([0024](decisions/0024-blur-and-tint-the-taskbar-background.md)) | On `feature/blur-tint`. A test build of the blur passed; the full version is not yet tested |
-| A keyboard shortcut for each settings control | On `feature/pre-1.0-fixes`, not yet tested |
+| Blur and tint ([0024](decisions/0024-blur-and-tint-the-taskbar-background.md)) | On `main`. Passed 21 of 22 test steps |
+| Tint with the Windows accent colour ([0026](decisions/0026-tint-with-the-windows-accent-colour.md)) | On `main`. Passed in light mode at 100% |
+| Tint that follows a maximised window ([0027](decisions/0027-match-the-tint-to-a-maximised-window.md)) | On `main`. Passed at 100% on three virtual displays. Not tested: 125%, physical monitors |
+| A keyboard shortcut for each settings control | On `main` |
 
 Before release:
 
-- [ ] Finish testing blur and tint and the shortcut fix, and merge them
-- [ ] Rerun auto-hide steps I, J, K, L and M2
 - [ ] Test the January 2027 Windows update
 - [ ] Scan and launch the exact published file with Defender on
 - [ ] Retake the screenshots
 
-Not yet tested: real hardware, a real full-screen game, lock and unlock, sleep, touch, portrait and three displays with the new features, side bars and auto-hide at 125%, and the settings window with Narrator.
+Not yet tested: real hardware, a real full-screen game, lock and unlock, sleep, touch, portrait and three displays with the new features, and the settings window with Narrator.
 
 ## Features
 

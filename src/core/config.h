@@ -21,6 +21,7 @@ inline constexpr int kMaxBarHeight = 96;
 inline constexpr int kDefaultCornerRadius = 8;
 inline constexpr int kMaxCornerRadius = 20;
 inline constexpr int kMaxBlur = 60;
+inline constexpr unsigned kAccentColour = 0x1000000;
 
 struct MonitorConfig {
     std::wstring id;
@@ -42,6 +43,7 @@ struct MonitorConfig {
     std::optional<int> barHeight;
     int blur = 0;
     std::optional<unsigned> colour;
+    bool matchWindow = false;
     bool operator==(const MonitorConfig&) const = default;
 };
 

@@ -1,6 +1,6 @@
 # 0024: Blur and tint the taskbar background
 
-Status: Proposed, 2026-12-28. The blur approach passed a test build in a virtual machine at 100% scaling.
+Status: Accepted, 2026-12-28. The blur approach passed a test build in a virtual machine at 100% scaling.
 
 ## Context
 
