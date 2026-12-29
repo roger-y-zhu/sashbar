@@ -201,6 +201,17 @@ void testWindowColour() {
     colour.offer(0x00FF00);
     CHECK(colour.shown == 0x00FF00u);
 
+    colour = {};
+    colour.offer(0x313338);
+    colour.offer(0x313338);
+    colour.offer(0x303237);
+    colour.offer(0x313338);
+    CHECK(colour.shown == 0x313338u && !colour.candidate);
+    colour.offer(0x303237);
+    CHECK(colour.shown == 0x313338u);
+    colour.offer(0x303237);
+    CHECK(colour.shown == 0x303237u);
+
     int first{}, second{};
     colour = {};
     colour.follow(&first);

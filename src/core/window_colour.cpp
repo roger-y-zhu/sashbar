@@ -70,10 +70,11 @@ void SettledColour::follow(const void* next) {
 }
 
 void SettledColour::offer(std::optional<unsigned> sample) {
-    if (sample && shown && similarColours(*sample, *shown)) {
+    const bool near = sample && shown && similarColours(*sample, *shown);
+    if (near) inherited = false;
+    if (sample && sample == shown) {
         candidate.reset();
-        inherited = false;
-    } else if (sample && candidate && similarColours(*sample, *candidate)) {
+    } else if (sample && candidate && (near ? sample == candidate : similarColours(*sample, *candidate))) {
         shown = sample;
         candidate.reset();
         inherited = false;

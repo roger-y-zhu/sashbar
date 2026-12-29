@@ -55,6 +55,14 @@ std::optional<std::vector<unsigned>> edgePixels(HWND window, const RECT& area, E
     return pixels;
 }
 
+RECT beyondBar(RECT area, const TaskbarInfo& bar) {
+    if (bar.edge == Edge::left) area.left = std::max(area.left, bar.bounds.right);
+    if (bar.edge == Edge::top) area.top = std::max(area.top, bar.bounds.bottom);
+    if (bar.edge == Edge::right) area.right = std::min(area.right, bar.bounds.left);
+    if (bar.edge == Edge::bottom) area.bottom = std::min(area.bottom, bar.bounds.top);
+    return area;
+}
+
 bool blocksCapture(HWND window) {
     DWORD affinity = WDA_NONE;
     return GetWindowDisplayAffinity(window, &affinity) && affinity != WDA_NONE;
@@ -115,7 +123,11 @@ bool WindowMatch::sample() {
             if (blocksCapture(window->window)) continue;
             SettledColour colour = settled_[monitor.handle];
             colour.follow(window->window);
-            const auto pixels = edgePixels(window->window, info.rcWork, bar->edge);
+            auto pixels = edgePixels(window->window, info.rcWork, bar->edge);
+            const RECT inner = beyondBar(info.rcWork, *bar);
+            if ((!pixels || pixels->size() < kEnoughPixels) && !EqualRect(&inner, &info.rcWork)) {
+                pixels = edgePixels(window->window, inner, bar->edge);
+            }
             const bool waiting = colour.candidate.has_value();
             colour.offer(pixels && pixels->size() >= kEnoughPixels ? dominantColour(*pixels) : std::nullopt);
             confirm |= !waiting && colour.candidate.has_value();
