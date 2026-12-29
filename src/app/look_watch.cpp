@@ -21,10 +21,25 @@ constexpr std::pair<DWORD, DWORD> kWindowEvents[] = {
 
 HWND notified{};
 bool pending = false;
+bool urgent = false;
+bool matching = false;
+std::vector<HWND> followed;
 
-void CALLBACK windowChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG child, DWORD, DWORD) {
-    if (!window || object != OBJID_WINDOW || child != CHILDID_SELF || pending) return;
-    pending = SetTimer(notified, LookWatch::kChangedTimer, kSettleMs, nullptr) != 0;
+bool changesMatch(DWORD event, HWND window) {
+    if (event == EVENT_SYSTEM_FOREGROUND || event == EVENT_SYSTEM_MINIMIZESTART || event == EVENT_SYSTEM_MINIMIZEEND) {
+        return true;
+    }
+    const bool known = std::ranges::find(followed, window) != followed.end();
+    if (event != EVENT_OBJECT_LOCATIONCHANGE) return known;
+    return IsZoomed(window) ? !known && window == GetForegroundWindow() : known;
+}
+
+void CALLBACK windowChanged(HWINEVENTHOOK, DWORD event, HWND window, LONG object, LONG child, DWORD, DWORD) {
+    if (!window || object != OBJID_WINDOW || child != CHILDID_SELF) return;
+    if (matching && !urgent && changesMatch(event, window)) {
+        urgent = SetTimer(notified, LookWatch::kUrgentTimer, USER_TIMER_MINIMUM, nullptr) != 0;
+    }
+    if (!pending) pending = SetTimer(notified, LookWatch::kChangedTimer, kSettleMs, nullptr) != 0;
 }
 
 bool isFullScreen(HWND window) {
@@ -123,7 +138,18 @@ void LookWatch::watch(HWND window, bool looks, bool maximised) {
         hooks_.clear();
         KillTimer(window, kChangedTimer);
         pending = false;
+        urgentHandled();
     }
+}
+
+void LookWatch::follow(std::vector<HWND> windows, bool match) {
+    followed = std::move(windows);
+    matching = match;
+}
+
+void LookWatch::urgentHandled() {
+    KillTimer(window_, kUrgentTimer);
+    urgent = false;
 }
 
 bool LookWatch::refresh() {

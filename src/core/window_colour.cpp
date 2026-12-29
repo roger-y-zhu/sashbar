@@ -62,12 +62,14 @@ unsigned readableColour(unsigned rgb, bool lightTheme) {
     return result;
 }
 
-void SettledColour::follow(const void* next) {
-    if (next == window) return;
+bool SettledColour::follow(const void* next, std::optional<unsigned> known) {
+    if (next == window) return false;
     window = next;
     candidate.reset();
-    inherited = shown.has_value();
+    if (known) shown = known;
+    inherited = !known && shown.has_value();
     rechecks = kRechecks;
+    return true;
 }
 
 bool SettledColour::offer(std::optional<unsigned> sample) {

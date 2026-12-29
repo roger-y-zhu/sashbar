@@ -13,6 +13,6 @@ struct SettledColour {
     bool inherited = false;
     static constexpr int kRechecks = 4;
     int rechecks = kRechecks;
-    void follow(const void* next);
+    bool follow(const void* next, std::optional<unsigned> known = std::nullopt);
     bool offer(std::optional<unsigned> sample);
 };

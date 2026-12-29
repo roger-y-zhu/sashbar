@@ -11,6 +11,9 @@ namespace {
 constexpr UINT kRecheckMs = 100;
 constexpr UINT kVerifyMs = 500;
 constexpr UINT kSlowMs = 2000;
+constexpr UINT kAppearMs = 230;
+constexpr UINT kSpacingMs = 80;
+constexpr size_t kSeenWindows = 64;
 constexpr int kInset = 3;
 constexpr int kDepth = 4;
 constexpr int kPoints = 64;
@@ -102,13 +105,23 @@ void WindowMatch::soon(UINT delay) {
     soon_ = SetTimer(window_, kTimer, delay, nullptr) != 0;
 }
 
-bool WindowMatch::sample() {
+std::vector<HWND> WindowMatch::followed() const {
+    std::vector<HWND> windows;
+    for (const auto& [monitor, colour] : settled_) {
+        windows.push_back(static_cast<HWND>(const_cast<void*>(colour.window)));
+    }
+    return windows;
+}
+
+bool WindowMatch::sample(bool early) {
     KillTimer(window_, kTimer);
     soon_ = false;
     std::map<HMONITOR, SettledColour> settled;
     std::vector<WindowColour> colours;
     bool confirm = false;
     bool following = false;
+    const ULONGLONG now = GetTickCount64();
+    ULONGLONG wait = kSlowMs;
     if (!monitors_.empty()) {
         const auto windows = topMaximisedWindows();
         const auto bars = listTaskbars();
@@ -118,12 +131,31 @@ bool WindowMatch::sample() {
             const auto window = std::ranges::find(windows, monitor.handle, &MaximisedWindow::monitor);
             const auto bar = std::ranges::find(bars, monitor.handle, &TaskbarInfo::monitor);
             MONITORINFO info{sizeof(info)};
+            const auto last = settled_.find(monitor.handle);
+            if (early && window == windows.end() && last != settled_.end() &&
+                IsZoomed(static_cast<HWND>(const_cast<void*>(last->second.window)))) {
+                following = true;
+                if (last->second.shown) colours.emplace_back(monitor.handle, readableColour(*last->second.shown, light));
+                settled.insert(*last);
+                continue;
+            }
             if (window == windows.end() || bar == bars.end() || hiddenBar(bar->window) ||
                 !GetMonitorInfoW(monitor.handle, &info)) continue;
             following = true;
             if (blocksCapture(window->window)) continue;
             SettledColour colour = settled_[monitor.handle];
-            colour.follow(window->window);
+            const auto seen = seen_.find(window->window);
+            const bool appeared = colour.follow(window->window,
+                                                seen == seen_.end() ? std::nullopt : std::optional(seen->second));
+            ULONGLONG& readAt = readAt_[monitor.handle];
+            if (appeared) readAt = early ? now + kAppearMs : now;
+            if (now < readAt) {
+                wait = std::min(wait, readAt - now);
+                if (colour.shown) colours.emplace_back(monitor.handle, readableColour(*colour.shown, light));
+                settled.emplace(monitor.handle, colour);
+                continue;
+            }
+            readAt = now + kSpacingMs;
             auto pixels = edgePixels(window->window, info.rcWork, bar->edge);
             const RECT inner = beyondBar(info.rcWork, *bar);
             if ((!colour.shown || colour.inherited) && (!pixels || pixels->size() < kEnoughPixels) &&
@@ -131,17 +163,21 @@ bool WindowMatch::sample() {
                 pixels = edgePixels(window->window, inner, bar->edge);
             }
             confirm |= colour.offer(pixels && pixels->size() >= kEnoughPixels ? dominantColour(*pixels) : std::nullopt);
+            if (colour.shown && !colour.inherited && !colour.candidate) seen_[window->window] = *colour.shown;
             if (colour.shown) colours.emplace_back(monitor.handle, readableColour(*colour.shown, light));
             settled.emplace(monitor.handle, colour);
         }
     }
+    if (seen_.size() > kSeenWindows) std::erase_if(seen_, [](const auto& entry) { return !IsWindow(entry.first); });
     settled_ = std::move(settled);
     const bool changed = colours != colours_;
-    const ULONGLONG now = GetTickCount64();
     if (changed) verify_ = now + kVerifyMs;
     else if (now >= verify_) verify_ = 0;
     if (confirm) soon(kRecheckMs);
-    else if (following) SetTimer(window_, kTimer, verify_ ? static_cast<UINT>(verify_ - now) : kSlowMs, nullptr);
+    else if (following) {
+        if (verify_) wait = std::min(wait, verify_ - now);
+        SetTimer(window_, kTimer, static_cast<UINT>(wait), nullptr);
+    }
     if (changed) colours_ = std::move(colours);
     return changed;
 }
