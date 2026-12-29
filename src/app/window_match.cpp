@@ -19,7 +19,7 @@ constexpr int kDepth = 4;
 constexpr int kPoints = 64;
 constexpr size_t kEnoughPixels = 16 * kDepth;
 
-struct Strip {
+struct EdgeStrip {
     std::optional<std::vector<unsigned>> pixels;
     bool covered = false;
 };
@@ -29,7 +29,7 @@ bool isResizableWindow(HWND window) {
            !(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW);
 }
 
-Strip edgePixels(HWND window, const RECT& area, Edge edge) {
+EdgeStrip edgePixels(HWND window, const RECT& area, Edge edge) {
     const bool side = edge == Edge::left || edge == Edge::right;
     RECT strip = area;
     if (edge == Edge::left) strip.left += kInset;
@@ -46,7 +46,7 @@ Strip edgePixels(HWND window, const RECT& area, Edge edge) {
     const HDC memory = CreateCompatibleDC(screen);
     const HBITMAP bitmap = CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
     const HGDIOBJ before = bitmap ? SelectObject(memory, bitmap) : nullptr;
-    Strip result;
+    EdgeStrip result;
     int others = 0;
     if (before && BitBlt(memory, 0, 0, width, height, screen, strip.left, strip.top, SRCCOPY)) {
         GdiFlush();
@@ -181,7 +181,7 @@ bool WindowMatch::sample(bool early) {
                 continue;
             }
             readAt = now + kSpacingMs;
-            Strip strip = edgePixels(window->window, info.rcWork, bar->edge);
+            EdgeStrip strip = edgePixels(window->window, info.rcWork, bar->edge);
             const RECT inner = beyondBar(info.rcWork, *bar);
             const auto enough = [&] { return strip.pixels && strip.pixels->size() >= kEnoughPixels; };
             if ((!colour.shown || colour.inherited) && !strip.covered && !enough() && !EqualRect(&inner, &info.rcWork)) {
