@@ -26,3 +26,4 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0022](0022-hide-when-maximised-and-per-display.md) | Hide the taskbar when maximised or per display | Accepted |
 | [0023](0023-set-the-height-of-top-and-bottom-taskbars.md) | Set the height of top and bottom taskbars | Proposed |
 | [0024](0024-blur-and-tint-the-taskbar-background.md) | Blur and tint the taskbar background | Proposed |
+| [0026](0026-tint-with-the-windows-accent-colour.md) | Tint the taskbar with the Windows accent colour | Proposed |

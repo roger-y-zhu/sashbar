@@ -157,6 +157,16 @@ void testBlurAndColour() {
     const SharedState solid = plan(tinted, {});
     CHECK(solid.barCount == 1 && solid.bars[0].colour == 0x102030 && solid.bars[0].blur == 0);
 
+    Config accented{true, {{L"A"}}};
+    accented.monitors[0].colour = kAccentColour;
+    CHECK(serialiseConfig(accented).find("\"accent\"") != std::string::npos);
+    CHECK(parseConfig(serialiseConfig(accented)) == accented);
+    const auto resolved = [&](std::optional<unsigned> accent) {
+        return planState(accented, monitors, bars, {}, false, L"dd/MM/yyyy", true, {}, accent);
+    };
+    CHECK(resolved(0x0078D4).barCount == 1 && resolved(0x0078D4).bars[0].colour == 0x0078D4);
+    CHECK(resolved(std::nullopt).bars[0].colour == kKeepColour);
+
     Config blurred{true, {{L"A"}}};
     blurred.monitors[0].blur = 20;
     CHECK(plan(blurred, {}).barCount == 0);

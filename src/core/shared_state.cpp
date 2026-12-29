@@ -115,7 +115,8 @@ std::vector<Strip> reservedStrips(const Config& config, const std::vector<Monito
 
 SharedState planState(const Config& config, const std::vector<MonitorInfo>& monitors, const std::vector<TaskbarInfo>& bars,
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
-                      bool onAllDisplays, const std::vector<HMONITOR>& hidingMaximised) {
+                      bool onAllDisplays, const std::vector<HMONITOR>& hidingMaximised,
+                      std::optional<unsigned> accent) {
     SharedState next{sizeof(SharedState)};
     next.restoreHiding = kKeepHiding;
     const std::optional<bool> mainHides = mainHiding(config, monitors, hidingMaximised, onAllDisplays);
@@ -180,7 +181,9 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const bool isMaximised = std::ranges::find(maximised, monitor.handle) != maximised.end();
         bar.seeThrough = seeThroughFor(settings, isMaximised, standDown);
         bar.blur = bar.seeThrough ? settings->blur : 0;
-        bar.colour = settings && settings->colour && !standDown ? static_cast<int>(*settings->colour) : kKeepColour;
+        std::optional<unsigned> colour = settings && !standDown ? settings->colour : std::nullopt;
+        if (colour == kAccentColour) colour = accent;
+        bar.colour = colour ? static_cast<int>(*colour) : kKeepColour;
         bar.autoHide = hiding;
         bar.floating = settings && settings->floating && !(settings->squareWhenMaximised && isMaximised);
         bar.radius = bar.floating ? settings->cornerRadius : 0;
