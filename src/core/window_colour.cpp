@@ -83,11 +83,11 @@ bool SettledColour::offer(std::optional<unsigned> sample) {
         inherited = false;
         rechecks = kRechecks;
     } else {
-        if (inherited && (!sample || (candidate && rechecks <= 0))) {
+        if (inherited && (candidate ? rechecks <= 0 : !sample)) {
             shown.reset();
             inherited = false;
         }
         if (sample) candidate = sample;
     }
-    return candidate && candidate != before && rechecks-- > 0;
+    return candidate && (!sample || candidate != before) && rechecks-- > 0;
 }

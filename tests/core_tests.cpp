@@ -254,6 +254,19 @@ void testWindowColour() {
     int quick = 0;
     for (int i = 0; i < 20; ++i) quick += colour.offer(i % 2 ? 0x101010u : 0x804020u);
     CHECK(quick == SettledColour::kRechecks);
+
+    colour = {};
+    colour.follow(&first);
+    colour.offer(0x101010);
+    colour.offer(0x101010);
+    colour.follow(&second);
+    CHECK(colour.offer(0x804020));
+    for (int i = 1; i < SettledColour::kRechecks; ++i) {
+        CHECK(colour.offer(std::nullopt));
+        CHECK(colour.shown == 0x101010u);
+    }
+    CHECK(!colour.offer(std::nullopt));
+    CHECK(!colour.shown);
     colour.offer(0x101010);
     colour.offer(0x101010);
     CHECK(colour.offer(0x804020));

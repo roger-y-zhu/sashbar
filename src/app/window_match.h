@@ -23,6 +23,7 @@ public:
 private:
     HWND window_{};
     bool soon_ = false;
+    ULONGLONG verify_ = 0;
     std::vector<std::wstring> monitors_;
     std::map<HMONITOR, SettledColour> settled_;
     std::vector<WindowColour> colours_;

@@ -137,8 +137,11 @@ bool WindowMatch::sample() {
     }
     settled_ = std::move(settled);
     const bool changed = colours != colours_;
+    const ULONGLONG now = GetTickCount64();
+    if (changed) verify_ = now + kVerifyMs;
+    else if (now >= verify_) verify_ = 0;
     if (confirm) soon(kRecheckMs);
-    else if (following) SetTimer(window_, kTimer, changed ? kVerifyMs : kSlowMs, nullptr);
+    else if (following) SetTimer(window_, kTimer, verify_ ? static_cast<UINT>(verify_ - now) : kSlowMs, nullptr);
     if (changed) colours_ = std::move(colours);
     return changed;
 }
