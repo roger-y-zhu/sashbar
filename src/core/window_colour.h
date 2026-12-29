@@ -11,7 +11,8 @@ struct SettledColour {
     std::optional<unsigned> candidate;
     const void* window{};
     bool inherited = false;
-    int rechecks = 0;
+    static constexpr int kRechecks = 4;
+    int rechecks = kRechecks;
     void follow(const void* next);
     bool offer(std::optional<unsigned> sample);
 };

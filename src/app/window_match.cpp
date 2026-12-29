@@ -9,6 +9,7 @@
 namespace {
 
 constexpr UINT kRecheckMs = 100;
+constexpr UINT kVerifyMs = 500;
 constexpr UINT kSlowMs = 2000;
 constexpr int kInset = 3;
 constexpr int kDepth = 4;
@@ -135,9 +136,9 @@ bool WindowMatch::sample() {
         }
     }
     settled_ = std::move(settled);
+    const bool changed = colours != colours_;
     if (confirm) soon(kRecheckMs);
-    else if (following) SetTimer(window_, kTimer, kSlowMs, nullptr);
-    if (colours == colours_) return false;
-    colours_ = std::move(colours);
-    return true;
+    else if (following) SetTimer(window_, kTimer, changed ? kVerifyMs : kSlowMs, nullptr);
+    if (changed) colours_ = std::move(colours);
+    return changed;
 }

@@ -229,6 +229,10 @@ void testWindowColour() {
     colour.offer(0xFF0000);
     CHECK(colour.shown == 0x313338u);
     colour.offer(0x00FF00);
+    colour.offer(0x0000FF);
+    colour.offer(0xFF00FF);
+    CHECK(colour.shown == 0x313338u);
+    colour.offer(0xFFFF00);
     CHECK(!colour.shown);
 
     colour = {};
@@ -243,6 +247,16 @@ void testWindowColour() {
     CHECK(!colour.offer(std::nullopt));
     CHECK(!colour.offer(0x900000));
     CHECK(colour.offer(0xB00000));
+
+    colour = {};
+    colour.offer(0x101010);
+    colour.offer(0x101010);
+    int quick = 0;
+    for (int i = 0; i < 20; ++i) quick += colour.offer(i % 2 ? 0x101010u : 0x804020u);
+    CHECK(quick == SettledColour::kRechecks);
+    colour.offer(0x101010);
+    colour.offer(0x101010);
+    CHECK(colour.offer(0x804020));
 
     Config config{true, {{L"A"}}};
     config.monitors[0].matchWindow = true;

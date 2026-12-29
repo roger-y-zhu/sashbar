@@ -10,7 +10,6 @@ namespace {
 
 constexpr int kSimilar = 10;
 constexpr double kReadable = 0.18;
-constexpr int kRechecks = 4;
 
 int channel(unsigned rgb, int shift) { return static_cast<int>(rgb >> shift & 0xFF); }
 
@@ -68,6 +67,7 @@ void SettledColour::follow(const void* next) {
     window = next;
     candidate.reset();
     inherited = shown.has_value();
+    rechecks = kRechecks;
 }
 
 bool SettledColour::offer(std::optional<unsigned> sample) {
@@ -76,18 +76,18 @@ bool SettledColour::offer(std::optional<unsigned> sample) {
     if (near) inherited = false;
     if (sample && sample == shown) {
         candidate.reset();
+        if (!before) rechecks = kRechecks;
     } else if (sample && candidate && (near ? sample == candidate : similarColours(*sample, *candidate))) {
         shown = sample;
         candidate.reset();
         inherited = false;
+        rechecks = kRechecks;
     } else {
-        if (inherited && (!sample || candidate)) {
+        if (inherited && (!sample || (candidate && rechecks <= 0))) {
             shown.reset();
             inherited = false;
         }
         if (sample) candidate = sample;
     }
-    if (!candidate) return false;
-    if (!before) rechecks = kRechecks;
-    return candidate != before && rechecks-- > 0;
+    return candidate && candidate != before && rechecks-- > 0;
 }
