@@ -52,11 +52,12 @@ bool similarColours(unsigned first, unsigned second) {
     });
 }
 
-unsigned readableColour(unsigned rgb, bool lightTheme) {
+unsigned readableColour(unsigned rgb, bool lightTheme, int seeThrough) {
     const unsigned towards = lightTheme ? 0xFFFFFF : 0x000000;
     int step = 0;
     unsigned result = rgb;
-    while (step < 255 && (lightTheme ? luminance(result) < kReadable : luminance(result) > kReadable)) {
+    const auto seen = [&] { return luminance(mix(result, rgb, seeThrough * 255 / 100)); };
+    while (step < 255 && (lightTheme ? seen() < kReadable : seen() > kReadable)) {
         result = mix(rgb, towards, ++step);
     }
     return result;
@@ -66,6 +67,7 @@ bool SettledColour::follow(const void* next, std::optional<unsigned> known) {
     if (next == window) return false;
     window = next;
     candidate.reset();
+    covered = false;
     if (known) shown = known;
     inherited = !known && shown.has_value();
     rechecks = kRechecks;
@@ -73,6 +75,7 @@ bool SettledColour::follow(const void* next, std::optional<unsigned> known) {
 }
 
 bool SettledColour::offer(std::optional<unsigned> sample) {
+    covered = false;
     const auto before = candidate;
     const bool near = sample && shown && similarColours(*sample, *shown);
     if (near) inherited = false;
@@ -92,4 +95,15 @@ bool SettledColour::offer(std::optional<unsigned> sample) {
         if (sample) candidate = sample;
     }
     return candidate && (!sample || candidate != before) && rechecks-- > 0;
+}
+
+bool SettledColour::cover() {
+    candidate.reset();
+    if (!covered) {
+        covered = true;
+        return shown.has_value();
+    }
+    shown.reset();
+    inherited = false;
+    return false;
 }

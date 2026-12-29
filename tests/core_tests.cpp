@@ -286,6 +286,30 @@ void testWindowColour() {
     CHECK(colour.shown == 0x101010u);
     CHECK(!colour.inherited);
 
+    CHECK(readableColour(0x313338, false, 30) == 0x313338u);
+    CHECK(readableColour(0xFFFFFF, false, 30) < readableColour(0xFFFFFF, false));
+    CHECK(readableColour(0x000000, true, 30) > readableColour(0x000000, true));
+    CHECK(readableColour(0xFFFFFF, false, 90) == 0x000000u);
+
+    colour = {};
+    colour.follow(&first);
+    colour.offer(0x313338);
+    colour.offer(0x313338);
+    CHECK(colour.cover());
+    CHECK(colour.shown == 0x313338u);
+    CHECK(!colour.cover());
+    CHECK(!colour.shown);
+    CHECK(!colour.cover());
+    CHECK(!colour.follow(&first, 0x313338));
+    CHECK(!colour.shown);
+    CHECK(colour.offer(0x313338));
+    colour.offer(0x313338);
+    CHECK(colour.shown == 0x313338u);
+    CHECK(colour.cover());
+    colour.offer(0x313338);
+    CHECK(colour.cover());
+    CHECK(colour.shown == 0x313338u);
+
     Config config{true, {{L"A"}}};
     config.monitors[0].matchWindow = true;
     config.monitors[0].colour = 0x00FF00;
