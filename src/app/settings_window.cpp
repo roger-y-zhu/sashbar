@@ -384,10 +384,10 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     const std::wstring height = current && current->barHeight ? std::to_wstring(*current->barHeight) : L"";
     controls.height = addEdit(bar, heightLabel.c_str(), height, ES_NUMBER, kHeight, 3, L"Windows default");
     if (monitor.primary) {
-        controls.alignment = addList(bar, L"&Alignment", {L"Left", L"Centre"});
+        controls.alignment = addList(bar, L"Alig&nment", {L"Left", L"Centre"});
         settings.windowsChoices.push_back({kAlignment, controls.alignment});
     } else {
-        controls.alignment = addList(bar, L"&Alignment", {L"Same as main display", L"Left", L"Centre"});
+        controls.alignment = addList(bar, L"Alig&nment", {L"Same as main display", L"Left", L"Centre"});
         const WPARAM selected = current && current->alignment ? static_cast<WPARAM>(*current->alignment) + 1 : 0;
         SendMessageW(controls.alignment, CB_SETCURSEL, selected, 0);
     }
@@ -402,7 +402,7 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     } else {
         addSharedCombining(bar, L"C&ombine buttons");
     }
-    controls.autoHide = addList(bar, L"Auto-&hide", {L"Off", L"Always", L"When maximised"}, kHide);
+    controls.autoHide = addList(bar, L"&Auto-hide", {L"Off", L"Always", L"When maximised"}, kHide);
     controls.hideTaskbar = addCheck(bar, L"Hide this tas&kbar", kSwitch, current && current->hideTaskbar);
 
     Column look = settings.columns > 1 ? Column{left + kColumnWidth + kGap, top, controls.name}
@@ -422,7 +422,7 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     std::tie(controls.blur, controls.blurValue) = addSlider(look, L"B&lur", L"Blur", kBlur, kMaxBlur, blur, blurText(blur));
     controls.colour = addList(look, L"T&int colour", {}, kColour);
     showColour(controls.colour, current ? current->colour : std::nullopt);
-    controls.solid = addCheck(look, L"Solid when a window is ma&ximised", kSwitch, current && current->solidWhenMaximised);
+    controls.solid = addCheck(look, L"Solid when a window is &maximised", kSwitch, current && current->solidWhenMaximised);
 
     look.y += 12;
     addHeading(look, L"Buttons");
@@ -617,7 +617,7 @@ void addFooter() {
         polite.lVal = Polite;
         settings.accessibility->SetHwndProp(footer.status, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, LiveSetting_Property_GUID, polite);
     }
-    footer.restart = addToFooter(WC_BUTTONW, L"Restart &Explorer", WS_TABSTOP, kRestart);
+    footer.restart = addToFooter(WC_BUTTONW, L"Restart E&xplorer", WS_TABSTOP, kRestart);
     ShowWindow(footer.restart, SW_HIDE);
     footer.reset = addToFooter(WC_BUTTONW, L"Reset to &default", WS_TABSTOP, kReset);
     footer.close = addToFooter(WC_BUTTONW, L"&Close", WS_TABSTOP, IDCANCEL);

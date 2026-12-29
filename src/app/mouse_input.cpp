@@ -468,10 +468,16 @@ private:
         wake_.notify_one();
     }
 
+    bool fresh(POINT point) const {
+        const bool onElement = hit_.target == TaskbarTarget::appButton || hit_.target == TaskbarTarget::other;
+        const bool unmoved = point.x == hitPoint_.x && point.y == hitPoint_.y;
+        return PtInRect(&hit_.area, point) && (onElement || unmoved) && GetTickCount64() - hitAt_ <= kHitLifetimeMs;
+    }
+
     Hit cached(const Event& event, bool clicking) {
         std::unique_lock lock(mutex_);
         const bool covered = PtInRect(&hit_.area, event.point);
-        if (covered && GetTickCount64() - hitAt_ <= kHitLifetimeMs) {
+        if (fresh(event.point)) {
             hover_.reset();
             return hit_;
         }
@@ -481,7 +487,7 @@ private:
         urgent_ = clicking;
         wake_.notify_one();
         const auto before = lookups_;
-        const auto found = [&] { return lookups_ != before && PtInRect(&hit_.area, event.point); };
+        const auto found = [&] { return lookups_ != before && fresh(event.point); };
         if (clicking && unansweredAt_ != lookups_) {
             if (answered_.wait_for(lock, kClickLookupLimit, found)) return hit_;
             unansweredAt_ = lookups_;
@@ -612,6 +618,23 @@ private:
         return std::nullopt;
     }
 
+    Hit inspect(const Event& event, const Inspector& inspector) {
+        if (event.kind == Kind::wheel) {
+            const std::lock_guard lock(mutex_);
+            if (fresh(event.point)) return hit_;
+        }
+        const Hit hit = inspector.hit(event.point, event.bar ? event.bar : barAt(event.point));
+        {
+            const std::lock_guard lock(mutex_);
+            hit_ = hit;
+            hitPoint_ = event.point;
+            hitAt_ = GetTickCount64();
+            ++lookups_;
+        }
+        answered_.notify_all();
+        return hit;
+    }
+
     void run(const Event& event, const Inspector& inspector, Actions& actions, DoubleClick& clicks) {
         if (event.kind == Kind::emptyClick &&
             !clicks.click(event.point, event.time, GetDoubleClickTime(),
@@ -623,14 +646,7 @@ private:
             return;
         }
         if (event.kind == Kind::hover && barAt(event.point) != event.bar) return;
-        const Hit hit = inspector.hit(event.point, event.bar ? event.bar : barAt(event.point));
-        {
-            const std::lock_guard lock(mutex_);
-            hit_ = hit;
-            hitAt_ = GetTickCount64();
-            ++lookups_;
-        }
-        answered_.notify_all();
+        const Hit hit = inspect(event, inspector);
         if (event.kind == Kind::wheel) actions.wheel(event, hit.target);
         if (event.kind == Kind::middlePress) {
             pressed_ = GetTickCount() - event.time <= kStaleClickMs ? hit.button : Button{};
@@ -667,6 +683,7 @@ private:
     std::optional<unsigned> unansweredAt_;
     bool stopping_ = false;
     Hit hit_;
+    POINT hitPoint_{};
     ULONGLONG hitAt_ = 0;
 
     DWORD hookThreadId_ = 0;
