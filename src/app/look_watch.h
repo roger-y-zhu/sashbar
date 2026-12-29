@@ -12,6 +12,13 @@ struct LookConditions {
     bool operator==(const LookConditions&) const = default;
 };
 
+struct MaximisedWindow {
+    HMONITOR monitor;
+    HWND window;
+};
+
+std::vector<MaximisedWindow> topMaximisedWindows();
+
 class LookWatch {
 public:
     static constexpr UINT_PTR kChangedTimer = 3;

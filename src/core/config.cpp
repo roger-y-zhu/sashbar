@@ -185,6 +185,7 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
             const auto colour = object.GetNamedString(L"colour");
             monitor.colour = colour == L"accent" ? kAccentColour : parseColour(colour);
         }
+        monitor.matchWindow = object.GetNamedBoolean(L"matchWindow", false);
         monitor.solidWhenMaximised = object.GetNamedBoolean(L"solidWhenMaximised", false);
         monitor.floating = object.GetNamedBoolean(L"floating", false);
         monitor.squareWhenMaximised = object.GetNamedBoolean(L"squareWhenMaximised", true);
@@ -213,6 +214,7 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
         if (monitor.blur) object.Insert(L"blur", JsonValue::CreateNumberValue(monitor.blur));
         if (monitor.colour) object.Insert(L"colour", JsonValue::CreateStringValue(
                                                   *monitor.colour == kAccentColour ? L"accent" : colourText(*monitor.colour)));
+        if (monitor.matchWindow) object.Insert(L"matchWindow", JsonValue::CreateBooleanValue(true));
         if (monitor.solidWhenMaximised) object.Insert(L"solidWhenMaximised", JsonValue::CreateBooleanValue(true));
         if (monitor.floating) object.Insert(L"floating", JsonValue::CreateBooleanValue(true));
         if (!monitor.squareWhenMaximised) object.Insert(L"squareWhenMaximised", JsonValue::CreateBooleanValue(false));

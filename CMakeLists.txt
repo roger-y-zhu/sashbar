@@ -25,6 +25,7 @@ add_library(core STATIC
   src/core/startup_task.cpp
   src/core/taskbar_layout.cpp
   src/core/taskbar_rules.cpp
+  src/core/window_colour.cpp
   src/core/windows_settings.cpp)
 target_include_directories(core PUBLIC src)
 option(SASHBAR_CANDIDATE_BUILDS "Also run on taskbar builds that are not yet tested. For virtual machines only." OFF)
@@ -38,7 +39,7 @@ target_link_libraries(hook PRIVATE core comctl32 dxguid)
 
 add_executable(app src/app/main.cpp src/app/look_watch.cpp
   src/app/mouse_input.cpp src/app/reservations.cpp
-  src/app/restart_explorer.cpp src/app/scroll_view.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/theme.cpp src/app/app.manifest src/app/app.rc)
+  src/app/restart_explorer.cpp src/app/scroll_view.cpp src/app/settings_window.cpp src/app/startup.cpp src/app/theme.cpp src/app/window_match.cpp src/app/app.manifest src/app/app.rc)
 target_link_libraries(app PRIVATE core secur32 comctl32 dwmapi oleacc oleaut32 rstrtmgr uxtheme comdlg32)
 add_dependencies(app hook)
 set_target_properties(app PROPERTIES OUTPUT_NAME sashbar)

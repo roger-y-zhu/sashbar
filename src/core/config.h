@@ -43,6 +43,7 @@ struct MonitorConfig {
     std::optional<int> barHeight;
     int blur = 0;
     std::optional<unsigned> colour;
+    bool matchWindow = false;
     bool operator==(const MonitorConfig&) const = default;
 };
 

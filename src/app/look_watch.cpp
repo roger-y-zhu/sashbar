@@ -40,6 +40,7 @@ bool isFullScreen(HWND window) {
 struct Windows {
     std::vector<HMONITOR> maximised;
     std::vector<HMONITOR> covered;
+    std::vector<MaximisedWindow> top;
 };
 
 bool isDesktop(HWND window) {
@@ -59,6 +60,9 @@ BOOL CALLBACK addWindow(HWND window, LPARAM found) {
     if (cloaked) return TRUE;
     auto& windows = *reinterpret_cast<Windows*>(found);
     const HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    if (!fullScreen && std::ranges::find(windows.top, monitor, &MaximisedWindow::monitor) == windows.top.end()) {
+        windows.top.push_back({monitor, window});
+    }
     auto& other = fullScreen ? windows.maximised : windows.covered;
     if (std::ranges::find(other, monitor) == other.end()) {
         (fullScreen ? windows.covered : windows.maximised).push_back(monitor);
@@ -90,6 +94,12 @@ bool isRunning(const wchar_t* program) {
     return false;
 }
 
+}
+
+std::vector<MaximisedWindow> topMaximisedWindows() {
+    Windows windows;
+    EnumWindows(addWindow, reinterpret_cast<LPARAM>(&windows));
+    return std::move(windows.top);
 }
 
 LookWatch::~LookWatch() { watch(window_, false, false); }
