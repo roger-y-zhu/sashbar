@@ -2,6 +2,8 @@
 
 #include <dwmapi.h>
 #include <tlhelp32.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 #include <winrt/base.h>
 
 #include <algorithm>
@@ -70,6 +72,14 @@ bool isHighContrast() {
            (contrast.dwFlags & HCF_HIGHCONTRASTON);
 }
 
+std::optional<unsigned> accentColour() try {
+    using winrt::Windows::UI::ViewManagement::UIColorType;
+    const auto colour = winrt::Windows::UI::ViewManagement::UISettings().GetColorValue(UIColorType::Accent);
+    return static_cast<unsigned>(colour.R << 16 | colour.G << 8 | colour.B);
+} catch (const winrt::hresult_error&) {
+    return std::nullopt;
+}
+
 bool isRunning(const wchar_t* program) {
     const winrt::file_handle snapshot{CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)};
     if (!snapshot) return false;
@@ -110,6 +120,7 @@ bool LookWatch::refresh() {
     LookConditions now = conditions_;
     now.translucentTb = looks_ && isRunning(L"TranslucentTB.exe");
     now.highContrast = looks_ && isHighContrast();
+    now.accent = looks_ ? accentColour() : std::nullopt;
     const bool changed = update(std::move(now));
     const bool maximisedChanged = refreshMaximised();
     return changed || maximisedChanged;

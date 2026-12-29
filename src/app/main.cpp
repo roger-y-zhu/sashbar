@@ -147,7 +147,8 @@ private:
         GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTDATE, shortDate, ARRAYSIZE(shortDate));
         SharedState next = planState(config_, listMonitors(), listTaskbars(), looks.maximised,
                                      looks.translucentTb || looks.highContrast, shortDate,
-                                     readSetting(kTaskbarOnAllDisplays) != 0, hidingMaximised);
+                                     readSetting(kTaskbarOnAllDisplays) != 0, hidingMaximised,
+                                     looks.accent);
         if (mainHidingIsTemporary(config_, listMonitors(), readSetting(kTaskbarOnAllDisplays) != 0)) {
             next.restoreHiding = autoHideBefore() ? 1 : 0;
         }
