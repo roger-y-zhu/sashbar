@@ -254,6 +254,9 @@ void testWindowColour() {
     int quick = 0;
     for (int i = 0; i < 20; ++i) quick += colour.offer(i % 2 ? 0x101010u : 0x804020u);
     CHECK(quick == SettledColour::kRechecks);
+    colour.offer(0x101010);
+    colour.offer(0x101010);
+    CHECK(colour.offer(0x804020));
 
     colour = {};
     colour.follow(&first);
@@ -267,9 +270,6 @@ void testWindowColour() {
     }
     CHECK(!colour.offer(std::nullopt));
     CHECK(!colour.shown);
-    colour.offer(0x101010);
-    colour.offer(0x101010);
-    CHECK(colour.offer(0x804020));
 
     Config config{true, {{L"A"}}};
     config.monitors[0].matchWindow = true;
