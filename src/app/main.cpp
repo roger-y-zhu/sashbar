@@ -258,6 +258,10 @@ private:
             apply();
             return 0;
         }
+        if (message == WM_CLOSE) {
+            PostQuitMessage(0);
+            return 0;
+        }
         if (message == WM_ENDSESSION && wParam) restoreHiding();
         if (message == WM_TIMER && wParam == kMaximisedTimer) {
             KillTimer(window_, kMaximisedTimer);
