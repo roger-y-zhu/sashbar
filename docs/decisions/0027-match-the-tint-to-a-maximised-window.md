@@ -20,7 +20,7 @@ It samples about a quarter of a second after a window change, 300 ms after a set
 - The copy is an ordinary GDI read, so Windows shows no capture border. Pixels stay in memory and are never saved or logged.
 - Windows that block capture keep the chosen tint.
 - A window edge that keeps changing, such as video, keeps the previous colour.
-- Snapped windows are not followed.
+- Snapped windows are not followed, and a maximised window hidden behind them still sets the colour.
 - A window behind its own open dialog keeps the colour it had, or the chosen tint.
 - A click-through overlay, such as a screen dimmer, can be included in the colour.
 - Nothing is read while the colour would not show.
