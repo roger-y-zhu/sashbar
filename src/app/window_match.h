@@ -12,9 +12,11 @@
 class WindowMatch {
 public:
     static constexpr UINT_PTR kTimer = 6;
+    static constexpr UINT kChangedMs = 100;
+    static constexpr UINT kSettingMs = 300;
 
     void watch(HWND window, const Config& config);
-    void soon();
+    void soon(UINT delay = kSettingMs);
     bool sample();
     const std::vector<WindowColour>& colours() const { return colours_; }
 

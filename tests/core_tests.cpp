@@ -231,6 +231,19 @@ void testWindowColour() {
     colour.offer(0x00FF00);
     CHECK(!colour.shown);
 
+    colour = {};
+    CHECK(colour.offer(0x101010));
+    CHECK(colour.offer(0x804020));
+    CHECK(!colour.offer(0x804020));
+    CHECK(colour.shown == 0x804020u);
+
+    colour = {};
+    for (const unsigned sample : {0x100000u, 0x300000u, 0x500000u, 0x700000u}) CHECK(colour.offer(sample));
+    CHECK(!colour.offer(0x900000));
+    CHECK(!colour.offer(std::nullopt));
+    CHECK(!colour.offer(0x900000));
+    CHECK(colour.offer(0xB00000));
+
     Config config{true, {{L"A"}}};
     config.monitors[0].matchWindow = true;
     config.monitors[0].colour = 0x00FF00;

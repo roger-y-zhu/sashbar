@@ -12,7 +12,7 @@ Each display has **Adjust tint to a maximised window**, off by default and saved
 
 The app copies a strip four pixels deep along the edge of the topmost maximised window that meets the bar, keeps up to 64 points that belong to that window, and takes the most common colour. It darkens it on a dark taskbar, or lightens it on a light one, until the icons stay readable. The DLL receives it like any chosen colour.
 
-It samples 300 ms after a window or setting change, every two seconds while a window is maximised, and every five seconds otherwise in case an event is missed. A new colour must be seen twice before the bar changes. A colour close to the one shown replaces it only when both readings are identical, so noise does not move the bar. If a revealed auto-hide bar covers the edge of a window with no colour yet, the strip just past the bar is read instead.
+It samples 100 ms after a window change has settled, 300 ms after a setting change, every two seconds while a window is maximised, and every five seconds otherwise in case an event is missed. A new colour must be seen twice, 100 ms apart, before the bar changes. If readings keep differing, as during a window animation, it rechecks up to four times at that pace and then waits for the next regular sample. A colour close to the one shown replaces it only when both readings are identical, so noise does not move the bar. If a revealed auto-hide bar covers the edge of a window with no colour yet, the strip just past the bar is read instead.
 
 ## Consequences
 

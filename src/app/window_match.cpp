@@ -8,7 +8,7 @@
 
 namespace {
 
-constexpr UINT kSoonMs = 300;
+constexpr UINT kRecheckMs = 100;
 constexpr UINT kSlowMs = 2000;
 constexpr int kInset = 3;
 constexpr int kDepth = 4;
@@ -96,9 +96,9 @@ void WindowMatch::watch(HWND window, const Config& config) {
     soon();
 }
 
-void WindowMatch::soon() {
+void WindowMatch::soon(UINT delay) {
     if (soon_ || !window_ || (monitors_.empty() && colours_.empty())) return;
-    soon_ = SetTimer(window_, kTimer, kSoonMs, nullptr) != 0;
+    soon_ = SetTimer(window_, kTimer, delay, nullptr) != 0;
 }
 
 bool WindowMatch::sample() {
@@ -129,15 +129,13 @@ bool WindowMatch::sample() {
                 !EqualRect(&inner, &info.rcWork)) {
                 pixels = edgePixels(window->window, inner, bar->edge);
             }
-            const bool waiting = colour.candidate.has_value();
-            colour.offer(pixels && pixels->size() >= kEnoughPixels ? dominantColour(*pixels) : std::nullopt);
-            confirm |= !waiting && colour.candidate.has_value();
+            confirm |= colour.offer(pixels && pixels->size() >= kEnoughPixels ? dominantColour(*pixels) : std::nullopt);
             if (colour.shown) colours.emplace_back(monitor.handle, readableColour(*colour.shown, light));
             settled.emplace(monitor.handle, colour);
         }
     }
     settled_ = std::move(settled);
-    if (confirm) soon();
+    if (confirm) soon(kRecheckMs);
     else if (following) SetTimer(window_, kTimer, kSlowMs, nullptr);
     if (colours == colours_) return false;
     colours_ = std::move(colours);

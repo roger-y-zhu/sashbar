@@ -255,7 +255,7 @@ private:
             message == WM_SETTINGCHANGE) {
             const bool windowsOnly = message == WM_TIMER && wParam == LookWatch::kChangedTimer;
             if (windowsOnly ? looks_.refreshMaximised() : looks_.refresh()) applySoon();
-            match_.soon();
+            match_.soon(windowsOnly ? WindowMatch::kChangedMs : WindowMatch::kSettingMs);
             if (message == WM_TIMER) return 0;
         }
         if (message == WM_TIMER && wParam == WindowMatch::kTimer) {
