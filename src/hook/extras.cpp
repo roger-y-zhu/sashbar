@@ -347,7 +347,8 @@ void hold(const Change& change, double lasting) {
                 try {
                     if (held->writing) return;
                     const IInspectable local = element.ReadLocalValue(property);
-                    const auto* number = std::get_if<double>(&held->value);
+                    const Value written = shownValue(*held);
+                    const auto* number = std::get_if<double>(&written);
                     if (!number || !sameNumber(winrt::unbox_value_or<double>(local, -1.0), *number)) {
                         held->fromWindows = local;
                         if (held->moves) held->rest = numbersNow(element, property, held->value);
@@ -673,7 +674,7 @@ void refresh() {
     }
 
     const double time = clockMs();
-    const double lasting = animationsOn() && !settling ? kMoveMs : 0;
+    const double lasting = animationsOn() ? kMoveMs : 0;
     const double arriving = time < state().morphUntil ? lasting : 0;
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
         const auto element = held->element.get();
@@ -681,7 +682,7 @@ void refresh() {
             return change.element == element && change.property == held->property;
         });
         if (wanted) return false;
-        if (element && held->moves) {
+        if (element && held->moves) try {
             if (!held->leaving && held->animation) {
                 held->animation.Stop();
                 held->rest = numbersNow(element, held->property, held->value);
@@ -694,6 +695,8 @@ void refresh() {
                 startFrames();
                 return false;
             }
+        } catch (...) {
+            held->writing = false;
         }
         release(*held);
         return true;
@@ -703,7 +706,7 @@ void refresh() {
             return existing->element.get() == change.element && existing->property == change.property;
         });
         if (held == state().held.end()) {
-            hold(change, arriving);
+            hold(change, std::holds_alternative<Shift>(change.value) ? lasting : arriving);
             continue;
         }
         Held& existing = **held;

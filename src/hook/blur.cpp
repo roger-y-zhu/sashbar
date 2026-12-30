@@ -163,7 +163,7 @@ Fill barFill(HWND bar, const FrameworkElement& root, const FrameworkElement& bac
     Color wanted = colour == kKeepColour ? themeColour(background) : colourOf(static_cast<unsigned>(colour), 255);
     wanted.A = alpha;
     Made& entry = made()[bar];
-    if (!entry.brush || entry.blur != blur) {
+    if (!entry.brush || (blur && entry.blur != blur)) {
         entry.brush = nullptr;
         if (blur) {
             const auto compositor =
