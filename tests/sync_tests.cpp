@@ -21,7 +21,8 @@ namespace {
 constexpr wchar_t kHive[] = L"Software\\Sashbar.SyncTests";
 
 int run(HKEY user) {
-    CHECK(readButtons(user) == WindowsButtons{});
+    const WindowsButtons untouched{false, false, false, 2};
+    CHECK(readButtons(user) == untouched);
 
     CHECK(changeButton(kSearchBox, false, user));
     CHECK(changeButton(kTaskViewButton, false, user));
@@ -40,7 +41,7 @@ int run(HKEY user) {
     CHECK(readSetting(kSearchBox, user) == 3);
 
     CHECK(restoreSettings(user));
-    CHECK(readButtons(user) == WindowsButtons{});
+    CHECK(readButtons(user) == untouched);
 
     const Config chosen = parseConfig(
         R"({"version":1,"enabled":true,"monitors":[{"id":"A","hideSearch":false,"hideWidgets":true,"hideStart":false},{"id":"B"}]})");
