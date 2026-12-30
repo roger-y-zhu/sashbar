@@ -19,6 +19,7 @@ using winrt::Windows::Foundation::PropertyValue;
 using winrt::Windows::Graphics::Effects::IGraphicsEffect;
 using winrt::Windows::Graphics::Effects::IGraphicsEffectSource;
 using winrt::Windows::UI::Color;
+using winrt::Windows::UI::Composition::CompositionColorBrush;
 using winrt::Windows::UI::Composition::CompositionEffectSourceParameter;
 using winrt::Windows::UI::Composition::Compositor;
 using winrt::Windows::UI::Xaml::ElementTheme;
@@ -32,12 +33,6 @@ namespace {
 
 constexpr unsigned kDarkTint = 0x1C1C1C;
 constexpr unsigned kLightTint = 0xEEEEEE;
-
-struct Look {
-    int blur = 0;
-    Color colour{};
-    bool operator==(const Look& other) const { return blur == other.blur && colour == other.colour; }
-};
 
 struct Effect : winrt::implements<Effect, IGraphicsEffect, IGraphicsEffectSource, abi::IGraphicsEffectD2D1Interop> {
     Effect(const GUID& effect, std::vector<IPropertyValue> values, std::vector<IGraphicsEffectSource> inputs)
@@ -84,8 +79,15 @@ IPropertyValue single(float value) { return PropertyValue::CreateSingle(value).a
 IPropertyValue unsignedValue(uint32_t value) { return PropertyValue::CreateUInt32(value).as<IPropertyValue>(); }
 
 struct BlurBrush : XamlCompositionBrushBaseT<BlurBrush> {
-    BlurBrush(const Compositor& owner, const Look& wanted) : compositor(owner), look(wanted) {
-        FallbackColor(look.colour);
+    BlurBrush(const Compositor& owner, int amount, const Color& wanted) : compositor(owner), blurred(amount), colour(wanted) {
+        FallbackColor(colour);
+    }
+
+    void paint(const Color& wanted) try {
+        colour = wanted;
+        FallbackColor(colour);
+        if (tint) tint.Color(colour);
+    } catch (...) {
     }
 
     void OnConnected() try {
@@ -93,42 +95,48 @@ struct BlurBrush : XamlCompositionBrushBaseT<BlurBrush> {
         const IGraphicsEffectSource behind = CompositionEffectSourceParameter{L"backdrop"};
         const auto blur = winrt::make<Effect>(
             CLSID_D2D1GaussianBlur,
-            std::vector<IPropertyValue>{single(static_cast<float>(look.blur)),
+            std::vector<IPropertyValue>{single(static_cast<float>(blurred)),
                                         unsignedValue(D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED),
                                         unsignedValue(D2D1_BORDER_MODE_HARD)},
             std::vector<IGraphicsEffectSource>{behind});
-        const IGraphicsEffectSource tint = CompositionEffectSourceParameter{L"tint"};
+        const IGraphicsEffectSource over = CompositionEffectSourceParameter{L"tint"};
         const auto mixed = winrt::make<Effect>(
             CLSID_D2D1Composite, std::vector<IPropertyValue>{unsignedValue(D2D1_COMPOSITE_MODE_SOURCE_OVER)},
-            std::vector<IGraphicsEffectSource>{blur.as<IGraphicsEffectSource>(), tint});
+            std::vector<IGraphicsEffectSource>{blur.as<IGraphicsEffectSource>(), over});
         const auto brush = compositor.CreateEffectFactory(mixed).CreateBrush();
         brush.SetSourceParameter(L"backdrop", compositor.CreateBackdropBrush());
-        brush.SetSourceParameter(L"tint", compositor.CreateColorBrush(look.colour));
+        tint = compositor.CreateColorBrush(colour);
+        brush.SetSourceParameter(L"tint", tint);
         CompositionBrush(brush);
     } catch (...) {
         showPlain();
     }
 
     void showPlain() try {
-        CompositionBrush(compositor.CreateColorBrush(look.colour));
+        tint = compositor.CreateColorBrush(colour);
+        CompositionBrush(tint);
     } catch (...) {
     }
 
     void OnDisconnected() try {
         if (const auto brush = CompositionBrush()) {
             CompositionBrush(nullptr);
+            tint = nullptr;
             brush.Close();
         }
     } catch (...) {
     }
 
     Compositor compositor;
-    Look look;
+    int blurred;
+    Color colour;
+    CompositionColorBrush tint{nullptr};
 };
 
 struct Made {
-    Look look;
+    int blur = 0;
     Brush brush{nullptr};
+    std::function<void(Color)> paint;
 };
 
 std::map<HWND, Made>& made() {
@@ -142,28 +150,35 @@ Color colourOf(unsigned rgb, uint8_t alpha) {
 
 }
 
+Color themeColour(const FrameworkElement& element) {
+    return colourOf(element.ActualTheme() == ElementTheme::Light ? kLightTint : kDarkTint, 255);
+}
+
 Fill barFill(HWND bar, const FrameworkElement& root, const FrameworkElement& background, int seeThrough, int blur, int colour) try {
     if (!blur && colour == kKeepColour) {
         made().erase(bar);
         return {};
     }
-    const unsigned themed = background.ActualTheme() == ElementTheme::Light ? kLightTint : kDarkTint;
-    const unsigned rgb = colour == kKeepColour ? themed : static_cast<unsigned>(colour);
     const auto alpha = static_cast<uint8_t>(blur ? (100 - seeThrough) * 255 / 100 : 255);
-    const Look look{blur, colourOf(rgb, alpha)};
+    Color wanted = colour == kKeepColour ? themeColour(background) : colourOf(static_cast<unsigned>(colour), 255);
+    wanted.A = alpha;
     Made& entry = made()[bar];
-    if (!entry.brush || !(entry.look == look)) {
+    if (!entry.brush || entry.blur != blur) {
         entry.brush = nullptr;
         if (blur) {
             const auto compositor =
                 winrt::Windows::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(root).Compositor();
-            entry.brush = winrt::make<BlurBrush>(compositor, look);
+            const auto blurred = winrt::make_self<BlurBrush>(compositor, blur, wanted);
+            entry.paint = [blurred](Color next) { blurred->paint(next); };
+            entry.brush = blurred.as<Brush>();
         } else {
-            entry.brush = SolidColorBrush{look.colour};
+            const SolidColorBrush solid{wanted};
+            entry.paint = [solid](Color next) { solid.Color(next); };
+            entry.brush = solid;
         }
-        entry.look = look;
+        entry.blur = blur;
     }
-    return {entry.brush, blur > 0};
+    return {entry.brush, blur > 0, wanted, entry.paint};
 } catch (...) {
     return {};
 }

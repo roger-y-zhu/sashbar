@@ -19,6 +19,7 @@
 #include "core/window_colour.h"
 #include "core/windows_settings.h"
 #include "hook/fit_layout.h"
+#include "hook/tween.h"
 #include "hook/visible_part.h"
 
 namespace {
@@ -988,6 +989,31 @@ void testPacking() {
     CHECK(!pack({}, 1000, 8, true));
 }
 
+void testTween() {
+    Tween tween;
+    tween.reset({0, 100});
+    tween.aim({100, 0}, 1000, 200);
+    CHECK(tween.running && tween.now[0] == 0);
+    tween.step(1100);
+    CHECK(tween.now[0] == 87.5 && tween.now[1] == 12.5);
+    tween.aim({100, 0}, 1100, 200);
+    tween.step(1200);
+    CHECK(!tween.running && (tween.now == Numbers{100, 0}));
+
+    tween.aim({0, 0}, 2000, 200);
+    tween.step(2100);
+    const Numbers halfway = tween.now;
+    tween.aim({50, 0}, 2100, 200);
+    CHECK(tween.from == halfway && tween.now == halfway);
+    tween.step(2300);
+    CHECK((tween.now == Numbers{50, 0}));
+
+    tween.aim({10}, 3000, 0);
+    CHECK(!tween.running && (tween.now == Numbers{10}));
+    tween.aim({10}, 3000, 200);
+    CHECK(!tween.running);
+}
+
 int main() try {
     winrt::init_apartment();
     testConfig();
@@ -998,6 +1024,7 @@ int main() try {
     testWindowColour();
     testFloating();
     testEdgeShift();
+    testTween();
     testFit();
     testIconsAndButtons();
     testConfigFile();

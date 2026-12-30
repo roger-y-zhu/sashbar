@@ -5,6 +5,7 @@
 #include "hook/blur.h"
 #include "hook/fit_layout.h"
 #include "hook/frame.h"
+#include "hook/tween.h"
 
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.Numerics.h>
@@ -16,13 +17,16 @@
 #include <winrt/Windows.UI.Xaml.Shapes.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -41,7 +45,11 @@ using winrt::Windows::UI::Xaml::Controls::TextBlock;
 using winrt::Windows::UI::Xaml::Controls::WrapGrid;
 using winrt::Windows::UI::Xaml::Data::BindingExpression;
 using winrt::Windows::UI::Xaml::Data::BindingOperations;
+using winrt::Windows::UI::Color;
+using winrt::Windows::UI::Xaml::Media::AcrylicBrush;
 using winrt::Windows::UI::Xaml::Media::Brush;
+using winrt::Windows::UI::Xaml::Media::CompositionTarget;
+using winrt::Windows::UI::Xaml::Media::SolidColorBrush;
 using winrt::Windows::UI::Xaml::Media::TranslateTransform;
 using winrt::Windows::UI::Xaml::Media::VisualTreeHelper;
 using winrt::Windows::UI::Xaml::Media::Animation::DiscreteObjectKeyFrame;
@@ -66,6 +74,8 @@ constexpr double kWindowsHeight = 48;
 constexpr std::chrono::milliseconds kSettleTime{200};
 constexpr std::chrono::milliseconds kRealignTime{600};
 constexpr ULONGLONG kRealignHoldMs = 500;
+constexpr double kMoveMs = 167;
+constexpr double kMorphMs = 500;
 
 using winrt::Windows::UI::Xaml::TextWrapping;
 using winrt::Windows::UI::Xaml::Controls::Orientation;
@@ -80,8 +90,14 @@ struct Shift {
     double y;
 };
 
+struct Paint {
+    Brush brush{nullptr};
+    std::function<void(Color)> set;
+    Color colour{};
+};
+
 using Value = std::variant<double, Visibility, DateText, Orientation, TextWrapping, Thickness, Shift,
-                           VerticalAlignment, Brush>;
+                           VerticalAlignment, Paint>;
 
 struct Change {
     DependencyObject element;
@@ -98,6 +114,10 @@ struct Held {
     bool writing = false;
     Brush shown{nullptr};
     Storyboard animation{nullptr};
+    bool moves = false;
+    bool leaving = false;
+    Numbers rest{};
+    Tween tween{};
 };
 
 struct Bar {
@@ -123,6 +143,10 @@ struct State {
     DispatcherTimer timer{nullptr};
     std::map<HWND, bool> centred;
     ULONGLONG fitAfter = 0;
+    std::map<HWND, std::array<int, 7>> looks;
+    double morphUntil = 0;
+    winrt::event_token frames{};
+    bool drawing = false;
 };
 
 State& state() {
@@ -176,7 +200,69 @@ bool write(const DependencyObject& element, const DependencyProperty& property, 
     return next != nullptr;
 }
 
-void animate(Held& held, const DependencyObject& element, const Brush& brush) {
+double clockMs() {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool animationsOn() {
+    BOOL on = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
+    return on != FALSE;
+}
+
+Numbers numbersOf(const Color& colour) {
+    return {static_cast<double>(colour.A), static_cast<double>(colour.R), static_cast<double>(colour.G),
+            static_cast<double>(colour.B)};
+}
+
+Color colourFrom(const Numbers& numbers) {
+    const auto byte = [](double value) { return static_cast<uint8_t>(std::lround(value)); };
+    return {byte(numbers[0]), byte(numbers[1]), byte(numbers[2]), byte(numbers[3])};
+}
+
+Numbers numbersOf(const Value& value) {
+    if (const auto* number = std::get_if<double>(&value)) return {*number};
+    if (const auto* margin = std::get_if<Thickness>(&value)) return {margin->Left, margin->Top, margin->Right, margin->Bottom};
+    if (const auto* shift = std::get_if<Shift>(&value)) return {shift->x, shift->y};
+    if (const auto* paint = std::get_if<Paint>(&value)) return numbersOf(paint->colour);
+    return {};
+}
+
+bool canMove(const Change& change) {
+    if (std::holds_alternative<double>(change.value)) {
+        return change.property == UIElement::OpacityProperty() || change.property == Rectangle::RadiusXProperty() ||
+               change.property == Rectangle::RadiusYProperty();
+    }
+    return std::holds_alternative<Thickness>(change.value) || std::holds_alternative<Shift>(change.value) ||
+           std::holds_alternative<Paint>(change.value);
+}
+
+Numbers numbersNow(const DependencyObject& element, const DependencyProperty& property, const Value& kind) {
+    const IInspectable current = element.GetValue(property);
+    if (std::holds_alternative<double>(kind)) return {winrt::unbox_value_or<double>(current, 0.0)};
+    if (std::holds_alternative<Thickness>(kind)) return numbersOf(Value{winrt::unbox_value_or<Thickness>(current, Thickness{})});
+    if (std::holds_alternative<Shift>(kind)) {
+        const auto moved = current.try_as<TranslateTransform>();
+        return moved ? Numbers{moved.X(), moved.Y()} : Numbers{};
+    }
+    if (const auto solid = current.try_as<SolidColorBrush>()) return numbersOf(solid.Color());
+    if (const auto acrylic = current.try_as<AcrylicBrush>()) {
+        Color colour = acrylic.TintColor();
+        colour.A = 255;
+        return numbersOf(colour);
+    }
+    return numbersOf(themeColour(element.as<FrameworkElement>()));
+}
+
+Value shownValue(const Held& held) {
+    if (!held.moves) return held.value;
+    const Numbers& now = held.tween.now;
+    if (std::holds_alternative<Thickness>(held.value)) return Thickness{now[0], now[1], now[2], now[3]};
+    if (std::holds_alternative<Shift>(held.value)) return Shift{now[0], now[1]};
+    return now[0];
+}
+
+void paintWith(Held& held, const DependencyObject& element, const Brush& brush) {
     DiscreteObjectKeyFrame frame;
     frame.KeyTime(KeyTimeHelper::FromTimeSpan({}));
     frame.Value(brush);
@@ -193,37 +279,85 @@ void animate(Held& held, const DependencyObject& element, const Brush& brush) {
 }
 
 void update(Held& held, const DependencyObject& element) {
-    if (const auto* brush = std::get_if<Brush>(&held.value)) {
-        if (held.shown != *brush) animate(held, element, *brush);
+    if (const auto* paint = std::get_if<Paint>(&held.value)) {
+        paint->set(colourFrom(held.tween.now));
+        if (held.shown != paint->brush) paintWith(held, element, paint->brush);
         return;
     }
     held.writing = true;
-    write(element, held.property, held.value);
+    write(element, held.property, shownValue(held));
     held.writing = false;
 }
 
-void hold(const Change& change) {
-    if (const auto* brush = std::get_if<Brush>(&change.value)) {
-        const auto painted = std::make_shared<Held>(Held{change.element, change.property, change.value, nullptr});
-        animate(*painted, change.element, *brush);
-        state().held.push_back(painted);
-        return;
-    }
+void release(const Held& held);
+
+void stopFrames() {
+    if (!std::exchange(state().drawing, false)) return;
+    CompositionTarget::Rendering(state().frames);
+}
+
+void drawFrame() {
+    const double time = clockMs();
+    bool moving = false;
+    std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
+        const auto element = held->element.get();
+        if (!element) return true;
+        if (!held->tween.running) return false;
+        held->tween.step(time);
+        try {
+            update(*held, element);
+        } catch (...) {
+            held->writing = false;
+        }
+        moving = moving || held->tween.running;
+        if (!held->leaving || held->tween.running) return false;
+        release(*held);
+        return true;
+    });
+    if (!moving) stopFrames();
+}
+
+void startFrames() {
+    if (state().drawing) return;
+    state().frames = CompositionTarget::Rendering([](const IInspectable&, const IInspectable&) {
+        try {
+            drawFrame();
+        } catch (...) {
+        }
+    });
+    state().drawing = true;
+}
+
+void hold(const Change& change, double lasting) {
+    const bool painted = std::holds_alternative<Paint>(change.value);
     const auto held = std::make_shared<Held>(
-        Held{change.element, change.property, change.value, change.element.ReadLocalValue(change.property)});
-    write(change.element, change.property, held->value);
-    held->token = change.element.RegisterPropertyChangedCallback(
-        change.property, [held](const DependencyObject& element, const DependencyProperty& property) {
-            try {
-                if (held->writing) return;
-                const IInspectable local = element.ReadLocalValue(property);
-                const auto* number = std::get_if<double>(&held->value);
-                if (!number || !sameNumber(winrt::unbox_value_or<double>(local, -1.0), *number)) held->fromWindows = local;
-                update(*held, element);
-            } catch (...) {
-                held->writing = false;
-            }
-        });
+        Held{change.element, change.property, change.value,
+             painted ? IInspectable{nullptr} : change.element.ReadLocalValue(change.property)});
+    held->moves = canMove(change);
+    if (held->moves) {
+        held->rest = numbersNow(change.element, change.property, change.value);
+        held->tween.reset(held->rest);
+        held->tween.aim(numbersOf(change.value), clockMs(), lasting);
+        if (held->tween.running) startFrames();
+    }
+    update(*held, change.element);
+    if (!painted) {
+        held->token = change.element.RegisterPropertyChangedCallback(
+            change.property, [held](const DependencyObject& element, const DependencyProperty& property) {
+                try {
+                    if (held->writing) return;
+                    const IInspectable local = element.ReadLocalValue(property);
+                    const auto* number = std::get_if<double>(&held->value);
+                    if (!number || !sameNumber(winrt::unbox_value_or<double>(local, -1.0), *number)) {
+                        held->fromWindows = local;
+                        if (held->moves) held->rest = numbersNow(element, property, held->value);
+                    }
+                    update(*held, element);
+                } catch (...) {
+                    held->writing = false;
+                }
+            });
+    }
     state().held.push_back(held);
 }
 
@@ -422,7 +556,7 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
             const double wanted = stroke && (floating || inset) ? 0.0 : opacity;
             const double shown = !stroke && fill.opaque ? 1.0 : wanted;
             if (shown < 1.0) changes.push_back({node, UIElement::OpacityProperty(), shown});
-            if (fill.brush && !stroke) changes.push_back({node, Shape::FillProperty(), fill.brush});
+            if (fill.brush && !stroke) changes.push_back({node, Shape::FillProperty(), Paint{fill.brush, fill.paint, fill.colour}});
             if (inset && !stroke) changes.push_back({node, FrameworkElement::MarginProperty(), *inset});
             if (floating && !stroke) {
                 changes.push_back({node, Rectangle::RadiusXProperty(), radius});
@@ -535,24 +669,42 @@ void refresh() {
         if (floating && dpi) pinIndicators(root, root, side, dpi / 96.0, changes);
     }
 
+    const double time = clockMs();
+    const double lasting = animationsOn() && !settling ? kMoveMs : 0;
+    const double arriving = time < state().morphUntil ? lasting : 0;
     std::erase_if(state().held, [&](const std::shared_ptr<Held>& held) {
         const auto element = held->element.get();
         const bool wanted = std::ranges::any_of(changes, [&](const Change& change) {
             return change.element == element && change.property == held->property;
         });
-        if (!wanted) release(*held);
-        return !wanted;
+        if (wanted) return false;
+        if (element && held->moves) {
+            held->leaving = true;
+            held->tween.aim(held->rest, time, lasting);
+            if (held->tween.running) {
+                startFrames();
+                return false;
+            }
+        }
+        release(*held);
+        return true;
     });
     for (const Change& change : changes) {
         const auto held = std::ranges::find_if(state().held, [&](const std::shared_ptr<Held>& existing) {
             return existing->element.get() == change.element && existing->property == change.property;
         });
         if (held == state().held.end()) {
-            hold(change);
-        } else {
-            (*held)->value = change.value;
-            update(**held, change.element);
+            hold(change, arriving);
+            continue;
         }
+        Held& existing = **held;
+        existing.value = change.value;
+        existing.leaving = false;
+        if (existing.moves) {
+            existing.tween.aim(numbersOf(change.value), time, lasting);
+            if (existing.tween.running) startFrames();
+        }
+        update(existing, change.element);
     }
 
     if (!realign) return;
@@ -595,6 +747,12 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
     for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour] : bars) {
+        const std::array<int, 7> look{seeThrough, floating, fit, radius, blur, colour, alignment};
+        const auto [shown, added] = state().looks.try_emplace(bar, look);
+        if (added || shown->second != look) {
+            shown->second = look;
+            state().morphUntil = clockMs() + kMorphMs;
+        }
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
         if (!extrasOn && !seeThrough && colour == kKeepColour && !narrow && !floating && !fit && !iconSize) continue;
         const auto frame = frameOf(bar);
@@ -619,5 +777,6 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     if (state().bars.empty() && state().timer) state().timer.Stop();
     refresh();
     if (state().bars.empty()) forgetFills();
+    if (bars.empty()) state().looks.clear();
 } catch (...) {
 }

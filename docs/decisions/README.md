@@ -28,3 +28,4 @@ Each record covers one choice that would be costly to reverse. Copy the headings
 | [0024](0024-blur-and-tint-the-taskbar-background.md) | Blur and tint the taskbar background | Proposed |
 | [0026](0026-tint-with-the-windows-accent-colour.md) | Tint the taskbar with the Windows accent colour | Proposed |
 | [0027](0027-match-the-tint-to-a-maximised-window.md) | Match the tint to a maximised window | Proposed |
+| [0028](0028-animate-changes-to-the-taskbar-look.md) | Animate changes to the taskbar look | Proposed |

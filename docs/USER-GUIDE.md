@@ -55,6 +55,8 @@ It works on a taskbar you have changed in no other way, and follows the **Use cu
 
 Clear taskbars can make text hard to read on a busy or light wallpaper. Lower the strength if so.
 
+Changes to the colour, see-through, shape and fitted length of a taskbar are animated. Turning off **Animation effects** in Windows Settings, under Accessibility, Visual effects, makes them instant.
+
 ## Floating taskbar
 
 On a display's page, under **Look**, tick **Floating** to lift its taskbar off the screen edge and round its corners. **Corner radius** sets how round they are, from 0 (square) to 20; it starts at 8. With **Square when a window is maximised** ticked, as it is by default, the taskbar goes back to its normal shape while a maximised window is on that display. Floating works with a taskbar on any edge. Windows keeps the same space free for the taskbar; only its background is drawn smaller. It follows the **Use custom taskbar** box.
