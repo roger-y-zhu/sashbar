@@ -43,9 +43,10 @@ int run(HKEY user) {
     CHECK(readButtons(user) == WindowsButtons{});
 
     const Config chosen = parseConfig(
-        R"({"version":1,"enabled":true,"monitors":[{"id":"A","hideSearch":false,"hideWidgets":true},{"id":"B"}]})");
+        R"({"version":1,"enabled":true,"monitors":[{"id":"A","hideSearch":false,"hideWidgets":true,"hideStart":false},{"id":"B"}]})");
     CHECK(chosen.monitors[0].hideSearch == false);
     CHECK(chosen.monitors[0].hideWidgets == true);
+    CHECK(chosen.monitors[0].hideStart == false && !chosen.monitors[1].hideStart);
     CHECK(!chosen.monitors[0].hideTaskView && !chosen.monitors[1].hideSearch);
     CHECK(parseConfig(serialiseConfig(chosen)) == chosen);
 

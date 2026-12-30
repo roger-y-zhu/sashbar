@@ -73,7 +73,9 @@ The space beside a fitted taskbar still belongs to the taskbar, so clicking ther
 
 On a display's page, use **Alignment** to choose where that taskbar's icons sit: **Left** or **Centre**, or **Top** or **Centre** on a side taskbar. On the main display this is Windows' own taskbar alignment setting. Other displays can also choose **Same as main display**.
 
-Under **Buttons**, tick **Hide Search**, **Hide Task View** or **Hide Widgets** to remove that button from the taskbar on that display. All of these are off by default, and **Reset to default** clears them.
+Under **Buttons**, tick **Hide Search**, **Hide Task View**, **Hide Widgets** or **Hide Start button** to remove that button from the taskbar on that display. The Windows key still opens Start.
+
+On the main display, the Search, Task View and Widgets boxes are Windows' own settings, so changing one in Sashbar or in Windows changes it in both. Other displays follow the main display until you change their box. If Windows won't accept a change, Sashbar hides the button itself. **Reset to default** clears your choices and puts Windows' settings back.
 
 ## Hiding the taskbar
 
@@ -124,15 +126,14 @@ Putting the taskbar anywhere but the bottom also needs Windows to support it. Mi
 
 Sashbar finds this out by checking whether the main taskbar moved, so it cannot tell until you choose a position for the main display. About five seconds later, if the taskbar has not moved, the settings window says so and turns off the position lists and side widths.
 
-## Clock, tray and Start
+## Clock and tray
 
-Select **All displays** in the settings window. Everything in Clock and Tray and Start is off until you turn it on. **Reset to default** turns it all off again.
+Select **All displays** in the settings window. Everything in Clock and Tray is off until you turn it on. **Reset to default** turns it all off again.
 
 - **Compact clock:** smaller text and a shorter date on side taskbars
 - **Seconds and weekday:** show them in the taskbar clock
 - **Custom date format:** uses the Windows date codes, such as `ddd d MMM` or `yyyy-MM-dd`
 - **Tighter tray icons:** less space around notification area icons on top and bottom taskbars
-- **Hide the Start button:** the Windows key still opens Start
 
 Changes apply straight away. All except seconds, including the mouse shortcuts, follow the "Use custom taskbar" box. Seconds is a Windows setting, so it stays on until you turn it off or select **Reset to default**.
 

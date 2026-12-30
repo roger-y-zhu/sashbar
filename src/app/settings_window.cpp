@@ -101,6 +101,7 @@ struct DisplayControls {
     HWND colour{};
     HWND match{};
     HWND solid{};
+    HWND hideStart{};
     std::vector<ButtonChoice> buttons;
 };
 
@@ -458,6 +459,8 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
     button(L"Hide &Search", kSearchBox, &WindowsButtons::searchHidden, &MonitorConfig::hideSearch);
     button(L"Hide Task &View", kTaskViewButton, &WindowsButtons::taskViewHidden, &MonitorConfig::hideTaskView);
     button(L"Hide Widg&ets", kWidgetsButton, &WindowsButtons::widgetsHidden, &MonitorConfig::hideWidgets);
+    controls.hideStart = addCheck(look, L"Hide Start &button", kSwitch,
+                                  current && current->hideStart ? *current->hideStart : settings.config.extras.hideStart);
 
     settings.display = std::move(controls);
     return std::max(bar.y, look.y);
@@ -486,9 +489,8 @@ int addSharedPage(int left, int top) {
     shared.dateFormat = addEdit(first, L"Date &format", config.extras.dateFormat, 0, kDateFormat, kMaxDateFormatLength,
                                 L"Such as ddd d MMM");
     first.y += 12;
-    addHeading(first, L"Tray and Start");
+    addHeading(first, L"Tray");
     extra(first, L"&Tighter tray icons", &Extras::tighterTray);
-    extra(first, L"&Hide the Start button", &Extras::hideStart);
 
     Column second = settings.columns > 1 ? Column{left + kColumnWidth + kGap, top, section}
                                          : Column{left, first.y + 12, section};
@@ -620,6 +622,7 @@ void updateFields() {
         EnableWindow(controls.colour, enabled);
         EnableWindow(controls.match, enabled);
         EnableWindow(controls.solid, enabled && positionOf(controls.strength) > 0);
+        EnableWindow(controls.hideStart, enabled);
     }
     for (const auto& [box, member] : settings.shared.extras) EnableWindow(box, enabled);
     for (const auto& [box, member] : settings.shared.mouse) EnableWindow(box, enabled);
@@ -857,6 +860,8 @@ void readDisplay(Config& config, const DisplayControls& controls) {
         monitor.alignment = selected > 0 ? std::optional(static_cast<Alignment>(selected - 1)) : std::nullopt;
     }
     monitor.hideTaskbar = isChecked(controls.hideTaskbar);
+    const bool hideStart = isChecked(controls.hideStart);
+    if (hideStart != monitor.hideStart.value_or(config.extras.hideStart)) monitor.hideStart = hideStart;
     monitor.floating = isChecked(controls.floating);
     monitor.squareWhenMaximised = isChecked(controls.square);
     monitor.cornerRadius = positionOf(controls.radius);

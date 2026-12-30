@@ -151,7 +151,7 @@ private:
         SharedState next = planState(config_, listMonitors(), listTaskbars(), looks.maximised,
                                      looks.translucentTb || looks.highContrast, shortDate,
                                      readSetting(kTaskbarOnAllDisplays) != 0, hidingMaximised,
-                                     looks.accent, windowColours);
+                                     looks.accent, windowColours, readButtons());
         if (mainHidingIsTemporary(config_, listMonitors(), readSetting(kTaskbarOnAllDisplays) != 0)) {
             next.restoreHiding = autoHideBefore() ? 1 : 0;
         }
@@ -369,6 +369,8 @@ private:
     void followTaskbarDisplays() {
         const bool onAll = readSetting(kTaskbarOnAllDisplays) != 0;
         if (std::exchange(onAllDisplays_, onAll) != onAll) applySoon();
+        const WindowsButtons buttons = readButtons();
+        if (std::exchange(buttons_, buttons) != buttons) applySoon();
         const DWORD position = readSetting(kMainPosition);
         if (std::exchange(mainPosition_, position) != position) {
             settlingPasses_ = kPassesAfterDisplayChange;
@@ -522,6 +524,7 @@ private:
     std::vector<HMONITOR> pendingMaximised_;
     bool onAllDisplays_ = readSetting(kTaskbarOnAllDisplays) != 0;
     DWORD mainPosition_ = readSetting(kMainPosition);
+    WindowsButtons buttons_ = readButtons();
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     const wchar_t* status_ = L"Starting.";

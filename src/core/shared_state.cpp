@@ -131,8 +131,7 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
     next.autoHide = config.enabled && canHide;
     const Extras& extras = config.extras;
     if (config.enabled) {
-        next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0) |
-                            (extras.hideStart ? kHideStart : 0);
+        next.extras.flags = (extras.compactClock ? kCompactClock : 0) | (extras.tighterTray ? kTighterTray : 0);
         Extras wide = extras;
         wide.compactClock = false;
         wcsncpy_s(next.extras.dateFormat, clockDateFormat(wide, shortDate).c_str(), _TRUNCATE);

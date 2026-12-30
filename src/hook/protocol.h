@@ -45,7 +45,6 @@ struct BarState {
 
 inline constexpr DWORD kCompactClock = 1;
 inline constexpr DWORD kTighterTray = 2;
-inline constexpr DWORD kHideStart = 4;
 
 struct ExtraState {
     DWORD flags;

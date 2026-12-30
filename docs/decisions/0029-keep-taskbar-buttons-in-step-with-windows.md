@@ -1,10 +1,10 @@
-# 0029: Keep the Search, Task View and Widgets switches in step with Windows
+# 0029: Keep taskbar button switches in step with Windows, and hide Start per display
 
 Status: Proposed, 2026-12-30. Changes how 0021 treats the main display.
 
 ## Context
 
-Sashbar's switches for Search, Task View and Widgets only overrode one taskbar. Hiding Search in Sashbar left Windows' own setting on, and a change made in Windows did not show in Sashbar.
+Sashbar's switches for Search, Task View and Widgets only overrode one taskbar. Hiding Search in Sashbar left Windows' own setting on, and a change made in Windows did not show in Sashbar. Hiding the Start button applied to every display at once.
 
 ## Options
 
@@ -21,3 +21,5 @@ Sashbar's switches for Search, Task View and Widgets only overrode one taskbar. 
 - The open settings window updates when Windows reports a setting change.
 - Nothing is written until a switch is changed. **Reset to default** puts Windows' values back.
 - If Windows refuses the write, Sashbar overrides the main taskbar as before.
+- **Hide Start button** moves from All displays to each display's page. Windows has no setting for it, so nothing is written to Windows.
+- An older config that hid Start everywhere still does, until a display's box is changed.

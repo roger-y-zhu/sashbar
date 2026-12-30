@@ -112,6 +112,7 @@ struct Bar {
     int iconSize;
     int blur;
     int colour;
+    bool hideStart;
 };
 
 struct State {
@@ -411,7 +412,7 @@ void fillTray(const DependencyObject& node, std::vector<Change>& changes) {
 
 void findChanges(const DependencyObject& node, bool side, double opacity, bool floating, double radius,
                  const std::optional<Thickness>& inset, bool background, int narrowWidth, bool tray,
-                 int iconSize, const Fill& fill, std::vector<Change>& changes) {
+                 int iconSize, const Fill& fill, bool hideStart, std::vector<Change>& changes) {
     const ExtraState& extras = state().extras;
     const bool compact = side && (extras.flags & kCompactClock);
     const wchar_t* const format = side ? extras.sideDateFormat : extras.dateFormat;
@@ -474,7 +475,7 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
             changes.push_back({node, FrameworkElement::WidthProperty(), static_cast<double>(iconSize)});
             changes.push_back({node, FrameworkElement::HeightProperty(), static_cast<double>(iconSize)});
         }
-        if ((extras.flags & kHideStart) && AutomationProperties::GetAutomationId(element) == L"StartButton") {
+        if (hideStart && AutomationProperties::GetAutomationId(element) == L"StartButton") {
             changes.push_back({node, UIElement::VisibilityProperty(), Visibility::Collapsed});
             return;
         }
@@ -489,7 +490,7 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
     const int count = VisualTreeHelper::GetChildrenCount(node);
     for (int i = 0; i < count; ++i) {
         findChanges(VisualTreeHelper::GetChild(node, i), side, opacity, floating, radius, inset, background, narrowWidth, tray,
-                    iconSize, fill, changes);
+                    iconSize, fill, hideStart, changes);
     }
 }
 
@@ -519,7 +520,7 @@ void refresh() {
     if (realign) state().fitAfter = GetTickCount64() + kRealignHoldMs;
     const bool settling = GetTickCount64() < state().fitAfter;
     for (const Bar& bar : state().bars) {
-        const auto& [window, root, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour] = bar;
+        const auto& [window, root, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour, hideStart] = bar;
         RECT bounds{};
         GetWindowRect(window, &bounds);
         const bool side = bounds.bottom - bounds.top > bounds.right - bounds.left;
@@ -531,7 +532,7 @@ void refresh() {
         const auto painted = backgroundOf(root);
         const Fill fill = barFill(window, root, painted ? painted : root, seeThrough, blur, colour);
         findChanges(root, side, (100 - seeThrough) / 100.0, floating, radius, inset, false, narrowWidth, false,
-                    side ? 0 : iconSize, fill, changes);
+                    side ? 0 : iconSize, fill, hideStart, changes);
         if (floating && dpi) pinIndicators(root, root, side, dpi / 96.0, changes);
     }
 
@@ -594,13 +595,13 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().themeWatches.clear();
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
-    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour] : bars) {
+    for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour, hideStart] : bars) {
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
-        if (!extrasOn && !seeThrough && colour == kKeepColour && !narrow && !floating && !fit && !iconSize) continue;
+        if (!extrasOn && !seeThrough && colour == kKeepColour && !narrow && !floating && !fit && !iconSize && !hideStart) continue;
         const auto frame = frameOf(bar);
         if (!frame) continue;
         const auto root = rootOf(frame);
-        state().bars.push_back({bar, root, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour});
+        state().bars.push_back({bar, root, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour, hideStart});
         state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
             try {
                 refreshSoon();

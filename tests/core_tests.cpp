@@ -741,6 +741,14 @@ void testPlannedState() {
     tidy.extras.hideStart = true;
     CHECK(planState(tidy, monitors, bars, {}, false, L"dd/MM/yyyy").barCount == 2);
     CHECK(planState(tidy, monitors, {}, {}, false, L"dd/MM/yyyy").barCount == 0);
+    tidy.monitors = {{L"A"}, {L"B"}};
+    tidy.monitors[0].hideStart = false;
+    const SharedState startKept = planState(tidy, monitors, bars, {}, false, L"dd/MM/yyyy");
+    CHECK(startKept.barCount == 2 && !startKept.bars[0].hideStart && startKept.bars[1].hideStart);
+    Config oneStart{true, {{L"A"}, {L"B"}}};
+    oneStart.monitors[1].hideStart = true;
+    const SharedState oneHidden = planState(oneStart, monitors, bars, {}, false, L"dd/MM/yyyy");
+    CHECK(oneHidden.barCount == 1 && oneHidden.bars[0].hideStart == 1);
 
     const auto plan = [&](const Config& chosen) { return planState(chosen, monitors, bars, {}, false, L"dd/MM/yyyy"); };
     Config hiding{true, {{L"A"}, {L"B"}}};
