@@ -267,9 +267,10 @@ bool hasShownText(const DependencyObject& node) {
 }
 
 bool showsPercentage(const DependencyObject& node) {
+    const auto element = node.try_as<UIElement>();
+    if (element && element.Visibility() != Visibility::Visible) return false;
     if (const auto text = node.try_as<TextBlock>()) {
-        return text.Visibility() == Visibility::Visible &&
-               std::wstring_view{text.Text()}.find(L'%') != std::wstring_view::npos;
+        return std::wstring_view{text.Text()}.find(L'%') != std::wstring_view::npos;
     }
     const int count = VisualTreeHelper::GetChildrenCount(node);
     for (int i = 0; i < count; ++i) {
