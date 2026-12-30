@@ -16,7 +16,7 @@ Sashbar's switches for Search, Task View and Widgets only overrode one taskbar. 
 ## Decision
 
 - A display with no choice of its own follows Windows.
-- Changing a switch on the main display writes Windows' value. Other connected displays without a choice keep what they showed.
+- Changing a switch on the main display writes Windows' value, so displays without a choice change with it.
 - Changing a switch on another display only overrides that taskbar, in either direction.
 - The open settings window updates when Windows reports a setting change.
 - Nothing is written until a switch is changed. **Reset to default** puts Windows' values back.

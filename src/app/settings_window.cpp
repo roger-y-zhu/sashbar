@@ -913,14 +913,7 @@ bool changeButtons(Config& config) {
         }
         const bool applied = changeButton(button.setting, hide);
         entryFor(config, id).*button.own = applied ? std::nullopt : std::optional(hide);
-        const bool was = before.*button.hidden;
-        if (!applied || was == hide) continue;
-        changed = true;
-        for (const auto& monitor : settings.displays) {
-            if (monitor.primary || monitor.id.empty()) continue;
-            auto& own = entryFor(config, monitor.id).*button.own;
-            if (!own) own = was;
-        }
+        changed |= applied && before.*button.hidden != hide;
     }
     return changed;
 }

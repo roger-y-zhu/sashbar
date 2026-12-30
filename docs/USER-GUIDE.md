@@ -75,7 +75,7 @@ On a display's page, use **Alignment** to choose where that taskbar's icons sit:
 
 Under **Buttons**, tick **Hide Search**, **Hide Task View**, **Hide Widgets** or **Hide Start button** to remove that button from the taskbar on that display. The Windows key still opens Start.
 
-On the main display, the Search, Task View and Widgets boxes are Windows' own settings, so changing one in Sashbar or in Windows changes it in both. A display whose box you have never changed follows Windows. Changing a box on the main display in Sashbar leaves the other displays as they look now. Windows keeps these settings when you exit Sashbar. If Windows won't accept a change, Sashbar hides the button itself. **Reset to default** clears your choices and puts Windows' settings back.
+On the main display, the Search, Task View and Widgets boxes are Windows' own settings, so changing one in Sashbar or in Windows changes it in both. Other displays follow the main display until you change their box. A button you had already hidden in an older version stays hidden until you click its box. Windows keeps these settings when you exit Sashbar. If Windows won't accept a change, Sashbar hides the button itself. **Reset to default** clears your choices and puts Windows' settings back.
 
 ## Hiding the taskbar
 

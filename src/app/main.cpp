@@ -525,7 +525,7 @@ private:
     std::vector<HMONITOR> pendingMaximised_;
     bool onAllDisplays_ = readSetting(kTaskbarOnAllDisplays) != 0;
     DWORD mainPosition_ = readSetting(kMainPosition);
-    WindowsButtons buttons_ = readButtons();
+    WindowsButtons buttons_ = (rememberSearchMode(), readButtons());
     HWND window_{};
     UINT taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     const wchar_t* status_ = L"Starting.";
