@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <map>
 #include <memory>
@@ -353,6 +354,40 @@ bool iconsCentred() {
     return alignment != 0;
 }
 
+void logFit(HWND window, const std::wstring& line) {
+    static std::map<HWND, std::wstring> last;
+    if (last[window] == line) return;
+    last[window] = line;
+    wchar_t path[MAX_PATH]{};
+    if (!GetTempPathW(MAX_PATH, path) || wcscat_s(path, L"sashbar-fit.log")) return;
+    FILE* file = nullptr;
+    if (_wfopen_s(&file, path, L"a")) return;
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    fwprintf(file, L"%02d:%02d:%02d %p %ls\n", now.wHour, now.wMinute, now.wSecond, window, line.c_str());
+    fclose(file);
+}
+
+std::wstring describeFit(const FrameworkElement& root, bool side) {
+    FitParts parts;
+    findFitParts(root, parts);
+    const auto number = [](double value) { return std::to_wstring(std::lround(value)); };
+    std::wstring text = L"root " + number(root.ActualWidth()) + L"x" + number(root.ActualHeight());
+    const auto describe = [&](const FrameworkElement& element) {
+        if (!element) return;
+        const Span span = spanOf(element, root, side);
+        text += L" [" + std::wstring{winrt::get_class_name(element)} + L" " + std::wstring{element.Name()} + L" " +
+                number(span.start) + L"+" + number(span.length) + L" across " + number(side ? element.ActualWidth() : element.ActualHeight()) +
+                (element.Visibility() == Visibility::Visible ? L"]" : L" hidden]");
+    };
+    if (!parts.repeater) return text + L" no repeater";
+    const int count = VisualTreeHelper::GetChildrenCount(parts.repeater);
+    for (int i = 0; i < count; ++i) describe(VisualTreeHelper::GetChild(parts.repeater, i).try_as<FrameworkElement>());
+    if (!parts.tray) return text + L" no tray";
+    describe(parts.tray);
+    return text;
+}
+
 std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool floating, bool centred, double scale,
                                   std::vector<Change>& changes) {
     FitParts parts;
@@ -527,6 +562,8 @@ void refresh() {
         std::optional<Thickness> inset;
         const UINT dpi = GetDpiForWindow(window);
         if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
+        logFit(window, L"fit " + std::to_wstring(fit) + L" settling " + std::to_wstring(settling) + L" packed " +
+                           std::to_wstring(inset.has_value()) + L" " + describeFit(root, side));
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         const auto painted = backgroundOf(root);
         const Fill fill = barFill(window, root, painted ? painted : root, seeThrough, blur, colour);
