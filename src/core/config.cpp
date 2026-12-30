@@ -20,11 +20,11 @@ constexpr const wchar_t* kEdgeNames[] = {L"left", L"top", L"right", L"bottom"};
 constexpr const wchar_t* kCombineNames[] = {L"always", L"whenFull", L"never"};
 constexpr const wchar_t* kAutoHideNames[] = {L"never", L"always", L"maximised"};
 constexpr const wchar_t* kAlignmentNames[] = {L"left", L"centre"};
-constexpr std::pair<const wchar_t*, bool MonitorConfig::*> kHideSwitches[] = {
+constexpr std::pair<const wchar_t*, std::optional<bool> MonitorConfig::*> kButtonSwitches[] = {
     {L"hideSearch", &MonitorConfig::hideSearch},
     {L"hideTaskView", &MonitorConfig::hideTaskView},
     {L"hideWidgets", &MonitorConfig::hideWidgets},
-    {L"hideTaskbar", &MonitorConfig::hideTaskbar}};
+    {L"hideStart", &MonitorConfig::hideStart}};
 constexpr const wchar_t* kDoubleClickNames[] = {L"none", L"showDesktop", L"taskManager"};
 constexpr std::pair<const wchar_t*, bool MouseShortcuts::*> kMouseSwitches[] = {
     {L"scrollVolume", &MouseShortcuts::scrollVolume},
@@ -193,7 +193,10 @@ std::vector<MonitorConfig> parseMonitors(const JsonArray& array) {
         monitor.fit = object.GetNamedBoolean(L"fit", false);
         if (object.HasKey(L"autoHide")) monitor.autoHide = parseAutoHide(object.GetNamedString(L"autoHide"));
         if (object.HasKey(L"alignment")) monitor.alignment = parseAlignment(object.GetNamedString(L"alignment"));
-        for (const auto& [name, member] : kHideSwitches) monitor.*member = object.GetNamedBoolean(name, false);
+        for (const auto& [name, member] : kButtonSwitches) {
+            if (object.HasKey(name)) monitor.*member = object.GetNamedBoolean(name);
+        }
+        monitor.hideTaskbar = object.GetNamedBoolean(L"hideTaskbar", false);
         monitors.push_back(std::move(monitor));
     }
     return monitors;
@@ -228,9 +231,10 @@ JsonArray serialiseMonitors(const std::vector<MonitorConfig>& monitors) {
         if (monitor.alignment) {
             object.Insert(L"alignment", JsonValue::CreateStringValue(kAlignmentNames[static_cast<int>(*monitor.alignment)]));
         }
-        for (const auto& [name, member] : kHideSwitches) {
-            if (monitor.*member) object.Insert(name, JsonValue::CreateBooleanValue(true));
+        for (const auto& [name, member] : kButtonSwitches) {
+            if (monitor.*member) object.Insert(name, JsonValue::CreateBooleanValue(*(monitor.*member)));
         }
+        if (monitor.hideTaskbar) object.Insert(L"hideTaskbar", JsonValue::CreateBooleanValue(true));
         array.Append(object);
     }
     return array;

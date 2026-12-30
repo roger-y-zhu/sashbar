@@ -16,6 +16,7 @@ struct BarLook {
     int iconSize = 0;
     int blur = 0;
     int colour = kKeepColour;
+    bool hideStart = false;
 };
 
 void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras);

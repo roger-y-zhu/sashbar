@@ -16,6 +16,8 @@ struct BarAlignment {
 struct BarHidden {
     HWND bar;
     int hidden;
+    int shown;
+    int searchMode;
 };
 
 void overrideBarSettings(HWND mainBar, std::span<const BarEdge> edges, std::span<const BarAlignment> alignments,

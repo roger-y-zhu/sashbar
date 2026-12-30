@@ -36,9 +36,10 @@ struct MonitorConfig {
     bool fit = false;
     std::optional<AutoHide> autoHide;
     std::optional<Alignment> alignment;
-    bool hideSearch = false;
-    bool hideTaskView = false;
-    bool hideWidgets = false;
+    std::optional<bool> hideSearch;
+    std::optional<bool> hideTaskView;
+    std::optional<bool> hideWidgets;
+    std::optional<bool> hideStart;
     bool hideTaskbar = false;
     std::optional<int> barHeight;
     int blur = 0;

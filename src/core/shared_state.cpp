@@ -116,7 +116,8 @@ std::vector<Strip> reservedStrips(const Config& config, const std::vector<Monito
 SharedState planState(const Config& config, const std::vector<MonitorInfo>& monitors, const std::vector<TaskbarInfo>& bars,
                       const std::vector<HMONITOR>& maximised, bool standDown, std::wstring_view shortDate,
                       bool onAllDisplays, const std::vector<HMONITOR>& hidingMaximised,
-                      std::optional<unsigned> accent, const std::vector<WindowColour>& windowColours) {
+                      std::optional<unsigned> accent, const std::vector<WindowColour>& windowColours,
+                      const WindowsButtons& buttons) {
     SharedState next{sizeof(SharedState)};
     next.restoreHiding = kKeepHiding;
     const std::optional<bool> mainHides = mainHiding(config, monitors, hidingMaximised, onAllDisplays);
@@ -160,15 +161,24 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         const bool gone = taskbarHidden(config, monitors, monitor, onAllDisplays);
         int alignment = kKeepAlignment;
         if (!monitor.primary && settings && settings->alignment) alignment = static_cast<int>(*settings->alignment);
-        const int hidden = !settings ? 0
-                                     : (settings->hideSearch ? kHideSearch : 0) |
-                                           (settings->hideTaskView ? kHideTaskView : 0) |
-                                           (settings->hideWidgets ? kHideWidgets : 0);
+        int hidden = 0;
+        int shown = 0;
+        const auto button = [&](std::optional<bool> own, bool hiddenByWindows, int flag) {
+            if (!own) return;
+            if (*own) hidden |= flag;
+            else if (hiddenByWindows) shown |= flag;
+        };
+        if (settings) {
+            button(settings->hideSearch, buttons.searchHidden, kHideSearch);
+            button(settings->hideTaskView, buttons.taskViewHidden, kHideTaskView);
+            button(settings->hideWidgets, buttons.widgetsHidden, kHideWidgets);
+        }
+        const bool hideStart = settings && settings->hideStart ? *settings->hideStart : extras.hideStart;
         const bool hasBar = std::ranges::any_of(bars, [&](const auto& bar) { return bar.monitor == monitor.handle; });
         const bool changesBar = edge != kKeepEdge || width != kKeepWidth || height != kKeepHeight || combine != kKeepCombine || hiding != kKeepHiding ||
                                 alignment != kKeepAlignment ||
                                 (gone && hasBar) ||
-                                ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->colour || settings->matchWindow || settings->floating || settings->fit)) || hidden) &&
+                                ((extras.changesExplorer() || (settings && (settings->seeThrough || settings->colour || settings->matchWindow || settings->floating || settings->fit)) || hidden || shown || hideStart) &&
                                  hasBar);
         const bool barExpected = hasBar || monitor.primary || onAllDisplays;
         if (!config.enabled || !changesBar || !barExpected || next.barCount == kMaxBars) continue;
@@ -194,6 +204,9 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
         bar.fit = settings && settings->fit && !isMaximised;
         bar.alignment = alignment;
         bar.hidden = hidden;
+        bar.shown = shown;
+        bar.searchMode = buttons.searchMode;
+        bar.hideStart = hideStart;
         bar.gone = gone;
     }
     return next;

@@ -9,6 +9,7 @@
 
 #include "core/config.h"
 #include "core/monitors.h"
+#include "core/windows_settings.h"
 #include "hook/protocol.h"
 
 bool taskbarHidden(const Config& config, const std::vector<MonitorInfo>& monitors, const MonitorInfo& monitor,
@@ -36,4 +37,5 @@ SharedState planState(const Config& config, const std::vector<MonitorInfo>& moni
                       bool onAllDisplays = true,
                       const std::vector<HMONITOR>& hidingMaximised = {},
                       std::optional<unsigned> accent = std::nullopt,
-                      const std::vector<WindowColour>& windowColours = {});
+                      const std::vector<WindowColour>& windowColours = {},
+                      const WindowsButtons& buttons = {});

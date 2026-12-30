@@ -66,7 +66,17 @@ constexpr UINT kMoveDelayMs = 2500;
 constexpr UINT_PTR kRebuildTimer = 3;
 constexpr UINT kRebuildDelayMs = 100;
 constexpr UINT_PTR kColourTimer = 4;
+constexpr UINT_PTR kRefreshTimer = 5;
+constexpr UINT kRefreshDelayMs = 200;
 constexpr wchar_t kCannotMove[] = L"This PC cannot move its taskbar yet. Try Windows Update.";
+
+struct ButtonChoice {
+    WindowsSetting setting;
+    bool WindowsButtons::* hidden;
+    std::optional<bool> MonitorConfig::* own;
+    HWND box{};
+    bool shown = false;
+};
 
 struct DisplayControls {
     std::wstring id;
@@ -91,9 +101,7 @@ struct DisplayControls {
     HWND colour{};
     HWND match{};
     HWND solid{};
-    HWND hideSearch{};
-    HWND hideTaskView{};
-    HWND hideWidgets{};
+    std::vector<ButtonChoice> buttons;
 };
 
 struct SharedControls {
@@ -270,8 +278,21 @@ void showChoice(WindowsChoice& choice) {
     choice.shown = selectionOf(choice.list);
 }
 
+void showButtons() {
+    if (!settings.display) return;
+    const WindowsButtons windows = readButtons();
+    const auto* const saved = settings.config.find(settings.display->id);
+    const bool ignored = settings.display->primary && !isChecked(settings.enabled);
+    for (auto& button : settings.display->buttons) {
+        const std::optional<bool> own = saved && !ignored ? saved->*button.own : std::nullopt;
+        button.shown = own.value_or(windows.*button.hidden);
+        check(button.box, button.shown);
+    }
+}
+
 void showWindowsChoices() {
     for (auto& choice : settings.windowsChoices) showChoice(choice);
+    showButtons();
 }
 
 bool onAllDisplays() { return readSetting(kTaskbarOnAllDisplays) != 0; }
@@ -430,9 +451,13 @@ int addDisplayPage(const MonitorInfo& monitor, int left, int top) {
 
     look.y += 12;
     addHeading(look, L"Buttons");
-    controls.hideSearch = addCheck(look, L"Hide &Search", kSwitch, current && current->hideSearch);
-    controls.hideTaskView = addCheck(look, L"Hide Task &View", kSwitch, current && current->hideTaskView);
-    controls.hideWidgets = addCheck(look, L"Hide Widg&ets", kSwitch, current && current->hideWidgets);
+    const auto button = [&](const wchar_t* text, const WindowsSetting& setting, bool WindowsButtons::* hidden,
+                            std::optional<bool> MonitorConfig::* own) {
+        controls.buttons.push_back({setting, hidden, own, addCheck(look, text, kSwitch, false)});
+    };
+    button(L"Hide &Search", kSearchBox, &WindowsButtons::searchHidden, &MonitorConfig::hideSearch);
+    button(L"Hide Task &View", kTaskViewButton, &WindowsButtons::taskViewHidden, &MonitorConfig::hideTaskView);
+    button(L"Hide Widg&ets", kWidgetsButton, &WindowsButtons::widgetsHidden, &MonitorConfig::hideWidgets);
 
     settings.display = std::move(controls);
     return std::max(bar.y, look.y);
@@ -582,9 +607,7 @@ void updateFields() {
         const bool side = edge == Edge::left || edge == Edge::right;
         renameChoice(controls.alignment, controls.primary ? 0 : 1, side ? L"Top" : L"Left");
         EnableWindow(controls.alignment, controls.primary || enabled);
-        EnableWindow(controls.hideSearch, enabled);
-        EnableWindow(controls.hideTaskView, enabled);
-        EnableWindow(controls.hideWidgets, enabled);
+        for (const auto& button : controls.buttons) EnableWindow(button.box, controls.primary || enabled);
         EnableWindow(controls.width, enabled && movable && (edge == Edge::left || edge == Edge::right));
         EnableWindow(controls.height, enabled && !side);
         EnableWindow(controls.floating, enabled);
@@ -834,9 +857,6 @@ void readDisplay(Config& config, const DisplayControls& controls) {
         monitor.alignment = selected > 0 ? std::optional(static_cast<Alignment>(selected - 1)) : std::nullopt;
     }
     monitor.hideTaskbar = isChecked(controls.hideTaskbar);
-    monitor.hideSearch = isChecked(controls.hideSearch);
-    monitor.hideTaskView = isChecked(controls.hideTaskView);
-    monitor.hideWidgets = isChecked(controls.hideWidgets);
     monitor.floating = isChecked(controls.floating);
     monitor.squareWhenMaximised = isChecked(controls.square);
     monitor.cornerRadius = positionOf(controls.radius);
@@ -872,6 +892,33 @@ void readControls(Config& config) {
     }
 }
 
+bool changeButtons(Config& config) {
+    if (!settings.display || settings.display->id.empty()) return false;
+    const std::wstring id = settings.display->id;
+    const WindowsButtons before = readButtons();
+    bool changed = false;
+    for (auto& button : settings.display->buttons) {
+        const bool hide = isChecked(button.box);
+        if (hide == button.shown) continue;
+        button.shown = hide;
+        if (!settings.display->primary) {
+            entryFor(config, id).*button.own = hide;
+            continue;
+        }
+        const bool applied = changeButton(button.setting, hide);
+        entryFor(config, id).*button.own = applied ? std::nullopt : std::optional(hide);
+        const bool was = before.*button.hidden;
+        if (!applied || was == hide) continue;
+        changed = true;
+        for (const auto& monitor : settings.displays) {
+            if (monitor.primary || monitor.id.empty()) continue;
+            auto& own = entryFor(config, monitor.id).*button.own;
+            if (!own) own = was;
+        }
+    }
+    return changed;
+}
+
 void changeWindowsSettings() {
     bool changed = false;
     for (const auto& choice : settings.windowsChoices) {
@@ -905,11 +952,14 @@ void applyChanges() {
     KillTimer(settings.window, kApplyTimer);
     Config config = settings.config;
     readControls(config);
+    const bool buttonsChanged = changeButtons(config);
+    if (buttonsChanged) announceSettings();
     updateStatus();
     updateFields();
     showAutoHide();
     if (!settings.window) return;
     if (config != settings.config) commit(config);
+    else if (buttonsChanged) apply(config);
     changeWindowsSettings();
 }
 
@@ -1067,6 +1117,20 @@ void run(Action action) {
     settings.busy = false;
 }
 
+void refresh() {
+    KillTimer(settings.window, kRefreshTimer);
+    if (settings.busy || SendMessageW(GetFocus(), CB_GETDROPPEDSTATE, 0, 0)) {
+        SetTimer(settings.window, kRefreshTimer, kRefreshDelayMs, nullptr);
+        return;
+    }
+    run([] {
+        showWindowsChoices();
+        if (settings.shared.seconds) check(settings.shared.seconds, readSetting(kClockSeconds) != 0);
+        showAutoHide();
+        updateFields();
+    });
+}
+
 void applySoon() { SetTimer(settings.window, kApplyTimer, kApplyDelayMs, nullptr); }
 
 void rebuildSoon() { SetTimer(settings.window, kRebuildTimer, kRebuildDelayMs, nullptr); }
@@ -1170,6 +1234,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
                 KillTimer(window, kColourTimer);
                 run(chooseColour);
             } else if (wParam == kRebuildTimer) rebuild();
+            else if (wParam == kRefreshTimer) refresh();
             else if (wParam == kMoveTimer) run(checkMove);
             else if (SendMessageW(GetFocus(), CB_GETDROPPEDSTATE, 0, 0)) applySoon();
             else run(applyChanges);
@@ -1232,6 +1297,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             if (wParam == SIZE_RESTORED && settings.refitOnRestore) fitContent();
             break;
         case WM_SETTINGCHANGE:
+            if (settings.panel) SetTimer(window, kRefreshTimer, kRefreshDelayMs, nullptr);
             if (wParam == SPI_SETWORKAREA && settings.panel) fitContent();
             if (wParam == SPI_SETHIGHCONTRAST || textScale() != settings.textScale ||
                 (lParam && std::wstring_view(reinterpret_cast<const wchar_t*>(lParam)) == L"ImmersiveColorSet")) {

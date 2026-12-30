@@ -7,10 +7,10 @@
 
 namespace {
 
-constexpr wchar_t kExplorerKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
 constexpr wchar_t kOriginalsKey[] = L"Software\\Sashbar\\Original";
 constexpr DWORD kNotSet = MAXDWORD;
 constexpr wchar_t kHeldAutoHide[] = L"AutoHideHeld";
+constexpr wchar_t kShownSearchMode[] = L"SearchModeShown";
 
 void check(LSTATUS status) {
     if (status != ERROR_SUCCESS) {
@@ -40,18 +40,45 @@ UINT_PTR taskbarState() {
     return SHAppBarMessage(ABM_GETSTATE, &data);
 }
 
+LSTATUS tryChange(const WindowsSetting& setting, DWORD value, HKEY user) {
+    const bool first = !hasOriginal(user, setting);
+    if (first) write(user, kOriginalsKey, setting.name, read(user, setting.key, setting.name, kNotSet));
+    const LSTATUS status = RegSetKeyValueW(user, setting.key, setting.name, REG_DWORD, &value, sizeof(value));
+    if (status != ERROR_SUCCESS && first) RegDeleteKeyValueW(user, kOriginalsKey, setting.name);
+    return status;
+}
+
 }
 
 DWORD readSetting(const WindowsSetting& setting, HKEY user) {
-    return read(user, kExplorerKey, setting.name, setting.fallback);
+    return read(user, setting.key, setting.name, setting.fallback);
 }
 
 bool changeSetting(const WindowsSetting& setting, DWORD value, HKEY user) {
     if (readSetting(setting, user) == value) return false;
-    if (!hasOriginal(user, setting)) {
-        write(user, kOriginalsKey, setting.name, read(user, kExplorerKey, setting.name, kNotSet));
+    check(tryChange(setting, value, user));
+    return true;
+}
+
+WindowsButtons readButtons(HKEY user) {
+    const DWORD search = readSetting(kSearchBox, user);
+    DWORD mode = search ? search : read(user, kOriginalsKey, kShownSearchMode, kSearchIconMode);
+    if (mode < 1 || mode > kMaxSearchMode) mode = kSearchIconMode;
+    return {search == 0, readSetting(kTaskViewButton, user) == 0, readSetting(kWidgetsButton, user) == 0,
+            static_cast<int>(mode)};
+}
+
+bool changeButton(const WindowsSetting& setting, bool hide, HKEY user) {
+    const DWORD current = readSetting(setting, user);
+    if ((current == 0) == hide) return true;
+    DWORD value = hide ? 0 : 1;
+    if (setting.key == kSearchBox.key) {
+        if (hide) write(user, kOriginalsKey, kShownSearchMode, current);
+        else value = static_cast<DWORD>(readButtons(user).searchMode);
     }
-    write(user, kExplorerKey, setting.name, value);
+    const LSTATUS status = tryChange(setting, value, user);
+    if (status == ERROR_ACCESS_DENIED) return false;
+    check(status);
     return true;
 }
 
@@ -99,12 +126,14 @@ bool restoreSettings(HKEY user) {
         releaseAutoHide(false, user);
         restored = true;
     }
-    for (const auto& setting : {kMainPosition, kMainCombining, kOtherCombining, kWindowsShownOn, kClockSeconds, kAlignment}) {
+    RegDeleteKeyValueW(user, kOriginalsKey, kShownSearchMode);
+    for (const auto& setting : {kMainPosition, kMainCombining, kOtherCombining, kWindowsShownOn, kClockSeconds, kAlignment,
+                                kSearchBox, kTaskViewButton, kWidgetsButton}) {
         if (!hasOriginal(user, setting)) continue;
         const DWORD original = read(user, kOriginalsKey, setting.name, kNotSet);
         if (original != kNotSet) {
-            write(user, kExplorerKey, setting.name, original);
-        } else if (const LSTATUS status = RegDeleteKeyValueW(user, kExplorerKey, setting.name); status != ERROR_FILE_NOT_FOUND) {
+            write(user, setting.key, setting.name, original);
+        } else if (const LSTATUS status = RegDeleteKeyValueW(user, setting.key, setting.name); status != ERROR_FILE_NOT_FOUND) {
             check(status);
         }
         check(RegDeleteKeyValueW(user, kOriginalsKey, setting.name));

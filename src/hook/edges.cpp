@@ -134,18 +134,22 @@ void overrideBarSettings(HWND mainBar, std::span<const BarEdge> edges, std::span
         for (const auto& candidate : alignments) {
             if (candidate.bar == bar) alignment = candidate.alignment;
         }
-        int hides = 0;
+        BarHidden buttons{};
         for (const auto& candidate : hidden) {
-            if (candidate.bar == bar) hides = candidate.hidden;
+            if (candidate.bar == bar) buttons = candidate;
         }
-        const auto off = [&](int flag) { return hides & flag ? std::optional(0) : std::nullopt; };
+        const auto wanted = [&](int flag, int on) -> std::optional<int> {
+            if (buttons.hidden & flag) return 0;
+            if (buttons.shown & flag) return on;
+            return std::nullopt;
+        };
         void* const settings = taskbarSettingsOf(taskListOf(bar));
         if (!settings) continue;
         bool moved = setValue(settings, layout->settingsLocationItem, edge);
         moved |= setValue(settings, layout->settingsAlignmentItem, alignment);
-        moved |= setValue(settings, layout->settingsSearchItem, off(kHideSearch));
-        moved |= setValue(settings, layout->settingsTaskViewItem, off(kHideTaskView), true);
-        moved |= setValue(settings, layout->settingsWidgetsItem, off(kHideWidgets), true);
+        moved |= setValue(settings, layout->settingsSearchItem, wanted(kHideSearch, buttons.searchMode));
+        moved |= setValue(settings, layout->settingsTaskViewItem, wanted(kHideTaskView, 1), true);
+        moved |= setValue(settings, layout->settingsWidgetsItem, wanted(kHideWidgets, 1), true);
         if (moved) changed.push_back(bar);
     }
     for (const HWND changedBar : changed) reloadSettings(changedBar);

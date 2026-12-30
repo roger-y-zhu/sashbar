@@ -74,7 +74,10 @@ bool readState() {
                     copy.bars[i].colour >= kKeepColour && copy.bars[i].colour <= 0xFFFFFF && copy.bars[i].autoHide >= kKeepHiding && copy.bars[i].autoHide <= 1 &&
                     copy.bars[i].floating >= 0 && copy.bars[i].floating <= 1 && copy.bars[i].radius >= 0 &&
                     copy.bars[i].radius <= kMaxRadius && copy.bars[i].fit >= 0 && copy.bars[i].fit <= 1 && copy.bars[i].alignment >= kKeepAlignment && copy.bars[i].alignment <= 1 &&
-                    copy.bars[i].hidden >= 0 && copy.bars[i].hidden <= (kHideSearch | kHideTaskView | kHideWidgets) && copy.bars[i].gone >= 0 &&
+                    copy.bars[i].hidden >= 0 && copy.bars[i].hidden <= (kHideSearch | kHideTaskView | kHideWidgets) &&
+                    copy.bars[i].shown >= 0 && copy.bars[i].shown <= (kHideSearch | kHideTaskView | kHideWidgets) &&
+                    copy.bars[i].searchMode >= 0 && copy.bars[i].searchMode <= 3 &&
+                    copy.bars[i].hideStart >= 0 && copy.bars[i].hideStart <= 1 && copy.bars[i].gone >= 0 &&
                     copy.bars[i].gone <= 1;
         }
         if (valid) state = copy;
@@ -251,9 +254,11 @@ bool applySettings() {
         ++readyBars;
         looks.push_back({bar, settings->seeThrough, settings->width, settings->floating != 0, settings->fit != 0,
                          settings->alignment, settings->radius, iconSizeFor(settings->height), settings->blur,
-                         settings->colour});
+                         settings->colour, settings->hideStart != 0});
         if (settings->height != kKeepHeight) sizes.push_back({bar, settings->height, true});
-        if (settings->hidden) hidden.push_back({bar, settings->hidden});
+        if (settings->hidden || settings->shown) {
+            hidden.push_back({bar, settings->hidden, settings->shown, settings->searchMode});
+        }
         if (bar != mainBar && settings->alignment != kKeepAlignment) alignments.push_back({bar, settings->alignment});
         if (bar != mainBar && settings->edge != kKeepEdge) edges.push_back({bar, settings->edge});
         if (bar != mainBar && settings->combine != kKeepCombine) combining.push_back({bar, settings->combine});
