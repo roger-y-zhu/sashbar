@@ -33,6 +33,6 @@ inline constexpr int kWindowsSideTrayWidth = 160;
 
 int iconSizeFor(int barHeight);
 int trayColumns(int barWidth, int icons);
-int networkColumns(int barWidth, int icons);
+int networkColumns(int barWidth, int icons, bool percentage = false);
 double stackedButtonHeight(double rowHeights, int rows);
 double clockFontSize(int barWidth, double preferred, std::wstring_view text);

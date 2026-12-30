@@ -565,6 +565,10 @@ void testNarrowTray() {
     CHECK(networkColumns(72, 3) == 3);
     CHECK(networkColumns(130, 2) == 2);
     CHECK(networkColumns(48, 0) == 1);
+    CHECK(networkColumns(48, 3, true) == 1);
+    CHECK(networkColumns(100, 3, true) == 1);
+    CHECK(networkColumns(112, 3, true) == 2);
+    CHECK(networkColumns(159, 3, true) == 2);
     CHECK(stackedButtonHeight(36, 1) == 44);
     CHECK(stackedButtonHeight(32, 1) == 44);
     CHECK(stackedButtonHeight(52 + 24, 2) == 88);

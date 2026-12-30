@@ -58,6 +58,7 @@ constexpr double kCompactFontSize = 10.5;
 constexpr double kClockFontSize = 12;
 constexpr double kTrayIconWidth = 24;
 constexpr double kNetworkRowHeight = 38;
+constexpr double kPercentageRowHeight = 32;
 constexpr double kFloatGap = 4;
 constexpr double kFitPadding = 4;
 constexpr double kIndicatorGap = 3;
@@ -265,6 +266,18 @@ bool hasShownText(const DependencyObject& node) {
     return false;
 }
 
+bool showsPercentage(const DependencyObject& node) {
+    if (const auto text = node.try_as<TextBlock>()) {
+        return text.Visibility() == Visibility::Visible &&
+               std::wstring_view{text.Text()}.find(L'%') != std::wstring_view::npos;
+    }
+    const int count = VisualTreeHelper::GetChildrenCount(node);
+    for (int i = 0; i < count; ++i) {
+        if (showsPercentage(VisualTreeHelper::GetChild(node, i))) return true;
+    }
+    return false;
+}
+
 bool besideSearchText(DependencyObject node) {
     DependencyObject search{nullptr};
     while ((node = VisualTreeHelper::GetParent(node))) {
@@ -450,11 +463,15 @@ void findChanges(const DependencyObject& node, bool side, double opacity, bool f
         if (const auto grid = tray ? node.try_as<WrapGrid>() : nullptr) {
             const int items = VisualTreeHelper::GetChildrenCount(node);
             const auto network = ancestorNamed(node, L"ControlCenterButton");
-            const int columns = network ? networkColumns(narrowWidth, items) : trayColumns(narrowWidth, items);
+            const bool percentage = network && showsPercentage(node);
+            const int columns =
+                network ? networkColumns(narrowWidth, items, percentage) : trayColumns(narrowWidth, items);
+            const double rowHeight = percentage ? kPercentageRowHeight : kNetworkRowHeight;
             if (network && items > columns) {
                 const int rows = (items + columns - 1) / columns;
-                changes.push_back({network, FrameworkElement::HeightProperty(), rows * kNetworkRowHeight});
+                changes.push_back({network, FrameworkElement::HeightProperty(), rows * rowHeight});
             }
+            if (percentage) changes.push_back({node, WrapGrid::ItemHeightProperty(), rowHeight});
             changes.push_back({node, WrapGrid::ItemWidthProperty(), static_cast<double>(narrowWidth / columns)});
         }
         if (tray && node.try_as<StackPanel>() && VisualTreeHelper::GetParent(node).try_as<ItemsPresenter>()) {

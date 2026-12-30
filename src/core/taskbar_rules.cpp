@@ -7,6 +7,7 @@ namespace {
 
 constexpr int kTrayCellWidth = 32;
 constexpr int kNetworkCellWidth = 24;
+constexpr int kPercentageCellWidth = 56;
 constexpr double kStackedRowSpacing = 4;
 constexpr double kWindowsClockButtonHeight = 44;
 constexpr int kMostTrayColumns = 3;
@@ -30,8 +31,8 @@ int trayColumns(int barWidth, int icons) {
     return std::clamp(barWidth / kTrayCellWidth, 1, std::clamp(icons, 1, kMostTrayColumns));
 }
 
-int networkColumns(int barWidth, int icons) {
-    return std::clamp(barWidth / kNetworkCellWidth, 1, std::max(icons, 1));
+int networkColumns(int barWidth, int icons, bool percentage) {
+    return std::clamp(barWidth / (percentage ? kPercentageCellWidth : kNetworkCellWidth), 1, std::max(icons, 1));
 }
 
 double stackedButtonHeight(double rowHeights, int rows) {
