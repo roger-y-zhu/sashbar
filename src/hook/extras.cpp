@@ -247,7 +247,7 @@ Numbers numbersNow(const DependencyObject& element, const DependencyProperty& pr
     }
     if (const auto solid = current.try_as<SolidColorBrush>()) return numbersOf(solid.Color());
     if (const auto acrylic = current.try_as<AcrylicBrush>()) {
-        Color colour = acrylic.TintColor();
+        Color colour = acrylic.FallbackColor();
         colour.A = 255;
         return numbersOf(colour);
     }
@@ -650,7 +650,10 @@ void refresh() {
         known->second = centres(bar);
         realign = true;
     }
-    if (realign) state().fitAfter = GetTickCount64() + kRealignHoldMs;
+    if (realign) {
+        state().fitAfter = GetTickCount64() + kRealignHoldMs;
+        state().morphUntil = clockMs() + std::chrono::duration<double, std::milli>(kRealignTime).count() + kMorphMs;
+    }
     const bool settling = GetTickCount64() < state().fitAfter;
     for (const Bar& bar : state().bars) {
         const auto& [window, root, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour] = bar;
@@ -679,6 +682,12 @@ void refresh() {
         });
         if (wanted) return false;
         if (element && held->moves) {
+            if (!held->leaving && held->animation) {
+                held->animation.Stop();
+                held->rest = numbersNow(element, held->property, held->value);
+                held->shown = nullptr;
+                update(*held, element);
+            }
             held->leaving = true;
             held->tween.aim(held->rest, time, lasting);
             if (held->tween.running) {
@@ -746,6 +755,9 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     state().themeWatches.clear();
     state().bars.clear();
     const bool extrasOn = extras.flags || extras.dateFormat[0] || extras.sideDateFormat[0];
+    std::erase_if(state().looks, [&](const auto& entry) {
+        return std::ranges::none_of(bars, [&](const BarLook& look) { return look.bar == entry.first; });
+    });
     for (const auto& [bar, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour] : bars) {
         const std::array<int, 7> look{seeThrough, floating, fit, radius, blur, colour, alignment};
         const auto [shown, added] = state().looks.try_emplace(bar, look);
@@ -777,6 +789,5 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
     if (state().bars.empty() && state().timer) state().timer.Stop();
     refresh();
     if (state().bars.empty()) forgetFills();
-    if (bars.empty()) state().looks.clear();
 } catch (...) {
 }
