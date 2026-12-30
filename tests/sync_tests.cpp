@@ -40,6 +40,11 @@ int run(HKEY user) {
     CHECK(changeButton(kSearchBox, false, user));
     CHECK(readSetting(kSearchBox, user) == 3);
 
+    rememberSearchMode(user);
+    CHECK(changeSetting(kSearchBox, 0, user));
+    CHECK(changeButton(kSearchBox, false, user));
+    CHECK(readSetting(kSearchBox, user) == 3);
+
     CHECK(restoreSettings(user));
     CHECK(readButtons(user) == untouched);
 

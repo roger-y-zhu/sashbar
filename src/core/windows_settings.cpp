@@ -68,6 +68,11 @@ WindowsButtons readButtons(HKEY user) {
             static_cast<int>(mode)};
 }
 
+void rememberSearchMode(HKEY user) {
+    const DWORD mode = readSetting(kSearchBox, user);
+    if (mode && read(user, kOriginalsKey, kShownSearchMode, kNotSet) != mode) write(user, kOriginalsKey, kShownSearchMode, mode);
+}
+
 bool changeButton(const WindowsSetting& setting, bool hide, HKEY user) {
     const DWORD current = readSetting(setting, user);
     if ((current == 0) == hide) return true;
@@ -131,11 +136,11 @@ bool restoreSettings(HKEY user) {
                                 kSearchBox, kTaskViewButton, kWidgetsButton}) {
         if (!hasOriginal(user, setting)) continue;
         const DWORD original = read(user, kOriginalsKey, setting.name, kNotSet);
-        if (original != kNotSet) {
-            write(user, setting.key, setting.name, original);
-        } else if (const LSTATUS status = RegDeleteKeyValueW(user, setting.key, setting.name); status != ERROR_FILE_NOT_FOUND) {
-            check(status);
-        }
+        const LSTATUS status = original != kNotSet
+            ? RegSetKeyValueW(user, setting.key, setting.name, REG_DWORD, &original, sizeof(original))
+            : RegDeleteKeyValueW(user, setting.key, setting.name);
+        if (status == ERROR_ACCESS_DENIED) continue;
+        if (status != ERROR_FILE_NOT_FOUND) check(status);
         check(RegDeleteKeyValueW(user, kOriginalsKey, setting.name));
         restored = true;
     }

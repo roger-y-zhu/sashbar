@@ -369,6 +369,7 @@ private:
     void followTaskbarDisplays() {
         const bool onAll = readSetting(kTaskbarOnAllDisplays) != 0;
         if (std::exchange(onAllDisplays_, onAll) != onAll) applySoon();
+        rememberSearchMode();
         const WindowsButtons buttons = readButtons();
         if (std::exchange(buttons_, buttons) != buttons) applySoon();
         const DWORD position = readSetting(kMainPosition);

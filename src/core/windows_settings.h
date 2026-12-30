@@ -36,6 +36,7 @@ struct WindowsButtons {
 DWORD readSetting(const WindowsSetting& setting, HKEY user = HKEY_CURRENT_USER);
 bool changeSetting(const WindowsSetting& setting, DWORD value, HKEY user = HKEY_CURRENT_USER);
 WindowsButtons readButtons(HKEY user = HKEY_CURRENT_USER);
+void rememberSearchMode(HKEY user = HKEY_CURRENT_USER);
 bool changeButton(const WindowsSetting& setting, bool hide, HKEY user = HKEY_CURRENT_USER);
 bool isAutoHideOn();
 void setAutoHide(bool on);

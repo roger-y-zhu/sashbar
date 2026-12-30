@@ -152,6 +152,7 @@ struct Settings {
     std::vector<MonitorInfo> displays;
     MoveCheck moving;
     bool busy = false;
+    bool applyPending = false;
     bool offerRestart = false;
     int columns = 2;
     int width = 0;
@@ -955,6 +956,7 @@ void commit(const Config& config) {
 
 void applyChanges() {
     KillTimer(settings.window, kApplyTimer);
+    settings.applyPending = false;
     Config config = settings.config;
     readControls(config);
     const bool buttonsChanged = changeButtons(config);
@@ -1124,7 +1126,7 @@ void run(Action action) {
 
 void refresh() {
     KillTimer(settings.window, kRefreshTimer);
-    if (settings.busy || SendMessageW(GetFocus(), CB_GETDROPPEDSTATE, 0, 0)) {
+    if (settings.busy || settings.applyPending || SendMessageW(GetFocus(), CB_GETDROPPEDSTATE, 0, 0)) {
         SetTimer(settings.window, kRefreshTimer, kRefreshDelayMs, nullptr);
         return;
     }
@@ -1136,7 +1138,10 @@ void refresh() {
     });
 }
 
-void applySoon() { SetTimer(settings.window, kApplyTimer, kApplyDelayMs, nullptr); }
+void applySoon() {
+    settings.applyPending = true;
+    SetTimer(settings.window, kApplyTimer, kApplyDelayMs, nullptr);
+}
 
 void rebuildSoon() { SetTimer(settings.window, kRebuildTimer, kRebuildDelayMs, nullptr); }
 
@@ -1331,6 +1336,7 @@ LRESULT CALLBACK settingsProc(HWND window, UINT message, WPARAM wParam, LPARAM l
             settings.footer = {};
             settings.panel = nullptr;
             settings.focus = nullptr;
+            settings.applyPending = false;
             settings.window = nullptr;
             return 0;
     }
