@@ -357,21 +357,30 @@ bool iconsCentred() {
 void logFit(HWND window, const std::wstring& line) {
     static std::map<HWND, std::wstring> last;
     if (last[window] == line) return;
-    last[window] = line;
-    wchar_t path[MAX_PATH]{};
-    if (!GetTempPathW(MAX_PATH, path) || wcscat_s(path, L"sashbar-fit.log")) return;
+    wchar_t folder[MAX_PATH]{};
+    const DWORD length = GetTempPathW(MAX_PATH, folder);
+    if (!length || length >= MAX_PATH) return;
+    const std::wstring path = std::wstring{folder} + L"sashbar-fit.log";
     FILE* file = nullptr;
-    if (_wfopen_s(&file, path, L"a")) return;
-    SYSTEMTIME now{};
-    GetLocalTime(&now);
-    fwprintf(file, L"%02d:%02d:%02d %p %ls\n", now.wHour, now.wMinute, now.wSecond, window, line.c_str());
+    if (_wfopen_s(&file, path.c_str(), L"a")) return;
+    fseek(file, 0, SEEK_END);
+    if (ftell(file) < 1 << 20) {
+        SYSTEMTIME now{};
+        GetLocalTime(&now);
+        fwprintf(file, L"%02d:%02d:%02d %p %ls\n", now.wHour, now.wMinute, now.wSecond, window, line.c_str());
+        last[window] = line;
+    }
     fclose(file);
 }
 
-std::wstring describeFit(const FrameworkElement& root, bool side) {
+std::wstring describeFit(const FrameworkElement& root, bool side) try {
     FitParts parts;
     findFitParts(root, parts);
-    const auto number = [](double value) { return std::to_wstring(std::lround(value)); };
+    const auto number = [](double value) {
+        wchar_t text[32]{};
+        swprintf_s(text, L"%.2f", value);
+        return std::wstring{text};
+    };
     std::wstring text = L"root " + number(root.ActualWidth()) + L"x" + number(root.ActualHeight());
     const auto describe = [&](const FrameworkElement& element) {
         if (!element) return;
@@ -386,6 +395,8 @@ std::wstring describeFit(const FrameworkElement& root, bool side) {
     if (!parts.tray) return text + L" no tray";
     describe(parts.tray);
     return text;
+} catch (const winrt::hresult_error& error) {
+    return L"describe threw " + std::to_wstring(static_cast<int32_t>(error.code()));
 }
 
 std::optional<Thickness> fitItems(const FrameworkElement& root, bool side, bool floating, bool centred, double scale,
@@ -561,9 +572,21 @@ void refresh() {
         const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
         std::optional<Thickness> inset;
         const UINT dpi = GetDpiForWindow(window);
-        if (fit && dpi && !settling) inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
-        logFit(window, L"fit " + std::to_wstring(fit) + L" settling " + std::to_wstring(settling) + L" packed " +
-                           std::to_wstring(inset.has_value()) + L" " + describeFit(root, side));
+        std::wstring threw;
+        if (fit && dpi && !settling) {
+            try {
+                inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
+            } catch (const winrt::hresult_error& error) {
+                threw = L" fit threw " + std::to_wstring(static_cast<int32_t>(error.code()));
+            }
+        }
+        try {
+            logFit(window, L"fit " + std::to_wstring(fit) + L" settling " + std::to_wstring(settling) + L" side " +
+                               std::to_wstring(side) + L" floating " + std::to_wstring(floating) + L" dpi " +
+                               std::to_wstring(dpi) + L" packed " + std::to_wstring(inset.has_value()) + threw + L" " +
+                               describeFit(root, side));
+        } catch (...) {
+        }
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         const auto painted = backgroundOf(root);
         const Fill fill = barFill(window, root, painted ? painted : root, seeThrough, blur, colour);
@@ -635,7 +658,10 @@ void overrideExtras(std::span<const BarLook> bars, const ExtraState& extras) try
         const bool narrow = sideWidth && sideWidth < kWindowsSideTrayWidth;
         if (!extrasOn && !seeThrough && colour == kKeepColour && !narrow && !floating && !fit && !iconSize) continue;
         const auto frame = frameOf(bar);
-        if (!frame) continue;
+        if (!frame) {
+            logFit(bar, L"fit " + std::to_wstring(fit) + L" no frame");
+            continue;
+        }
         const auto root = rootOf(frame);
         state().bars.push_back({bar, root, seeThrough, sideWidth, floating, fit, alignment, radius, iconSize, blur, colour});
         state().watches.push_back(root.LayoutUpdated(winrt::auto_revoke, [](const IInspectable&, const IInspectable&) {
