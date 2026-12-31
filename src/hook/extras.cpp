@@ -378,7 +378,7 @@ std::wstring describeFit(const FrameworkElement& root, bool side) try {
     findFitParts(root, parts);
     const auto number = [](double value) {
         wchar_t text[32]{};
-        swprintf_s(text, L"%.2f", value);
+        swprintf_s(text, L"%.7g", value);
         return std::wstring{text};
     };
     std::wstring text = L"root " + number(root.ActualWidth()) + L"x" + number(root.ActualHeight());
@@ -572,21 +572,24 @@ void refresh() {
         const int narrowWidth = side && sideWidth < kWindowsSideTrayWidth ? sideWidth : 0;
         std::optional<Thickness> inset;
         const UINT dpi = GetDpiForWindow(window);
-        std::wstring threw;
+        const auto record = [&](const std::wstring& threw) {
+            try {
+                logFit(window, L"fit " + std::to_wstring(fit) + L" settling " + std::to_wstring(settling) + L" side " +
+                                   std::to_wstring(side) + L" floating " + std::to_wstring(floating) + L" dpi " +
+                                   std::to_wstring(dpi) + L" packed " + std::to_wstring(inset.has_value()) + threw + L" " +
+                                   describeFit(root, side));
+            } catch (...) {
+            }
+        };
         if (fit && dpi && !settling) {
             try {
                 inset = fitItems(root, side, floating, centres(bar), dpi / 96.0, changes);
             } catch (const winrt::hresult_error& error) {
-                threw = L" fit threw " + std::to_wstring(static_cast<int32_t>(error.code()));
+                record(L" fit threw " + std::to_wstring(static_cast<int32_t>(error.code())));
+                throw;
             }
         }
-        try {
-            logFit(window, L"fit " + std::to_wstring(fit) + L" settling " + std::to_wstring(settling) + L" side " +
-                               std::to_wstring(side) + L" floating " + std::to_wstring(floating) + L" dpi " +
-                               std::to_wstring(dpi) + L" packed " + std::to_wstring(inset.has_value()) + threw + L" " +
-                               describeFit(root, side));
-        } catch (...) {
-        }
+        record(L"");
         if (!inset && floating) inset = Thickness{kFloatGap, kFloatGap, kFloatGap, kFloatGap};
         const auto painted = backgroundOf(root);
         const Fill fill = barFill(window, root, painted ? painted : root, seeThrough, blur, colour);
